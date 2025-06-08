@@ -1,0 +1,211 @@
+import Foundation
+import Supabase
+import UIKit
+
+// MARK: - Profile Service
+class ProfileService: ObservableObject {
+    static let shared = ProfileService()
+    
+    private let supabase = SupabaseService.shared.supabaseClient
+    
+    private init() {}
+    
+    // MARK: - Fetch Profile
+    
+    /// Fetch complete user profile by ID
+    func fetchUserProfile(userId: UUID) async throws -> User {
+        print("ProfileService: Fetching complete profile for user: \(userId)")
+        
+        let response = try await supabase
+            .from("users")
+            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
+            .eq("id", value: userId.uuidString)
+            .single()
+            .execute()
+        
+        guard let userData = try? JSONDecoder().decode(UserProfileResponse.self, from: response.data) else {
+            print("ProfileService: Failed to decode user profile")
+            throw ProfileError.decodingFailed
+        }
+        
+        let user = User(
+            id: UUID(uuidString: userData.id) ?? userId,
+            email: userData.email,
+            firstName: userData.first_name,
+            lastName: userData.last_name,
+            role: User.UserRole(rawValue: userData.role) ?? .employee,
+            phoneNumber: userData.phone_number,
+            avatarUrl: userData.avatar_url,
+            dateOfBirth: parseDate(userData.date_of_birth),
+            bio: userData.bio,
+            department: userData.department,
+            position: userData.position
+        )
+        
+        print("ProfileService: Successfully fetched profile for: \(user.displayName)")
+        return user
+    }
+    
+    // MARK: - Update Profile
+    
+    /// Update user profile information
+    func updateProfile(
+        userId: UUID,
+        firstName: String?,
+        lastName: String?,
+        phoneNumber: String?,
+        dateOfBirth: Date?,
+        bio: String?,
+        department: String?,
+        position: String?
+    ) async throws {
+        print("ProfileService: Updating profile for user: \(userId)")
+        
+        let updateData = ProfileUpdateRequest(
+            first_name: firstName,
+            last_name: lastName,
+            phone_number: phoneNumber,
+            date_of_birth: formatDate(dateOfBirth),
+            bio: bio,
+            department: department,
+            position: position
+        )
+        
+        let _ = try await supabase
+            .from("users")
+            .update(updateData)
+            .eq("id", value: userId.uuidString)
+            .execute()
+        
+        print("ProfileService: Successfully updated profile")
+    }
+    
+    // MARK: - Avatar Upload
+    
+    /// Upload user avatar image
+    func uploadAvatar(userId: UUID, image: UIImage) async throws -> String {
+        print("ProfileService: Starting avatar upload for user: \(userId)")
+        
+        // Convert image to JPEG data
+        guard let imageData = image.jpegData(compressionQuality: 0.8) else {
+            throw ProfileError.imageProcessingFailed
+        }
+        
+        // Create file path: userId/avatar.jpg
+        let fileName = "avatar.jpg"
+        let filePath = "\(userId.uuidString)/\(fileName)"
+        
+        print("ProfileService: Uploading image to path: \(filePath)")
+        
+        // Upload to Supabase Storage
+        let _ = try await supabase.storage
+            .from("avatars")
+            .upload(path: filePath, file: imageData, options: FileOptions(upsert: true))
+        
+        print("ProfileService: Image uploaded successfully")
+        
+        // Update user's avatar_url in the database
+        let avatarUpdateData = AvatarUpdateRequest(avatar_url: filePath)
+        
+        let _ = try await supabase
+            .from("users")
+            .update(avatarUpdateData)
+            .eq("id", value: userId.uuidString)
+            .execute()
+        
+        print("ProfileService: Avatar URL updated in database")
+        
+        return filePath
+    }
+    
+    /// Delete user avatar
+    func deleteAvatar(userId: UUID) async throws {
+        print("ProfileService: Deleting avatar for user: \(userId)")
+        
+        let filePath = "\(userId.uuidString)/avatar.jpg"
+        
+        // Delete from storage
+        let _ = try await supabase.storage
+            .from("avatars")
+            .remove(paths: [filePath])
+        
+        // Clear avatar_url in database
+        let avatarUpdateData = AvatarUpdateRequest(avatar_url: nil)
+        
+        let _ = try await supabase
+            .from("users")
+            .update(avatarUpdateData)
+            .eq("id", value: userId.uuidString)
+            .execute()
+        
+        print("ProfileService: Avatar deleted successfully")
+    }
+    
+    // MARK: - Helper Methods
+    
+    private func parseDate(_ dateString: String?) -> Date? {
+        guard let dateString = dateString else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: dateString)
+    }
+    
+    private func formatDate(_ date: Date?) -> String? {
+        guard let date = date else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+}
+
+// MARK: - Database Response Models
+
+struct UserProfileResponse: Codable {
+    let id: String
+    let email: String
+    let first_name: String?
+    let last_name: String?
+    let role: String
+    let phone_number: String?
+    let avatar_url: String?
+    let date_of_birth: String?
+    let bio: String?
+    let department: String?
+    let position: String?
+}
+
+struct ProfileUpdateRequest: Codable {
+    let first_name: String?
+    let last_name: String?
+    let phone_number: String?
+    let date_of_birth: String?
+    let bio: String?
+    let department: String?
+    let position: String?
+}
+
+struct AvatarUpdateRequest: Codable {
+    let avatar_url: String?
+}
+
+// MARK: - Errors
+
+enum ProfileError: LocalizedError {
+    case decodingFailed
+    case imageProcessingFailed
+    case uploadFailed(String)
+    case updateFailed(String)
+    
+    var errorDescription: String? {
+        switch self {
+        case .decodingFailed:
+            return "Failed to decode profile data"
+        case .imageProcessingFailed:
+            return "Failed to process image"
+        case .uploadFailed(let message):
+            return "Upload failed: \(message)"
+        case .updateFailed(let message):
+            return "Update failed: \(message)"
+        }
+    }
+} 
