@@ -25,9 +25,9 @@ Deno.serve(async (req) => {
 
     const { access_token, refresh_token, password, code } = await req.json()
 
-    if ((!access_token || !refresh_token) && !code) {
+    if (!password) {
       return new Response(
-        JSON.stringify({ error: 'Missing required fields: either (access_token, refresh_token) or code, plus password' }),
+        JSON.stringify({ error: 'Password is required' }),
         { 
           status: 400, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
@@ -35,9 +35,9 @@ Deno.serve(async (req) => {
       )
     }
 
-    if (!password) {
+    if ((!access_token || !refresh_token) && !code) {
       return new Response(
-        JSON.stringify({ error: 'Password is required' }),
+        JSON.stringify({ error: 'Missing required authentication: either (access_token, refresh_token) or code' }),
         { 
           status: 400, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
@@ -64,68 +64,136 @@ Deno.serve(async (req) => {
     // Get Supabase configuration
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!
 
     console.log('Setting up password for user session')
 
     // Create admin client with service role key
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey)
-
+    
     let userId: string;
+    let userEmail: string;
 
     // Handle different auth methods
     if (code) {
-      // Method 1: Exchange code for session using admin client
-      // Note: PKCE codes are tricky, but let's try with admin client
-      console.log('Exchanging code for session...')
-      const { data: codeData, error: codeError } = await supabaseAdmin.auth.exchangeCodeForSession(code)
+      // Method 1: PKCE code exchange
+      // For PKCE, we need to use a client with anon key, not service key
+      console.log('Exchanging PKCE code for session...')
       
-      if (codeError || !codeData.user) {
-        console.error('Failed to exchange code:', codeError)
+      const supabaseClient = createClient(supabaseUrl, supabaseAnonKey)
+      
+      try {
+        const { data, error: codeError } = await supabaseClient.auth.exchangeCodeForSession(code)
+        
+        if (codeError) {
+          console.error('PKCE code exchange failed:', codeError)
+          return new Response(
+            JSON.stringify({ error: 'Invalid or expired confirmation code: ' + codeError.message }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+        
+        if (!data.user) {
+          return new Response(
+            JSON.stringify({ error: 'No user data returned from code exchange' }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+        
+        userId = data.user.id
+        userEmail = data.user.email || 'unknown'
+        console.log('PKCE code exchange successful for user:', userId, userEmail)
+        
+      } catch (err) {
+        console.error('PKCE code exchange error:', err)
         return new Response(
-          JSON.stringify({ error: 'Invalid or expired confirmation code' }),
+          JSON.stringify({ error: 'Failed to process confirmation code' }),
           { 
-            status: 401, 
+            status: 500, 
             headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
           }
         )
       }
-      
-      userId = codeData.user.id
-      console.log('Code exchange successful for user:', userId)
       
     } else {
-      // Method 2: Use provided tokens
+      // Method 2: Use provided tokens with admin client
       console.log('Using provided tokens...')
-      const { data: sessionData, error: sessionError } = await supabaseAdmin.auth.setSession({
-        access_token,
-        refresh_token
-      })
+      
+      try {
+        const { data: sessionData, error: sessionError } = await supabaseAdmin.auth.setSession({
+          access_token,
+          refresh_token
+        })
 
-      if (sessionError || !sessionData.user) {
-        console.error('Failed to establish session:', sessionError)
+        if (sessionError) {
+          console.error('Failed to establish session:', sessionError)
+          return new Response(
+            JSON.stringify({ error: 'Invalid session tokens: ' + sessionError.message }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+
+        if (!sessionData.user) {
+          return new Response(
+            JSON.stringify({ error: 'No user data in session' }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+
+        userId = sessionData.user.id
+        userEmail = sessionData.user.email || 'unknown'
+        console.log('Session established for user:', userId, userEmail)
+        
+      } catch (err) {
+        console.error('Session establishment error:', err)
         return new Response(
-          JSON.stringify({ error: 'Invalid session tokens' }),
+          JSON.stringify({ error: 'Failed to establish session' }),
           { 
-            status: 401, 
+            status: 500, 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          }
+        )
+      }
+    }
+
+    // Update the user's password using admin client
+    try {
+      console.log('Updating password for user:', userId)
+      
+      const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+        userId,
+        { password }
+      )
+
+      if (updateError) {
+        console.error('Failed to update password:', updateError)
+        return new Response(
+          JSON.stringify({ error: 'Failed to update password: ' + updateError.message }),
+          { 
+            status: 500, 
             headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
           }
         )
       }
 
-      userId = sessionData.user.id
-      console.log('Session established for user:', userId)
-    }
+      console.log('Password updated successfully for user:', userId)
 
-    // Update the user's password
-    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
-      userId,
-      { password }
-    )
-
-    if (updateError) {
-      console.error('Failed to update password:', updateError)
+    } catch (err) {
+      console.error('Password update error:', err)
       return new Response(
-        JSON.stringify({ error: 'Failed to update password: ' + updateError.message }),
+        JSON.stringify({ error: 'Failed to update password' }),
         { 
           status: 500, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
@@ -133,29 +201,24 @@ Deno.serve(async (req) => {
       )
     }
 
-    console.log('Password updated successfully for user:', userId)
+    // Update user status in public.users table if it exists
+    try {
+      const { error: dbUpdateError } = await supabaseAdmin
+        .from('users')
+        .update({ 
+          status: 'active',
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userId)
 
-    // Get user data for response
-    const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId)
-    
-    if (!userError && userData.user) {
-      // Also update the user record in the public.users table if it exists
-      try {
-        const { error: dbUpdateError } = await supabaseAdmin
-          .from('users')
-          .update({ 
-            status: 'active',
-            updated_at: new Date().toISOString()
-          })
-          .eq('email', userData.user.email)
-
-        if (dbUpdateError) {
-          console.warn('Failed to update user status in public.users table:', dbUpdateError)
-          // Don't fail the request for this, as the main password update succeeded
-        }
-      } catch (err) {
-        console.warn('Error updating public.users table:', err)
+      if (dbUpdateError) {
+        console.warn('Failed to update user status in public.users table:', dbUpdateError)
+        // Don't fail the request for this, as the main password update succeeded
+      } else {
+        console.log('Updated user status to active in public.users table')
       }
+    } catch (err) {
+      console.warn('Error updating public.users table:', err)
     }
 
     return new Response(
@@ -164,7 +227,7 @@ Deno.serve(async (req) => {
         message: 'Password set up successfully',
         user: {
           id: userId,
-          email: userData?.user?.email || 'unknown'
+          email: userEmail
         }
       }),
       { 
@@ -176,7 +239,7 @@ Deno.serve(async (req) => {
   } catch (error) {
     console.error('Unexpected error:', error)
     return new Response(
-      JSON.stringify({ error: 'Internal server error' }),
+      JSON.stringify({ error: 'Internal server error: ' + error.message }),
       { 
         status: 500, 
         headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
