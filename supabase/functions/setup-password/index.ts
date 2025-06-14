@@ -74,9 +74,11 @@ Deno.serve(async (req) => {
 
     // Handle different auth methods
     if (code) {
-      // Method 1: Exchange code for session
+      // Method 1: Exchange code for session using regular client (not admin)
+      // PKCE codes can only be exchanged by the same client that initiated the flow
       console.log('Exchanging code for session...')
-      const { data: codeData, error: codeError } = await supabaseAdmin.auth.exchangeCodeForSession(code)
+      const supabaseClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!)
+      const { data: codeData, error: codeError } = await supabaseClient.auth.exchangeCodeForSession(code)
       
       if (codeError || !codeData.user) {
         console.error('Failed to exchange code:', codeError)
