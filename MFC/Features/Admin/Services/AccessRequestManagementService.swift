@@ -76,12 +76,13 @@ class AccessRequestManagementService: ObservableObject {
         _ request: AccessRequest,
         assignedRole: User.UserRole,
         adminNotes: String? = nil,
-        reviewedBy: UUID
+        reviewedBy: UUID,
+        adminUser: User
     ) async throws -> User {
         print("AccessRequestManagementService: Approving request \(request.id)")
         
         // First, create the user account
-        let newUser = try await createUserFromRequest(request, role: assignedRole)
+        let newUser = try await createUserFromRequest(request, role: assignedRole, reviewedBy: reviewedBy, adminUser: adminUser)
         
         // Then update the access request status
         try await updateAccessRequestStatus(
@@ -99,7 +100,8 @@ class AccessRequestManagementService: ObservableObject {
     func denyAccessRequest(
         _ request: AccessRequest,
         adminNotes: String? = nil,
-        reviewedBy: UUID
+        reviewedBy: UUID,
+        adminUser: User
     ) async throws {
         print("AccessRequestManagementService: Denying request \(request.id)")
         
@@ -110,12 +112,25 @@ class AccessRequestManagementService: ObservableObject {
             reviewedBy: reviewedBy
         )
         
+        // Send denial email notification
+        do {
+            try await EmailService.shared.sendDenialEmail(
+                to: request,
+                deniedBy: adminUser,
+                reason: adminNotes
+            )
+            print("AccessRequestManagementService: ✅ Denial email sent successfully")
+        } catch {
+            print("AccessRequestManagementService: ⚠️ Failed to send denial email: \(error)")
+            // Don't fail the entire denial process if email fails
+        }
+        
         print("AccessRequestManagementService: Successfully denied request")
     }
     
     // MARK: - Private Helper Methods
     
-    private func createUserFromRequest(_ request: AccessRequest, role: User.UserRole) async throws -> User {
+    private func createUserFromRequest(_ request: AccessRequest, role: User.UserRole, reviewedBy: UUID, adminUser: User) async throws -> User {
         print("AccessRequestManagementService: Creating user from request")
         
         // First, check if user already exists in our users table
@@ -156,8 +171,10 @@ class AccessRequestManagementService: ObservableObject {
         print("AccessRequestManagementService: Generated temporary password for user")
         
         do {
-            // Step 1: Create Supabase Auth user
+            // Step 1: Create Supabase Auth user (this will trigger our custom email template)
             print("AccessRequestManagementService: Creating Supabase Auth user")
+            
+            // Use signUp - Supabase will send our custom welcome email template
             let authResponse = try await supabase.auth.signUp(
                 email: request.email,
                 password: temporaryPassword
@@ -193,10 +210,8 @@ class AccessRequestManagementService: ObservableObject {
             )
             
             print("AccessRequestManagementService: Successfully created complete user account")
-            
-            // TODO: Send email with temporary password
             print("AccessRequestManagementService: Temporary password for \(request.email): \(temporaryPassword)")
-            print("AccessRequestManagementService: ⚠️ TODO: Send email notification with login instructions")
+            print("AccessRequestManagementService: ✅ User created and welcome email sent via Supabase template")
             
             return newUser
             
