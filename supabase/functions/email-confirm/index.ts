@@ -30,27 +30,21 @@ Deno.serve(async (req) => {
 
     // Get Supabase configuration
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
     console.log('Verifying email with token_hash:', tokenHash, 'type:', type)
 
-    // Make direct HTTP request to Supabase auth verify endpoint
-    const verifyResponse = await fetch(`${supabaseUrl}/auth/v1/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': supabaseAnonKey,
-        'Authorization': `Bearer ${supabaseAnonKey}`
-      },
-      body: JSON.stringify({
-        token_hash: tokenHash,
-        type: 'email'
-      })
+    // Create admin client to verify token
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey)
+
+    // Verify the token directly using admin client
+    const { data: verifyData, error: verifyError } = await supabaseAdmin.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: type
     })
 
-    if (!verifyResponse.ok) {
-      const errorData = await verifyResponse.text()
-      console.error('Email verification failed:', verifyResponse.status, errorData)
+    if (verifyError || !verifyData.user) {
+      console.error('Email verification failed:', verifyError)
       return new Response(null, {
         status: 302,
         headers: {
@@ -59,34 +53,40 @@ Deno.serve(async (req) => {
       })
     }
 
-    const verifyData = await verifyResponse.json()
-    console.log('Email verification successful:', verifyData)
+    console.log('Email verification successful for user:', verifyData.user.email)
 
-    // Check if verification data contains tokens
-    if (verifyData.access_token && verifyData.refresh_token) {
-      // Success with tokens - redirect to frontend with tokens in hash for security
-      const tokenParams = new URLSearchParams({
-        access_token: verifyData.access_token,
-        refresh_token: verifyData.refresh_token,
-        token_type: verifyData.token_type || 'bearer',
-        expires_in: verifyData.expires_in?.toString() || '3600'
-      })
+    // Generate session tokens for the verified user
+    const { data: sessionData, error: sessionError } = await supabaseAdmin.auth.admin.generateAccessToken(
+      verifyData.user.id
+    )
+
+    if (sessionError) {
+      console.error('Failed to generate access token:', sessionError)
       
+      // Fallback: redirect with just confirmation flag and let frontend handle password setup via edge function
       return new Response(null, {
         status: 302,
         headers: {
-          'Location': `${frontendUrl}?confirmed=true&type=signup#${tokenParams.toString()}`,
-        },
-      })
-    } else {
-      // Success without tokens - redirect with basic confirmation
-      return new Response(null, {
-        status: 302,
-        headers: {
-          'Location': `${frontendUrl}?confirmed=true&type=signup`,
+          'Location': `${frontendUrl}?confirmed=true&type=signup&user_id=${verifyData.user.id}`,
         },
       })
     }
+
+    // Success with session tokens - redirect to frontend with tokens in URL fragment for security
+    const tokenParams = new URLSearchParams({
+      access_token: sessionData.access_token,
+      token_type: 'bearer',
+      expires_in: sessionData.expires_in?.toString() || '3600',
+      user_id: verifyData.user.id,
+      confirmed: 'true'
+    })
+    
+    return new Response(null, {
+      status: 302,
+      headers: {
+        'Location': `${frontendUrl}?confirmed=true&type=signup#${tokenParams.toString()}`,
+      },
+    })
 
   } catch (error) {
     console.error('Unexpected error:', error)

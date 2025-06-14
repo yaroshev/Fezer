@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    const { access_token, refresh_token, password, code } = await req.json()
+    const { access_token, refresh_token, password, code, user_id } = await req.json()
 
     if (!password) {
       return new Response(
@@ -35,9 +35,9 @@ Deno.serve(async (req) => {
       )
     }
 
-    if ((!access_token || !refresh_token) && !code) {
+    if ((!access_token || !refresh_token) && !code && !user_id) {
       return new Response(
-        JSON.stringify({ error: 'Missing required authentication: either (access_token, refresh_token) or code' }),
+        JSON.stringify({ error: 'Missing required authentication: either (access_token, refresh_token), code, or user_id' }),
         { 
           status: 400, 
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
@@ -75,7 +75,37 @@ Deno.serve(async (req) => {
     let userEmail: string;
 
     // Handle different auth methods
-    if (code) {
+    if (user_id) {
+      // Method 1: Direct user_id from email confirmation
+      console.log('Using provided user_id from email confirmation...');
+      userId = user_id;
+      
+      // Get user details from admin client
+      try {
+        const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
+        if (userError || !userData.user) {
+          return new Response(
+            JSON.stringify({ error: 'Invalid user_id: ' + (userError?.message || 'User not found') }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+        userEmail = userData.user.email || 'unknown';
+        console.log('User found via user_id:', userId, userEmail);
+      } catch (err) {
+        console.error('Error fetching user by ID:', err);
+        return new Response(
+          JSON.stringify({ error: 'Failed to fetch user details' }),
+          { 
+            status: 500, 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          }
+        )
+      }
+      
+    } else if (code) {
       // Method 1: PKCE code exchange
       // For PKCE, we need to use a client with anon key, not service key
       console.log('Exchanging PKCE code for session...')
