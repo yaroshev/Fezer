@@ -186,9 +186,31 @@ class UserManagementService: ObservableObject {
             
             print("UserManagementService: Successfully created complete user account")
             
-            // TODO: Send email with temporary password
+            // Send welcome email with temporary password
             print("UserManagementService: Temporary password for \(email): \(temporaryPassword)")
-            print("UserManagementService: ⚠️ TODO: Send email notification with login instructions")
+            print("UserManagementService: Sending welcome email...")
+            
+            // Note: When creating users directly (not from requests), we use a generic admin user
+            // In a real implementation, you might want to pass the actual admin user
+            let adminUser = User(
+                id: UUID(),
+                email: "admin@mfc.com",
+                firstName: "System",
+                lastName: "Administrator",
+                role: .admin
+            )
+            
+            do {
+                try await EmailService.shared.sendWelcomeEmail(
+                    to: newUser,
+                    temporaryPassword: temporaryPassword,
+                    approvedBy: adminUser
+                )
+                print("UserManagementService: ✅ Welcome email sent successfully")
+            } catch {
+                print("UserManagementService: ⚠️ Failed to send welcome email: \(error)")
+                // Don't fail the entire user creation process if email fails
+            }
             
             return newUser
             

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS api.teams (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
     description TEXT,
-    created_by UUID NOT NULL REFERENCES api.users(id) ON DELETE CASCADE,
+    created_by UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     is_active BOOLEAN DEFAULT true
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS api.teams (
 CREATE TABLE IF NOT EXISTS api.team_members (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     team_id UUID NOT NULL REFERENCES api.teams(id) ON DELETE CASCADE,
-    user_id UUID NOT NULL REFERENCES api.users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     role VARCHAR(50) DEFAULT 'member', -- 'leader', 'member'
     joined_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS api.project_teams (
     project_id UUID NOT NULL REFERENCES api.projects(id) ON DELETE CASCADE,
     team_id UUID NOT NULL REFERENCES api.teams(id) ON DELETE CASCADE,
     assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    assigned_by UUID NOT NULL REFERENCES api.users(id) ON DELETE CASCADE,
+    assigned_by UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     
     -- Ensure a team can only be assigned to a project once
     UNIQUE(project_id, team_id)

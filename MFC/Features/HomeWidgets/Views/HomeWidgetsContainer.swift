@@ -5,6 +5,7 @@ struct HomeWidgetsContainer: View {
     @ObservedObject var clockInOutManager: ClockInOutManager
     let onToolsWidgetTap: () -> Void
     let onReturnToolsTap: () -> Void
+    let onTaskWidgetTap: () -> Void
     
     var body: some View {
         VStack(spacing: 16) {
@@ -23,13 +24,8 @@ struct HomeWidgetsContainer: View {
                     // My Tools Widget (top right)
                     ToolsStatusWidget(title: "My Tools", onReturnToolsTap: onReturnToolsTap)
                     
-                    // My Tasks Widget (bottom left)
-                    PlaceholderWidget(
-                        title: "My Tasks",
-                        icon: "checklist",
-                        color: .orange,
-                        description: "Coming Soon"
-                    )
+                    // My Tasks Widget (bottom left) - NOW FUNCTIONAL
+                    TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
                     // My Status Widget (bottom right)
                     PlaceholderWidget(
@@ -48,13 +44,8 @@ struct HomeWidgetsContainer: View {
                     // My Inventory Widget (top right)
                     ToolsStatusWidget(title: "My Inventory", onReturnToolsTap: onReturnToolsTap)
                     
-                    // My Projects Widget (bottom left)
-                    PlaceholderWidget(
-                        title: "My Projects",
-                        icon: "building.2",
-                        color: .green,
-                        description: "Coming Soon"
-                    )
+                    // Task Management Widget (bottom left) - NOW FUNCTIONAL
+                    TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
                     // My Clients Widget (bottom right)
                     PlaceholderWidget(
@@ -167,6 +158,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                     },
                     onReturnToolsTap: {
                         print("Return tools tapped")
+                    },
+                    onTaskWidgetTap: {
+                        print("Task widget tapped")
                     }
                 )
                 
@@ -190,6 +184,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                     },
                     onReturnToolsTap: {
                         print("Return tools tapped")
+                    },
+                    onTaskWidgetTap: {
+                        print("Task widget tapped")
                     }
                 )
             }

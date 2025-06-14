@@ -12,9 +12,13 @@ class SupabaseService {
     }
     
     private init() {
-        // Supabase configuration
+        // Supabase configuration - PRODUCTION
         let supabaseURL = URL(string: "https://bpnwodgubpmhhkpoygip.supabase.co")!
         let supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwbndvZGd1YnBtaGhrcG95Z2lwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDcyNjc4NDgsImV4cCI6MjA2Mjg0Mzg0OH0.5Qobz9DDYdZifml0saDu8aEMgXwTP8sAczotl1JrKpQ"
+        
+        // LOCAL DEVELOPMENT CONFIG (commented out)
+        // let supabaseURL = URL(string: "http://127.0.0.1:54321")!
+        // let supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
         
         client = SupabaseClient(
             supabaseURL: supabaseURL,

@@ -4,7 +4,7 @@ import UIKit
 struct ProfileView: View {
     let user: User
     @StateObject private var profileService = ProfileService.shared
-    @EnvironmentObject private var authManager: AuthManager
+    private var authManager: AuthManager { AuthManager.shared }
     
     @State private var profileUser: User
     @State private var isEditing = false
@@ -261,18 +261,20 @@ struct ProfileView: View {
                 }
             }
             .navigationTitle("Profile")
-            .navigationBarItems(
-                trailing: Button(isEditing ? "Save" : "Edit") {
-                    if isEditing {
-                        Task {
-                            await saveProfile()
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(isEditing ? "Save" : "Edit") {
+                        if isEditing {
+                            Task {
+                                await saveProfile()
+                            }
+                        } else {
+                            startEditing()
                         }
-                    } else {
-                        startEditing()
                     }
+                    .disabled(isLoading)
                 }
-                .disabled(isLoading)
-            )
+            }
             .sheet(isPresented: $showingImagePicker) {
                 ProfileImagePicker(selectedImage: $selectedImage, sourceType: imagePickerSourceType)
             }
@@ -535,6 +537,5 @@ struct ProfileView_Previews: PreviewProvider {
             department: nil,
             position: nil
         ))
-        .environmentObject(AuthManager.shared)
     }
 } 

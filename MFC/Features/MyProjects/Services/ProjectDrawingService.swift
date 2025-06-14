@@ -8,8 +8,58 @@ class ProjectDrawingService {
     static let shared = ProjectDrawingService()
     
     private let supabase = SupabaseService.shared.supabaseClient
-    private let tableName = "api.project_drawings"
+    private let tableName = "project_drawings"
     private let bucketName = "project-drawings"
+    
+    // Custom date formatter for PostgreSQL timestamps with microseconds in ISO8601 format
+    private static let postgresDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSZZZZZ" // ISO8601 with 5-digit fractional seconds
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+    
+    // Fallback formatter for standard 3-digit fractional seconds
+    private static let iso8601WithMillisFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ" // ISO8601 with 3-digit fractional seconds
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter
+    }()
+    
+    // Standard ISO8601 formatter (no fractional seconds)
+    private static let iso8601Formatter = ISO8601DateFormatter()
+    
+    // Custom date decoding strategy
+    private static let customDateDecodingStrategy: JSONDecoder.DateDecodingStrategy = .custom { decoder in
+        let container = try decoder.singleValueContainer()
+        let dateString = try container.decode(String.self)
+        
+        print("🐛 DEBUG: Attempting to decode date string: '\(dateString)'")
+        
+        // Try PostgreSQL format with 5-digit fractional seconds first
+        if let date = postgresDateFormatter.date(from: dateString) {
+            print("🐛 DEBUG: Successfully parsed with PostgreSQL formatter (5-digit)")
+            return date
+        }
+        
+        // Try ISO8601 with 3-digit fractional seconds
+        if let date = iso8601WithMillisFormatter.date(from: dateString) {
+            print("🐛 DEBUG: Successfully parsed with ISO8601 3-digit formatter")
+            return date
+        }
+        
+        // Fall back to standard ISO8601 (no fractional seconds)
+        if let date = iso8601Formatter.date(from: dateString) {
+            print("🐛 DEBUG: Successfully parsed with standard ISO8601 formatter")
+            return date
+        }
+        
+        print("🐛 DEBUG: Failed to parse date string with all formatters")
+        throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string \(dateString)")
+    }
     
     private init() {}
     
@@ -60,6 +110,7 @@ class ProjectDrawingService {
             .execute()
             
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
         let insertedDrawing = try decoder.decode(ProjectDrawing.self, from: response.data)
         
         return insertedDrawing
@@ -68,18 +119,53 @@ class ProjectDrawingService {
     // MARK: - Fetch Drawings
     
     func fetchDrawings(for projectId: UUID) async throws -> [ProjectDrawing] {
+        print("🐛 DEBUG: Fetching drawings for project_id: \(projectId.uuidString)")
+        
         let response = try await supabase
             .from(tableName)
             .select()
-            .eq("project_id", value: projectId.uuidString)
+            .eq("project_id", value: projectId.uuidString.lowercased())
             .eq("is_active", value: true)
             .order("created_at", ascending: false)
             .execute()
             
+        // Debug: Print the raw JSON response
+        if let jsonString = String(data: response.data, encoding: .utf8) {
+            print("🐛 DEBUG: Raw JSON response from project_drawings:")
+            print(jsonString)
+            
+            // Extract and show project_ids from the response
+            if let jsonData = try? JSONSerialization.jsonObject(with: response.data) as? [[String: Any]] {
+                let returnedProjectIds = jsonData.compactMap { $0["project_id"] as? String }
+                print("🐛 DEBUG: Project IDs in response: \(returnedProjectIds)")
+                print("🐛 DEBUG: Requested project ID: \(projectId.uuidString)")
+                // Fix case sensitivity issue by comparing lowercased UUIDs
+                let requestedProjectIdLower = projectId.uuidString.lowercased()
+                let matchFound = returnedProjectIds.contains { $0.lowercased() == requestedProjectIdLower }
+                print("🐛 DEBUG: Filtering match: \(matchFound)")
+            }
+        }
+            
         let decoder = JSONDecoder()
-        let drawings = try decoder.decode([ProjectDrawing].self, from: response.data)
+        decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
         
-        return drawings
+        do {
+            let drawings = try decoder.decode([ProjectDrawing].self, from: response.data)
+            print("🐛 DEBUG: Successfully decoded \(drawings.count) drawings")
+            
+            // Debug: Show project_id of each decoded drawing
+            for drawing in drawings {
+                print("🐛 DEBUG: Drawing '\(drawing.name)' belongs to project: \(drawing.projectId.uuidString)")
+            }
+            
+            return drawings
+        } catch {
+            print("🐛 DEBUG: Decoding failed with error: \(error)")
+            if let decodingError = error as? DecodingError {
+                print("🐛 DEBUG: Decoding error details: \(decodingError)")
+            }
+            throw error
+        }
     }
     
     func fetchDrawingsWithUploader(for projectId: UUID) async throws -> [ProjectDrawingWithUploader] {
@@ -95,12 +181,13 @@ class ProjectDrawingService {
                     role
                 )
             """)
-            .eq("project_id", value: projectId.uuidString)
+            .eq("project_id", value: projectId.uuidString.lowercased())
             .eq("is_active", value: true)
             .order("created_at", ascending: false)
             .execute()
             
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
         let drawings = try decoder.decode([ProjectDrawingWithUploader].self, from: response.data)
         
         return drawings
@@ -113,12 +200,13 @@ class ProjectDrawingService {
             let response = try await supabase
                 .from(tableName)
                 .select()
-                .eq("id", value: id.uuidString)
+                .eq("id", value: id.uuidString.lowercased())
                 .eq("is_active", value: true)
                 .single()
                 .execute()
                 
             let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
             let drawing = try decoder.decode(ProjectDrawing.self, from: response.data)
             return drawing
         } catch {
@@ -132,12 +220,13 @@ class ProjectDrawingService {
         let response = try await supabase
             .from(tableName)
             .update(update)
-            .eq("id", value: id.uuidString)
+            .eq("id", value: id.uuidString.lowercased())
             .select()
             .single()
             .execute()
             
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
         let updatedDrawing = try decoder.decode(ProjectDrawing.self, from: response.data)
         
         return updatedDrawing
@@ -161,7 +250,7 @@ class ProjectDrawingService {
         let _ = try await supabase
             .from(tableName)
             .update(["is_active": false])
-            .eq("id", value: id.uuidString)
+            .eq("id", value: id.uuidString.lowercased())
             .execute()
     }
     
@@ -208,7 +297,7 @@ class ProjectDrawingService {
         // Check file type
         let supportedTypes = SupportedDrawingFileType.allCases.map { $0.rawValue }
         if !supportedTypes.contains(fileType.lowercased()) {
-            return (false, "Unsupported file type. Please use PDF, JPEG, PNG, or WebP files")
+            return (false, "Unsupported file type. Please use PDF, JPEG, PNG, WebP, or DNG files")
         }
         
         // Check file extension matches type
@@ -224,6 +313,8 @@ class ProjectDrawingService {
             expectedExtensions = ["png"]
         case "image/webp":
             expectedExtensions = ["webp"]
+        case "image/x-adobe-dng":
+            expectedExtensions = ["dng"]
         default:
             return (false, "Unsupported file type")
         }
@@ -278,6 +369,8 @@ extension ProjectDrawingService {
             return "image/png"
         case "webp":
             return "image/webp"
+        case "dng":
+            return "image/x-adobe-dng"
         default:
             return nil
         }

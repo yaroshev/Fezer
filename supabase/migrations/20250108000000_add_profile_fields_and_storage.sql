@@ -2,15 +2,23 @@
 -- Migration: Add profile support with avatar upload
 
 -- ========================================
--- PART 1: ADD PROFILE FIELDS TO USERS TABLE
+-- PART 1: CREATE PROFILES TABLE (separate from auth.users)
 -- ========================================
 
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS phone_number VARCHAR(20);
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS date_of_birth DATE;
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS bio TEXT;
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS department VARCHAR(100);
-ALTER TABLE api.users ADD COLUMN IF NOT EXISTS position VARCHAR(100);
+CREATE TABLE IF NOT EXISTS public.profiles (
+    id UUID REFERENCES auth.users(id) ON DELETE CASCADE PRIMARY KEY,
+    phone_number VARCHAR(20),
+    avatar_url TEXT,
+    date_of_birth DATE,
+    bio TEXT,
+    department VARCHAR(100),
+    position VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Enable RLS on profiles
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
 -- ========================================
 -- PART 2: CREATE STORAGE BUCKET FOR AVATARS
@@ -62,19 +70,56 @@ USING (
 -- PART 4: CREATE INDEXES FOR PERFORMANCE
 -- ========================================
 
-CREATE INDEX IF NOT EXISTS idx_users_phone_number ON api.users(phone_number);
-CREATE INDEX IF NOT EXISTS idx_users_department ON api.users(department);
-CREATE INDEX IF NOT EXISTS idx_users_position ON api.users(position);
+CREATE INDEX IF NOT EXISTS idx_profiles_phone_number ON public.profiles(phone_number);
+CREATE INDEX IF NOT EXISTS idx_profiles_department ON public.profiles(department);
+CREATE INDEX IF NOT EXISTS idx_profiles_position ON public.profiles(position);
 
 -- ========================================
--- PART 5: GRANT PERMISSIONS (maintain existing pattern)
+-- PART 5: CREATE RLS POLICIES FOR PROFILES
 -- ========================================
 
--- Grant all permissions to roles (matching existing pattern)
-GRANT ALL ON TABLE api.users TO authenticated, anon, service_role;
+-- Policy 1: Users can view their own profile
+CREATE POLICY "Users can view own profile" ON public.profiles
+FOR SELECT
+TO authenticated
+USING (auth.uid() = id);
+
+-- Policy 2: Users can insert their own profile
+CREATE POLICY "Users can create own profile" ON public.profiles
+FOR INSERT
+TO authenticated
+WITH CHECK (auth.uid() = id);
+
+-- Policy 3: Users can update their own profile
+CREATE POLICY "Users can update own profile" ON public.profiles
+FOR UPDATE
+TO authenticated
+USING (auth.uid() = id);
+
+-- Grant permissions to roles
+GRANT ALL ON TABLE public.profiles TO authenticated, anon, service_role;
 
 -- ========================================
--- PART 6: CREATE FUNCTION TO GET AVATAR URL
+-- PART 6: CREATE TRIGGER FOR AUTO PROFILE CREATION
+-- ========================================
+
+-- Function to create profile when user signs up
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER AS $$
+BEGIN
+  INSERT INTO public.profiles (id)
+  VALUES (NEW.id);
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Trigger to automatically create profile for new users
+CREATE OR REPLACE TRIGGER on_auth_user_created
+  AFTER INSERT ON auth.users
+  FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- ========================================
+-- PART 7: CREATE FUNCTION TO GET AVATAR URL
 -- ========================================
 
 CREATE OR REPLACE FUNCTION get_avatar_url(user_id UUID)
@@ -85,14 +130,14 @@ AS $$
 DECLARE
     avatar_path TEXT;
 BEGIN
-    -- Get the avatar_url from the user record
+    -- Get the avatar_url from the profiles table
     SELECT avatar_url INTO avatar_path
-    FROM api.users
+    FROM public.profiles
     WHERE id = user_id;
     
-    -- If avatar_url exists, return the full public URL
+    -- If avatar_url exists, return the full public URL (using local URL for development)
     IF avatar_path IS NOT NULL THEN
-        RETURN 'https://bpnwodgubpmhhkpoygip.supabase.co/storage/v1/object/public/avatars/' || avatar_path;
+        RETURN 'http://127.0.0.1:54321/storage/v1/object/public/avatars/' || avatar_path;
     ELSE
         RETURN NULL;
     END IF;
@@ -100,7 +145,7 @@ END;
 $$;
 
 -- ========================================
--- PART 7: CREATE FUNCTION TO UPDATE AVATAR
+-- PART 8: CREATE FUNCTION TO UPDATE AVATAR
 -- ========================================
 
 CREATE OR REPLACE FUNCTION update_user_avatar(user_id UUID, new_avatar_path TEXT)
@@ -109,8 +154,8 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 AS $$
 BEGIN
-    -- Update the user's avatar_url
-    UPDATE api.users
+    -- Update the user's avatar_url in profiles table
+    UPDATE public.profiles
     SET avatar_url = new_avatar_path,
         updated_at = NOW()
     WHERE id = user_id;

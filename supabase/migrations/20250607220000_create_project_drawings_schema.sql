@@ -8,7 +8,7 @@ CREATE TABLE api.project_drawings (
     file_name VARCHAR(255) NOT NULL,
     file_size BIGINT NOT NULL,
     file_type VARCHAR(50) NOT NULL, -- pdf, jpg, png, etc.
-    uploaded_by UUID NOT NULL REFERENCES api.users(id) ON DELETE CASCADE,
+    uploaded_by UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     is_active BOOLEAN DEFAULT TRUE
@@ -19,7 +19,7 @@ CREATE TABLE api.drawing_annotations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     drawing_id UUID NOT NULL REFERENCES api.project_drawings(id) ON DELETE CASCADE,
     annotation_data JSONB NOT NULL, -- Store annotation coordinates, text, etc.
-    created_by UUID NOT NULL REFERENCES api.users(id) ON DELETE CASCADE,
+    created_by UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

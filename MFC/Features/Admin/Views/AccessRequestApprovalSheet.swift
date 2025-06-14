@@ -262,7 +262,8 @@ struct AccessRequestApprovalSheet: View {
                 request,
                 assignedRole: selectedRole,
                 adminNotes: nil, // Removed admin notes
-                reviewedBy: currentUser.id
+                reviewedBy: currentUser.id,
+                adminUser: currentUser
             )
             
             await MainActor.run {
@@ -288,7 +289,8 @@ struct AccessRequestApprovalSheet: View {
             try await accessRequestService.denyAccessRequest(
                 request,
                 adminNotes: nil, // Removed admin notes
-                reviewedBy: currentUser.id
+                reviewedBy: currentUser.id,
+                adminUser: currentUser
             )
             
             await MainActor.run {

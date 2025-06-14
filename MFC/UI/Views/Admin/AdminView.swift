@@ -137,67 +137,27 @@ struct AdminTabView: View {
                     .buttonStyle(PlainButtonStyle())
                     .padding(.horizontal, 20)
                     
-                    // My Teams Button
-                    NavigationLink(destination: MyTeamsView()) {
+                    // My Human Resources Button
+                    NavigationLink(destination: HRView(user: user)) {
                         HStack(spacing: 16) {
                             // Icon container
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.green)
+                                .fill(Color.pink)
                                 .frame(width: 50, height: 50)
                                 .overlay(
-                                    Image(systemName: "person.3")
+                                    Image(systemName: "person.3.sequence")
                                         .foregroundColor(.white)
                                         .font(.system(size: 24, weight: .medium))
                                 )
                             
                             // Text content
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("My Teams")
+                                Text("My Human Resources")
                                     .font(.headline)
                                     .fontWeight(.semibold)
                                     .foregroundColor(.primary)
                                 
-                                Text("Create and manage work teams")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                            
-                            // Chevron
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(Color(UIColor.tertiaryLabel))
-                                .font(.system(size: 14, weight: .medium))
-                        }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(16)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .padding(.horizontal, 20)
-                    
-                    // User Management Button
-                    NavigationLink(destination: UserManagementView(currentUser: user)) {
-                        HStack(spacing: 16) {
-                            // Icon container
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.purple)
-                                .frame(width: 50, height: 50)
-                                .overlay(
-                                    Image(systemName: "person.2")
-                                        .foregroundColor(.white)
-                                        .font(.system(size: 24, weight: .medium))
-                                )
-                            
-                            // Text content
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("User Management")
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.primary)
-                                
-                                Text("Manage employee accounts and access requests")
+                                Text("Manage teams and employees")
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
                             }
