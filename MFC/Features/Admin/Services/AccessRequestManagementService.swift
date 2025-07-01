@@ -166,24 +166,26 @@ class AccessRequestManagementService: ObservableObject {
             print("AccessRequestManagementService: User doesn't exist, proceeding with creation")
         }
         
-        // Generate a temporary password for the new user
+        // Generate a temporary password for the initial signup (user will set their own)
         let temporaryPassword = generateTemporaryPassword()
-        print("AccessRequestManagementService: Generated temporary password for user")
+        print("AccessRequestManagementService: Generated temporary password for initial signup")
         
         do {
-            // Step 1: Create Supabase Auth user (this will trigger our custom email template)
-            print("AccessRequestManagementService: Creating Supabase Auth user")
+            // Step 1: Create Supabase Auth user with email confirmation
+            print("AccessRequestManagementService: Creating Supabase Auth user with email confirmation")
             
-            // Use signUp - Supabase will send our custom welcome email template
+            // Use signUp with email confirmation - this will send our custom welcome email template
             let authResponse = try await supabase.auth.signUp(
                 email: request.email,
                 password: temporaryPassword
             )
             
             let userId = authResponse.user.id
-            print("AccessRequestManagementService: Created Supabase Auth user with ID: \(userId)")
             
-            // Step 2: Create custom user record with the same ID
+            print("AccessRequestManagementService: Created Supabase Auth user with ID: \(userId)")
+            print("AccessRequestManagementService: Email confirmation sent to: \(request.email)")
+            
+            // Step 2: Create custom user record with the same ID (in pending state)
             print("AccessRequestManagementService: Creating custom user record")
             let now = ISO8601DateFormatter().string(from: Date())
             let userInsert = UserInsert(
@@ -209,9 +211,9 @@ class AccessRequestManagementService: ObservableObject {
                 role: role
             )
             
-            print("AccessRequestManagementService: Successfully created complete user account")
-            print("AccessRequestManagementService: Temporary password for \(request.email): \(temporaryPassword)")
-            print("AccessRequestManagementService: ✅ User created and welcome email sent via Supabase template")
+            print("AccessRequestManagementService: Successfully created user account")
+            print("AccessRequestManagementService: ✅ User created and email confirmation sent")
+            print("AccessRequestManagementService: User will need to confirm email and set password")
             
             return newUser
             

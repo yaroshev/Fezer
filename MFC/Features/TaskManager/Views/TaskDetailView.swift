@@ -31,7 +31,7 @@ struct TaskDetailView: View {
                         taskDetailsSection
                         
                         // Progress Section
-                        if task.status == .inProgress {
+                        if task.status == .active {
                             progressSection
                         }
                         
@@ -560,9 +560,9 @@ struct TaskStatusBadge: View {
     
     private var statusColor: Color {
         switch status {
-        case .notStarted:
+        case .upcoming:
             return .gray
-        case .inProgress:
+        case .active:
             return .blue
         case .completed:
             return .green
@@ -680,7 +680,7 @@ struct TaskDetailView_Previews: PreviewProvider {
             categoryId: UUID(),
             projectId: UUID(),
             priority: .high,
-            status: .inProgress,
+                                    status: .active,
             assignedTo: UUID(),
             createdBy: UUID(),
             dueDate: Date().addingTimeInterval(86400),

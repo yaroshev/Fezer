@@ -120,7 +120,7 @@ struct TaskListView: View {
             
             StatisticItem(
                 title: "Active",
-                value: statistics.inProgressTasks + statistics.notStartedTasks,
+                                    value: statistics.activeTasks + statistics.upcomingTasks,
                 color: .blue
             )
             
@@ -359,8 +359,8 @@ struct TaskRowView: View {
                 }
                 .padding(16)
                 
-                // Progress bar for in-progress tasks
-                if task.status == .inProgress, let estimatedHours = task.estimatedHours, estimatedHours > 0 {
+                // Progress bar for active tasks
+                if task.status == .active, let estimatedHours = task.estimatedHours, estimatedHours > 0 {
                     progressBar
                 }
             }
@@ -535,9 +535,9 @@ struct TaskRowView: View {
     
     private var statusColor: Color {
         switch task.status {
-        case .notStarted:
+        case .upcoming:
             return .gray
-        case .inProgress:
+        case .active:
             return .blue
         case .completed:
             return .green

@@ -16,13 +16,15 @@ struct UserManagementView: View {
             
             // Tab content
             TabView(selection: $selectedTab) {
-                AccessRequestsView(currentUser: currentUser)
+                ActiveUsersView(currentUser: currentUser)
                     .tag(0)
                 
-                ActiveUsersView(currentUser: currentUser)
+                AccessRequestsView(currentUser: currentUser, onRequestCountChanged: {
+                    await loadPendingRequestCount()
+                })
                     .tag(1)
                 
-                RoleManagementView()
+                RoleManagementView(currentUser: currentUser)
                     .tag(2)
             }
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
@@ -43,24 +45,45 @@ struct UserManagementView: View {
     // MARK: - Stats Section
     
     private var statsSection: some View {
-        HStack(spacing: 16) {
-            UserManagementStatCard(
-                title: "Total Users",
-                value: "\(userStats.totalUsers)",
-                icon: "person.3.fill",
-                color: .blue
-            )
+        VStack(spacing: 0) {
+            Divider()
+                .padding(.horizontal, 16)
             
-            UserManagementStatCard(
-                title: "Pending Requests",
-                value: "\(pendingRequestCount)",
-                icon: "person.badge.plus",
-                color: pendingRequestCount > 0 ? .red : .green
-            )
+            HStack(spacing: 20) {
+                // Total Users
+                CompactStatItem(
+                    value: "\(userStats.totalUsers)",
+                    label: "Users",
+                    icon: "person.3.fill",
+                    color: .blue
+                )
+                
+                Divider()
+                    .frame(height: 30)
+                
+                // Pending Requests
+                CompactStatItem(
+                    value: "\(pendingRequestCount)",
+                    label: "Pending",
+                    icon: "person.badge.plus",
+                    color: pendingRequestCount > 0 ? .red : .gray
+                )
+                
+                Divider()
+                    .frame(height: 30)
+                
+                // Active Staff
+                CompactStatItem(
+                    value: "\(userStats.adminCount + userStats.employeeCount)",
+                    label: "Staff",
+                    icon: "briefcase.fill",
+                    color: .orange
+                )
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(Color(.secondarySystemBackground))
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(Color(.secondarySystemGroupedBackground))
     }
     
     // MARK: - Tab Picker
@@ -84,7 +107,7 @@ struct UserManagementView: View {
                                 .foregroundColor(selectedTab == index ? .blue : .secondary)
                             
                             // Badge for pending requests
-                            if index == 0 && pendingRequestCount > 0 {
+                            if index == 1 && pendingRequestCount > 0 {
                                 Text("\(pendingRequestCount)")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundColor(.white)
@@ -105,8 +128,8 @@ struct UserManagementView: View {
         .background(Color(.systemBackground))
     }
     
-    private let tabTitles = ["Requests", "Users", "Roles"]
-    private let tabIcons = ["person.badge.plus", "person.3", "key.fill"]
+    private let tabTitles = ["Users", "Requests", "Roles"]
+    private let tabIcons = ["person.3", "person.badge.plus", "key.fill"]
     
     // MARK: - Data Loading
     
@@ -153,33 +176,30 @@ struct UserManagementView: View {
 
 // MARK: - Supporting Views
 
-struct UserManagementStatCard: View {
-    let title: String
+private struct CompactStatItem: View {
     let value: String
+    let label: String
     let icon: String
     let color: Color
     
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundColor(color)
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.caption)
+                    .foregroundColor(color)
+                
+                Text(value)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+            }
             
-            Text(value)
-                .font(.headline)
-                .fontWeight(.bold)
-                .foregroundColor(.primary)
-            
-            Text(title)
-                .font(.caption)
+            Text(label)
+                .font(.caption2)
                 .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.1), radius: 2, x: 0, y: 1)
     }
 }
 

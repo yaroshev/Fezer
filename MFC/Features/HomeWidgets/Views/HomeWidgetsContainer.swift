@@ -6,6 +6,7 @@ struct HomeWidgetsContainer: View {
     let onToolsWidgetTap: () -> Void
     let onReturnToolsTap: () -> Void
     let onTaskWidgetTap: () -> Void
+    let onSuppliesWidgetTap: () -> Void
     
     var body: some View {
         VStack(spacing: 16) {
@@ -27,13 +28,8 @@ struct HomeWidgetsContainer: View {
                     // My Tasks Widget (bottom left) - NOW FUNCTIONAL
                     TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
-                    // My Status Widget (bottom right)
-                    PlaceholderWidget(
-                        title: "My Status",
-                        icon: "person.badge.clock",
-                        color: .purple,
-                        description: "Coming Soon"
-                    )
+                    // Supplies Widget (bottom right) - GENIUS SOLUTION!
+                    SuppliesWidget(onSuppliesWidgetTap: onSuppliesWidgetTap)
                     
                 } else if user.role == .admin {
                     // Admin Widgets
@@ -47,13 +43,8 @@ struct HomeWidgetsContainer: View {
                     // Task Management Widget (bottom left) - NOW FUNCTIONAL
                     TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
-                    // My Clients Widget (bottom right)
-                    PlaceholderWidget(
-                        title: "My Clients",
-                        icon: "person.3",
-                        color: .blue,
-                        description: "Coming Soon"
-                    )
+                    // Supplies Widget (bottom right) - GENIUS SOLUTION!
+                    SuppliesWidget(onSuppliesWidgetTap: onSuppliesWidgetTap)
                     
                 } else {
                     // Default/Client widgets (fallback)
@@ -161,6 +152,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                     },
                     onTaskWidgetTap: {
                         print("Task widget tapped")
+                    },
+                    onSuppliesWidgetTap: {
+                        print("Supplies widget tapped")
                     }
                 )
                 
@@ -187,6 +181,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                     },
                     onTaskWidgetTap: {
                         print("Task widget tapped")
+                    },
+                    onSuppliesWidgetTap: {
+                        print("Supplies widget tapped")
                     }
                 )
             }

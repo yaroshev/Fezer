@@ -39,6 +39,10 @@ enum NotificationType: String, Codable, CaseIterable {
     case toolReminder = "tool_reminder"
     case systemAlert = "system_alert"
     case accessRequest = "access_request"
+    case taskAssigned = "task_assigned"
+    case taskDueReminder = "task_due_reminder"
+    case taskCompleted = "task_completed"
+    case taskOverdue = "task_overdue"
     
     var displayName: String {
         switch self {
@@ -52,6 +56,14 @@ enum NotificationType: String, Codable, CaseIterable {
             return "System Alert"
         case .accessRequest:
             return "Access Request"
+        case .taskAssigned:
+            return "Task Assigned"
+        case .taskDueReminder:
+            return "Task Due Soon"
+        case .taskCompleted:
+            return "Task Completed"
+        case .taskOverdue:
+            return "Task Overdue"
         }
     }
     
@@ -67,6 +79,14 @@ enum NotificationType: String, Codable, CaseIterable {
             return "exclamationmark.triangle"
         case .accessRequest:
             return "person.badge.plus"
+        case .taskAssigned:
+            return "checkmark.square"
+        case .taskDueReminder:
+            return "clock.badge.exclamationmark"
+        case .taskCompleted:
+            return "checkmark.circle.fill"
+        case .taskOverdue:
+            return "exclamationmark.octagon.fill"
         }
     }
     
@@ -82,6 +102,14 @@ enum NotificationType: String, Codable, CaseIterable {
             return "red"
         case .accessRequest:
             return "purple"
+        case .taskAssigned:
+            return "blue"
+        case .taskDueReminder:
+            return "orange"
+        case .taskCompleted:
+            return "green"
+        case .taskOverdue:
+            return "red"
         }
     }
 }

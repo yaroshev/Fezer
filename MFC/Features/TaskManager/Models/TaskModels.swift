@@ -56,6 +56,7 @@ struct MFCTask: Identifiable, Codable, Hashable {
     var priority: MFCTaskPriority
     var status: MFCTaskStatus
     var assignedTo: UUID?
+    var assignedTeams: [UUID]
     let createdBy: UUID
     var dueDate: Date?
     var completedAt: Date?
@@ -65,6 +66,8 @@ struct MFCTask: Identifiable, Codable, Hashable {
     var safetyRequirements: String?
     var materialsNeeded: String?
     var dependencies: String?
+    var instructions: String?
+    var templateId: UUID?
     let createdAt: Date
     var updatedAt: Date?
     var isActive: Bool
@@ -91,6 +94,18 @@ struct MFCTask: Identifiable, Codable, Hashable {
         priority.color
     }
     
+    var hasTeamAssignment: Bool {
+        !assignedTeams.isEmpty
+    }
+    
+    var hasIndividualAssignment: Bool {
+        assignedTo != nil
+    }
+    
+    var isAssigned: Bool {
+        hasIndividualAssignment || hasTeamAssignment
+    }
+    
     init(
         id: UUID = UUID(),
         title: String,
@@ -98,8 +113,9 @@ struct MFCTask: Identifiable, Codable, Hashable {
         categoryId: UUID? = nil,
         projectId: UUID? = nil,
         priority: MFCTaskPriority = .medium,
-        status: MFCTaskStatus = .notStarted,
+        status: MFCTaskStatus = .upcoming,
         assignedTo: UUID? = nil,
+        assignedTeams: [UUID] = [],
         createdBy: UUID,
         dueDate: Date? = nil,
         completedAt: Date? = nil,
@@ -109,6 +125,8 @@ struct MFCTask: Identifiable, Codable, Hashable {
         safetyRequirements: String? = nil,
         materialsNeeded: String? = nil,
         dependencies: String? = nil,
+        instructions: String? = nil,
+        templateId: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date? = nil,
         isActive: Bool = true
@@ -121,6 +139,7 @@ struct MFCTask: Identifiable, Codable, Hashable {
         self.priority = priority
         self.status = status
         self.assignedTo = assignedTo
+        self.assignedTeams = assignedTeams
         self.createdBy = createdBy
         self.dueDate = dueDate
         self.completedAt = completedAt
@@ -130,6 +149,8 @@ struct MFCTask: Identifiable, Codable, Hashable {
         self.safetyRequirements = safetyRequirements
         self.materialsNeeded = materialsNeeded
         self.dependencies = dependencies
+        self.instructions = instructions
+        self.templateId = templateId
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.isActive = isActive
@@ -181,18 +202,18 @@ enum MFCTaskPriority: String, Codable, CaseIterable {
 
 // MARK: - MFC Task Status Enum
 enum MFCTaskStatus: String, Codable, CaseIterable {
-    case notStarted = "not_started"
-    case inProgress = "in_progress"
+    case upcoming = "upcoming"
+    case active = "active"
     case completed = "completed"
     case onHold = "on_hold"
     case cancelled = "cancelled"
     
     var displayName: String {
         switch self {
-        case .notStarted:
-            return "Not Started"
-        case .inProgress:
-            return "In Progress"
+        case .upcoming:
+            return "Upcoming"
+        case .active:
+            return "Active"
         case .completed:
             return "Completed"
         case .onHold:
@@ -204,9 +225,9 @@ enum MFCTaskStatus: String, Codable, CaseIterable {
     
     var color: String {
         switch self {
-        case .notStarted:
-            return "gray"
-        case .inProgress:
+        case .upcoming:
+            return "orange"
+        case .active:
             return "blue"
         case .completed:
             return "green"
@@ -219,8 +240,8 @@ enum MFCTaskStatus: String, Codable, CaseIterable {
     
     var sortOrder: Int {
         switch self {
-        case .inProgress: return 4
-        case .notStarted: return 3
+        case .active: return 4
+        case .upcoming: return 3
         case .onHold: return 2
         case .completed: return 1
         case .cancelled: return 0
@@ -229,9 +250,9 @@ enum MFCTaskStatus: String, Codable, CaseIterable {
     
     var icon: String {
         switch self {
-        case .notStarted:
-            return "circle"
-        case .inProgress:
+        case .upcoming:
+            return "clock.fill"
+        case .active:
             return "play.circle.fill"
         case .completed:
             return "checkmark.circle.fill"
@@ -239,6 +260,30 @@ enum MFCTaskStatus: String, Codable, CaseIterable {
             return "pause.circle.fill"
         case .cancelled:
             return "xmark.circle.fill"
+        }
+    }
+    
+    // Backward compatibility mapping
+    static func fromLegacyStatus(_ legacyStatus: String) -> MFCTaskStatus {
+        switch legacyStatus {
+        case "not_started":
+            return .upcoming
+        case "in_progress":
+            return .active
+        default:
+            return MFCTaskStatus(rawValue: legacyStatus) ?? .upcoming
+        }
+    }
+    
+    // For database compatibility
+    var legacyValue: String {
+        switch self {
+        case .upcoming:
+            return "not_started"
+        case .active:
+            return "in_progress"
+        default:
+            return self.rawValue
         }
     }
 }
@@ -466,8 +511,8 @@ struct TaskStatistics: Codable {
     let projectId: UUID?
     let totalTasks: Int
     let completedTasks: Int
-    let inProgressTasks: Int
-    let notStartedTasks: Int
+    let activeTasks: Int
+    let upcomingTasks: Int
     let overdueTasks: Int
     let urgentTasks: Int
     
@@ -478,7 +523,7 @@ struct TaskStatistics: Codable {
     
     var progressPercentage: Double {
         guard totalTasks > 0 else { return 0 }
-        return Double(completedTasks + inProgressTasks) / Double(totalTasks) * 100
+        return Double(completedTasks + activeTasks) / Double(totalTasks) * 100
     }
 }
 
@@ -496,7 +541,7 @@ struct TaskCategoryResponse: Codable {
     let updated_at: String?
 }
 
-// Task Response
+// Task Response - Updated with new fields
 struct TaskResponse: Codable {
     let id: String
     let title: String
@@ -515,12 +560,14 @@ struct TaskResponse: Codable {
     let safety_requirements: String?
     let materials_needed: String?
     let dependencies: String?
+    let instructions: String?
+    let template_id: String?
     let created_at: String
     let updated_at: String?
     let is_active: Bool
 }
 
-// Task Detailed Response
+// Task Detailed Response - Updated with new fields
 struct TaskDetailedResponse: Codable {
     let id: String
     let title: String
@@ -539,6 +586,8 @@ struct TaskDetailedResponse: Codable {
     let safety_requirements: String?
     let materials_needed: String?
     let dependencies: String?
+    let instructions: String?
+    let template_id: String?
     let created_at: String
     let updated_at: String?
     let is_active: Bool
@@ -548,6 +597,60 @@ struct TaskDetailedResponse: Codable {
     let project_name: String?
     let assigned_full_name: String?
     let creator_full_name: String?
+    let assigned_teams: [TaskTeamResponse]?
+}
+
+// Task Team Assignment Response
+struct TaskTeamResponse: Codable {
+    let id: String
+    let task_id: String
+    let team_id: String
+    let assigned_at: String
+    let assigned_by: String
+    let team_name: String?
+}
+
+// Task Drawing Response
+struct TaskDrawingResponse: Codable {
+    let id: String
+    let task_id: String
+    let title: String
+    let description: String?
+    let file_path: String
+    let file_name: String
+    let file_size: Int64
+    let file_type: String
+    let drawing_type: String
+    let uploaded_by: String
+    let created_at: String
+    let updated_at: String?
+}
+
+// Task Template Response
+struct TaskTemplateResponse: Codable {
+    let id: String
+    let name: String
+    let description: String?
+    let category_id: String?
+    let default_priority: String
+    let estimated_hours: Double?
+    let location: String?
+    let safety_requirements: String?
+    let materials_needed: String?
+    let instructions: String?
+    let created_by: String
+    let created_at: String
+    let updated_at: String?
+    let is_active: Bool
+}
+
+// Task Checklist Template Response
+struct TaskChecklistTemplateResponse: Codable {
+    let id: String
+    let template_id: String
+    let item_text: String
+    let is_required: Bool
+    let sort_order: Int
 }
 
 // MFC Task Update Response
@@ -594,8 +697,8 @@ struct TaskStatisticsResponse: Codable {
     let project_id: String?
     let total_tasks: Int
     let completed_tasks: Int
-    let in_progress_tasks: Int
-    let not_started_tasks: Int
+    let active_tasks: Int
+    let upcoming_tasks: Int
     let overdue_tasks: Int
     let urgent_tasks: Int
 }
@@ -640,6 +743,8 @@ struct TaskInsert: Codable {
     let safety_requirements: String?
     let materials_needed: String?
     let dependencies: String?
+    let instructions: String?
+    let template_id: String?
     let created_at: String
     let is_active: Bool
     
@@ -650,7 +755,7 @@ struct TaskInsert: Codable {
         self.category_id = task.categoryId?.uuidString
         self.project_id = task.projectId?.uuidString
         self.priority = task.priority.rawValue
-        self.status = task.status.rawValue
+        self.status = task.status.legacyValue // Use legacy value for database compatibility
         self.assigned_to = task.assignedTo?.uuidString
         self.created_by = task.createdBy.uuidString
         self.due_date = task.dueDate.map { ISO8601DateFormatter().string(from: $0) }
@@ -661,8 +766,102 @@ struct TaskInsert: Codable {
         self.safety_requirements = task.safetyRequirements
         self.materials_needed = task.materialsNeeded
         self.dependencies = task.dependencies
+        self.instructions = task.instructions
+        self.template_id = task.templateId?.uuidString
         self.created_at = ISO8601DateFormatter().string(from: task.createdAt)
         self.is_active = task.isActive
+    }
+}
+
+struct TaskTeamAssignmentInsert: Codable {
+    let id: String
+    let task_id: String
+    let team_id: String
+    let assigned_at: String
+    let assigned_by: String
+    
+    init(from assignment: TaskTeamAssignment) {
+        self.id = assignment.id.uuidString
+        self.task_id = assignment.taskId.uuidString
+        self.team_id = assignment.teamId.uuidString
+        self.assigned_at = ISO8601DateFormatter().string(from: assignment.assignedAt)
+        self.assigned_by = assignment.assignedBy.uuidString
+    }
+}
+
+struct TaskDrawingInsert: Codable {
+    let id: String
+    let task_id: String
+    let title: String
+    let description: String?
+    let file_path: String
+    let file_name: String
+    let file_size: Int64
+    let file_type: String
+    let drawing_type: String
+    let uploaded_by: String
+    let created_at: String
+    
+    init(from drawing: TaskDrawing) {
+        self.id = drawing.id.uuidString
+        self.task_id = drawing.taskId.uuidString
+        self.title = drawing.title
+        self.description = drawing.description
+        self.file_path = drawing.filePath
+        self.file_name = drawing.fileName
+        self.file_size = drawing.fileSize
+        self.file_type = drawing.fileType
+        self.drawing_type = drawing.drawingType.rawValue
+        self.uploaded_by = drawing.uploadedBy.uuidString
+        self.created_at = ISO8601DateFormatter().string(from: drawing.createdAt)
+    }
+}
+
+struct TaskTemplateInsert: Codable {
+    let id: String
+    let name: String
+    let description: String?
+    let category_id: String?
+    let default_priority: String
+    let estimated_hours: Double?
+    let location: String?
+    let safety_requirements: String?
+    let materials_needed: String?
+    let instructions: String?
+    let created_by: String
+    let created_at: String
+    let is_active: Bool
+    
+    init(from template: TaskTemplate) {
+        self.id = template.id.uuidString
+        self.name = template.name
+        self.description = template.description
+        self.category_id = template.categoryId?.uuidString
+        self.default_priority = template.defaultPriority.rawValue
+        self.estimated_hours = template.estimatedHours
+        self.location = template.location
+        self.safety_requirements = template.safetyRequirements
+        self.materials_needed = template.materialsNeeded
+        self.instructions = template.instructions
+        self.created_by = template.createdBy.uuidString
+        self.created_at = ISO8601DateFormatter().string(from: template.createdAt)
+        self.is_active = template.isActive
+    }
+}
+
+struct TaskChecklistTemplateInsert: Codable {
+    let id: String
+    let template_id: String
+    let item_text: String
+    let is_required: Bool
+    let sort_order: Int
+    
+    init(templateId: UUID, from item: TaskChecklistTemplate) {
+        self.id = item.id.uuidString
+        self.template_id = templateId.uuidString
+        self.item_text = item.itemText
+        self.is_required = item.isRequired
+        self.sort_order = item.sortOrder
     }
 }
 
@@ -724,6 +923,8 @@ struct TaskUpdateData: Codable {
     let safety_requirements: String?
     let materials_needed: String?
     let dependencies: String?
+    let instructions: String?
+    let template_id: String?
     let updated_at: String
     
     init(
@@ -740,13 +941,15 @@ struct TaskUpdateData: Codable {
         location: String? = nil,
         safetyRequirements: String? = nil,
         materialsNeeded: String? = nil,
-        dependencies: String? = nil
+        dependencies: String? = nil,
+        instructions: String? = nil,
+        templateId: UUID? = nil
     ) {
         self.title = title
         self.description = description
         self.category_id = categoryId?.uuidString
         self.priority = priority?.rawValue
-        self.status = status?.rawValue
+        self.status = status?.legacyValue // Use legacy value for database compatibility
         self.assigned_to = assignedTo?.uuidString
         self.due_date = dueDate.map { ISO8601DateFormatter().string(from: $0) }
         self.completed_at = completedAt.map { ISO8601DateFormatter().string(from: $0) }
@@ -756,7 +959,187 @@ struct TaskUpdateData: Codable {
         self.safety_requirements = safetyRequirements
         self.materials_needed = materialsNeeded
         self.dependencies = dependencies
+        self.instructions = instructions
+        self.template_id = templateId?.uuidString
         self.updated_at = ISO8601DateFormatter().string(from: Date())
+    }
+}
+
+// MARK: - Task Team Assignment Model
+struct TaskTeamAssignment: Identifiable, Codable, Hashable {
+    let id: UUID
+    let taskId: UUID
+    let teamId: UUID
+    let assignedAt: Date
+    let assignedBy: UUID
+    
+    init(
+        id: UUID = UUID(),
+        taskId: UUID,
+        teamId: UUID,
+        assignedAt: Date = Date(),
+        assignedBy: UUID
+    ) {
+        self.id = id
+        self.taskId = taskId
+        self.teamId = teamId
+        self.assignedAt = assignedAt
+        self.assignedBy = assignedBy
+    }
+}
+
+// MARK: - Task Drawing/Photo Model
+struct TaskDrawing: Identifiable, Codable, Hashable {
+    let id: UUID
+    let taskId: UUID
+    var title: String
+    var description: String?
+    let filePath: String
+    let fileName: String
+    let fileSize: Int64
+    let fileType: String
+    var drawingType: TaskDrawingType
+    let uploadedBy: UUID
+    let createdAt: Date
+    var updatedAt: Date?
+    
+    enum TaskDrawingType: String, Codable, CaseIterable {
+        case beforePhoto = "before_photo"
+        case afterPhoto = "after_photo"
+        case progressPhoto = "progress_photo"
+        case technicalDrawing = "technical_drawing"
+        case reference = "reference"
+        
+        var displayName: String {
+            switch self {
+            case .beforePhoto:
+                return "Before Photo"
+            case .afterPhoto:
+                return "After Photo"
+            case .progressPhoto:
+                return "Progress Photo"
+            case .technicalDrawing:
+                return "Technical Drawing"
+            case .reference:
+                return "Reference"
+            }
+        }
+        
+        var icon: String {
+            switch self {
+            case .beforePhoto:
+                return "camera.badge.ellipsis"
+            case .afterPhoto:
+                return "camera.badge.checkmark"
+            case .progressPhoto:
+                return "camera.fill"
+            case .technicalDrawing:
+                return "doc.richtext"
+            case .reference:
+                return "doc.text.image"
+            }
+        }
+    }
+    
+    init(
+        id: UUID = UUID(),
+        taskId: UUID,
+        title: String,
+        description: String? = nil,
+        filePath: String,
+        fileName: String,
+        fileSize: Int64,
+        fileType: String,
+        drawingType: TaskDrawingType = .progressPhoto,
+        uploadedBy: UUID,
+        createdAt: Date = Date(),
+        updatedAt: Date? = nil
+    ) {
+        self.id = id
+        self.taskId = taskId
+        self.title = title
+        self.description = description
+        self.filePath = filePath
+        self.fileName = fileName
+        self.fileSize = fileSize
+        self.fileType = fileType
+        self.drawingType = drawingType
+        self.uploadedBy = uploadedBy
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+}
+
+// MARK: - Task Template Model
+struct TaskTemplate: Identifiable, Codable, Hashable {
+    let id: UUID
+    var name: String
+    var description: String?
+    var categoryId: UUID?
+    var defaultPriority: MFCTaskPriority
+    var estimatedHours: Double?
+    var location: String?
+    var safetyRequirements: String?
+    var materialsNeeded: String?
+    var instructions: String?
+    var checklist: [TaskChecklistTemplate]
+    let createdBy: UUID
+    let createdAt: Date
+    var updatedAt: Date?
+    var isActive: Bool
+    
+    init(
+        id: UUID = UUID(),
+        name: String,
+        description: String? = nil,
+        categoryId: UUID? = nil,
+        defaultPriority: MFCTaskPriority = .medium,
+        estimatedHours: Double? = nil,
+        location: String? = nil,
+        safetyRequirements: String? = nil,
+        materialsNeeded: String? = nil,
+        instructions: String? = nil,
+        checklist: [TaskChecklistTemplate] = [],
+        createdBy: UUID,
+        createdAt: Date = Date(),
+        updatedAt: Date? = nil,
+        isActive: Bool = true
+    ) {
+        self.id = id
+        self.name = name
+        self.description = description
+        self.categoryId = categoryId
+        self.defaultPriority = defaultPriority
+        self.estimatedHours = estimatedHours
+        self.location = location
+        self.safetyRequirements = safetyRequirements
+        self.materialsNeeded = materialsNeeded
+        self.instructions = instructions
+        self.checklist = checklist
+        self.createdBy = createdBy
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.isActive = isActive
+    }
+}
+
+// MARK: - Task Checklist Template Model
+struct TaskChecklistTemplate: Identifiable, Codable, Hashable {
+    let id: UUID
+    var itemText: String
+    var isRequired: Bool
+    var sortOrder: Int
+    
+    init(
+        id: UUID = UUID(),
+        itemText: String,
+        isRequired: Bool = false,
+        sortOrder: Int = 0
+    ) {
+        self.id = id
+        self.itemText = itemText
+        self.isRequired = isRequired
+        self.sortOrder = sortOrder
     }
 }
 
@@ -810,6 +1193,7 @@ extension MFCTask {
             priority: priority,
             status: status,
             assignedTo: assignedTo,
+            assignedTeams: [],
             createdBy: createdBy,
             dueDate: dueDate,
             completedAt: completedAt,
@@ -819,6 +1203,8 @@ extension MFCTask {
             safetyRequirements: response.safety_requirements,
             materialsNeeded: response.materials_needed,
             dependencies: response.dependencies,
+            instructions: response.instructions,
+            templateId: response.template_id.flatMap { UUID(uuidString: $0) },
             createdAt: createdAt,
             updatedAt: updatedAt,
             isActive: response.is_active
@@ -907,8 +1293,8 @@ extension TaskStatistics {
             projectId: projectId,
             totalTasks: response.total_tasks,
             completedTasks: response.completed_tasks,
-            inProgressTasks: response.in_progress_tasks,
-            notStartedTasks: response.not_started_tasks,
+            activeTasks: response.active_tasks,
+            upcomingTasks: response.upcoming_tasks,
             overdueTasks: response.overdue_tasks,
             urgentTasks: response.urgent_tasks
         )

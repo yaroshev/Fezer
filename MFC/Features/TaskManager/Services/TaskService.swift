@@ -279,7 +279,7 @@ class TaskService: ObservableObject {
         
         do {
             let taskUpdate = TaskUpdateData(
-                status: .inProgress, assignedTo: userId // Automatically move to in progress when assigned
+                status: .active, assignedTo: userId // Automatically move to active when assigned
             )
             
             let _ = try await supabase
@@ -409,8 +409,8 @@ class TaskService: ObservableObject {
                 projectId: projectId,
                 totalTasks: 0,
                 completedTasks: 0,
-                inProgressTasks: 0,
-                notStartedTasks: 0,
+                            activeTasks: 0,
+            upcomingTasks: 0,
                 overdueTasks: 0,
                 urgentTasks: 0
             )

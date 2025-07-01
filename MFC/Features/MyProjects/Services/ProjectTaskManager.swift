@@ -266,7 +266,7 @@ class ProjectTaskManager: ObservableObject {
             // Update local task
             if let index = tasks.firstIndex(where: { $0.id == task.id }) {
                 tasks[index].assignedTo = userId
-                tasks[index].status = .inProgress
+                tasks[index].status = .active
             }
             
             print("✅ ProjectTaskManager: Task assigned successfully")

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccessRequestsView: View {
     let currentUser: User
+    let onRequestCountChanged: (() async -> Void)?
     @StateObject private var accessRequestService = AccessRequestManagementService.shared
     
     @State private var pendingRequests: [AccessRequest] = []
@@ -9,6 +10,11 @@ struct AccessRequestsView: View {
     @State private var hasLoadedOnce = false
     @State private var errorMessage: String?
     @State private var selectedRequest: AccessRequest?
+    
+    init(currentUser: User, onRequestCountChanged: (() async -> Void)? = nil) {
+        self.currentUser = currentUser
+        self.onRequestCountChanged = onRequestCountChanged
+    }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -89,6 +95,12 @@ struct AccessRequestsView: View {
                         request: request,
                         onTap: {
                             selectedRequest = request
+                        },
+                        onApprove: {
+                            await quickApproveRequest(request)
+                        },
+                        onDeny: {
+                            await quickDenyRequest(request)
                         }
                     )
                 }
@@ -113,6 +125,10 @@ struct AccessRequestsView: View {
                 hasLoadedOnce = true
                 print("AccessRequestsView: Successfully loaded \(requests.count) pending requests")
             }
+            
+            // Notify parent view about the count change
+            await onRequestCountChanged?()
+            
         } catch {
             await MainActor.run {
                 errorMessage = error.localizedDescription
@@ -122,6 +138,64 @@ struct AccessRequestsView: View {
             }
         }
     }
+    
+    // MARK: - Quick Actions
+    
+    private func quickApproveRequest(_ request: AccessRequest) async {
+        do {
+            // Use the requested role from the request as default for quick approval
+            let assignedRole = User.UserRole(rawValue: request.requestedRole) ?? .employee
+            
+            let _ = try await accessRequestService.approveAccessRequest(
+                request,
+                assignedRole: assignedRole,
+                adminNotes: nil,
+                reviewedBy: currentUser.id,
+                adminUser: currentUser
+            )
+            
+            await loadPendingRequests()
+            
+            // Post notification for live updates on main thread
+            await MainActor.run {
+                NotificationCenter.default.post(name: NotificationNames.requestProcessed, object: nil)
+            }
+            
+            print("AccessRequestsView: Successfully approved request for \(request.email)")
+            
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to approve request: \(error.localizedDescription)"
+            }
+            print("AccessRequestsView: Error approving request: \(error)")
+        }
+    }
+    
+    private func quickDenyRequest(_ request: AccessRequest) async {
+        do {
+            try await accessRequestService.denyAccessRequest(
+                request,
+                adminNotes: nil,
+                reviewedBy: currentUser.id,
+                adminUser: currentUser
+            )
+            
+            await loadPendingRequests()
+            
+            // Post notification for live updates on main thread
+            await MainActor.run {
+                NotificationCenter.default.post(name: NotificationNames.requestProcessed, object: nil)
+            }
+            
+            print("AccessRequestsView: Successfully denied request for \(request.email)")
+            
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to deny request: \(error.localizedDescription)"
+            }
+            print("AccessRequestsView: Error denying request: \(error)")
+        }
+    }
 }
 
 // MARK: - Access Request Card
@@ -129,13 +203,15 @@ struct AccessRequestsView: View {
 struct AccessRequestCard: View {
     let request: AccessRequest
     let onTap: () -> Void
+    let onApprove: () async -> Void
+    let onDeny: () async -> Void
     
     var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Header with name and date
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 0) {
+            Button(action: onTap) {
+                HStack(spacing: 12) {
+                    // Main content
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(request.displayName)
                             .font(.headline)
                             .fontWeight(.semibold)
@@ -144,67 +220,63 @@ struct AccessRequestCard: View {
                         Text(request.email)
                             .font(.subheadline)
                             .foregroundColor(.secondary)
+                        
+                        HStack(spacing: 8) {
+                            Text(request.formattedCreatedAt)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            
+                            Text("•")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            
+                            Text("Role: \(request.requestedRole.capitalized)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
                     
                     Spacer()
                     
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(request.formattedCreatedAt)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                    // Action buttons
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            Task { await onDeny() }
+                        }) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 32, height: 32)
+                                .background(Color.red)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
                         
-                        RoleBadge(role: request.requestedRole)
+                        Button(action: {
+                            Task { await onApprove() }
+                        }) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 32, height: 32)
+                                .background(Color.green)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
-                
-                // Phone number if available
-                if let phoneNumber = request.phoneNumber {
-                    HStack {
-                        Image(systemName: "phone.fill")
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                        
-                        Text(phoneNumber)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                    }
-                }
-                
-                // Message if available
-                if let message = request.message, !message.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Message:")
-                            .font(.caption)
-                            .fontWeight(.medium)
-                            .foregroundColor(.secondary)
-                        
-                        Text(message)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                            .lineLimit(3)
-                    }
-                    .padding(.top, 4)
-                }
-                
-                // Action indicator
-                HStack {
-                    Text("Tap to review")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                    
-                    Spacer()
-                    
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
+                .padding(16)
+                .background(Color(.systemBackground))
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             }
-            .padding(16)
-            .background(Color(.systemBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+            .buttonStyle(PlainButtonStyle())
+            
+            // Thin separator for dark mode
+            Divider()
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
         }
-        .buttonStyle(PlainButtonStyle())
     }
 }
 
@@ -239,11 +311,14 @@ struct RoleBadge: View {
 }
 
 #Preview {
-    AccessRequestsView(currentUser: User(
-        id: UUID(),
-        email: "admin@example.com",
-        firstName: "Admin",
-        lastName: "User",
-        role: .admin
-    ))
+    AccessRequestsView(
+        currentUser: User(
+            id: UUID(),
+            email: "admin@example.com",
+            firstName: "Admin",
+            lastName: "User",
+            role: .admin
+        ),
+        onRequestCountChanged: nil
+    )
 } 

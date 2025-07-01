@@ -339,7 +339,7 @@ class TaskManager: ObservableObject {
             // Update local task
             if let index = tasks.firstIndex(where: { $0.id == task.id }) {
                 tasks[index].assignedTo = userId
-                tasks[index].status = .inProgress
+                tasks[index].status = .active
             }
             
             await loadMyTasks()
@@ -554,9 +554,9 @@ class TaskManager: ObservableObject {
     /// Get status color
     func getStatusColor(for status: MFCTaskStatus) -> Color {
         switch status {
-        case .notStarted:
+        case .upcoming:
             return .gray
-        case .inProgress:
+        case .active:
             return .blue
         case .completed:
             return .green
@@ -571,9 +571,9 @@ class TaskManager: ObservableObject {
     func getTaskSummary() -> String {
         let total = tasks.count
         let completed = getTasks(by: .completed).count
-        let inProgress = getTasks(by: .inProgress).count
+        let active = getTasks(by: .active).count
         let overdue = overdueTasks.count
         
-        return "\(total) total, \(completed) completed, \(inProgress) in progress, \(overdue) overdue"
+        return "\(total) total, \(completed) completed, \(active) active, \(overdue) overdue"
     }
 } 

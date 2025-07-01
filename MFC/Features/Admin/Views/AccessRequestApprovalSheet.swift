@@ -64,7 +64,7 @@ struct AccessRequestApprovalSheet: View {
             set: { _ in successMessage = nil }
         )) {
             Button("OK") {
-                dismiss()
+                // Removed dismiss() - let user stay in the view to process more requests
             }
         } message: {
             Text(successMessage ?? "")
@@ -267,11 +267,16 @@ struct AccessRequestApprovalSheet: View {
             )
             
             await MainActor.run {
-                successMessage = "✅ \(request.displayName) approved as \(selectedRole.displayName)\n\n⚠️ Check console for temporary password to share with user"
+                successMessage = "✅ \(request.displayName) approved as \(selectedRole.displayName)\n\n📧 Confirmation email sent to \(request.email)\n\nUser will receive an email to confirm their account and set their password."
                 isProcessing = false
             }
             
             await onRequestProcessed()
+            
+            // Post notification to update red dots on main thread
+            await MainActor.run {
+                NotificationCenter.default.post(name: NotificationNames.requestProcessed, object: nil)
+            }
             
         } catch {
             await MainActor.run {
@@ -299,6 +304,11 @@ struct AccessRequestApprovalSheet: View {
             }
             
             await onRequestProcessed()
+            
+            // Post notification to update red dots on main thread
+            await MainActor.run {
+                NotificationCenter.default.post(name: NotificationNames.requestProcessed, object: nil)
+            }
             
         } catch {
             await MainActor.run {

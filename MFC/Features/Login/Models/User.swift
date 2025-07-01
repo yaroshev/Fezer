@@ -12,6 +12,8 @@ struct User: Codable, Identifiable {
     let bio: String?
     let department: String?
     let position: String?
+    let companyName: String?
+    let startDate: Date?
     
     // Convenience initializer for backward compatibility
     init(
@@ -25,7 +27,9 @@ struct User: Codable, Identifiable {
         dateOfBirth: Date? = nil,
         bio: String? = nil,
         department: String? = nil,
-        position: String? = nil
+        position: String? = nil,
+        companyName: String? = nil,
+        startDate: Date? = nil
     ) {
         self.id = id
         self.email = email
@@ -38,6 +42,8 @@ struct User: Codable, Identifiable {
         self.bio = bio
         self.department = department
         self.position = position
+        self.companyName = companyName
+        self.startDate = startDate
     }
     
     // Computed property for display name
@@ -91,5 +97,7 @@ struct User: Codable, Identifiable {
         case bio
         case department
         case position
+        case companyName = "company_name"
+        case startDate = "start_date"
     }
 } 

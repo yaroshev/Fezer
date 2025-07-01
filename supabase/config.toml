@@ -176,7 +176,7 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
+# Customize email template for user confirmation
 [auth.email.template.confirmation]
 subject = "Welcome to MFC Management System - Your Account is Ready!"
 content_path = "./supabase/templates/welcome.html"

@@ -54,7 +54,7 @@ struct ProjectTask: Identifiable, Codable, Hashable {
         return formatter.string(from: dueDate)
     }
     
-    init(id: UUID = UUID(), taskPhotoId: UUID, projectId: UUID, title: String, description: String, priority: TaskPriority = .medium, status: TaskStatus = .notStarted, assignedTo: UUID? = nil, dueDate: Date? = nil, annotationX: Double, annotationY: Double, createdBy: UUID, createdAt: Date = Date(), updatedAt: Date? = nil, completedAt: Date? = nil) {
+    init(id: UUID = UUID(), taskPhotoId: UUID, projectId: UUID, title: String, description: String, priority: TaskPriority = .medium, status: TaskStatus = .upcoming, assignedTo: UUID? = nil, dueDate: Date? = nil, annotationX: Double, annotationY: Double, createdBy: UUID, createdAt: Date = Date(), updatedAt: Date? = nil, completedAt: Date? = nil) {
         self.id = id
         self.taskPhotoId = taskPhotoId
         self.projectId = projectId
@@ -109,17 +109,17 @@ enum TaskPriority: String, Codable, CaseIterable {
 
 // MARK: - Task Status Enum
 enum TaskStatus: String, Codable, CaseIterable {
-    case notStarted = "not_started"
-    case inProgress = "in_progress"
+    case upcoming = "upcoming"
+    case active = "active"
     case completed = "completed"
     case onHold = "on_hold"
     
     var displayName: String {
         switch self {
-        case .notStarted:
-            return "Not Started"
-        case .inProgress:
-            return "In Progress"
+        case .upcoming:
+            return "Upcoming"
+        case .active:
+            return "Active"
         case .completed:
             return "Completed"
         case .onHold:
@@ -129,9 +129,9 @@ enum TaskStatus: String, Codable, CaseIterable {
     
     var color: String {
         switch self {
-        case .notStarted:
+        case .upcoming:
             return "gray"
-        case .inProgress:
+        case .active:
             return "blue"
         case .completed:
             return "green"

@@ -256,7 +256,7 @@ class ProjectTaskService {
         
         do {
             let updateData = ProjectTaskUpdate(
-                status: .inProgress, assignedTo: userId
+                                        status: .active, assignedTo: userId
             )
             
             let _ = try await supabase
@@ -335,17 +335,17 @@ class ProjectTaskService {
             
             let taskResponses = try JSONDecoder().decode([TaskStatusResponse].self, from: response.data)
             
-            var notStarted = 0
-            var inProgress = 0
+            var upcoming = 0
+            var active = 0
             var completed = 0
             var onHold = 0
             
             for task in taskResponses {
                 switch task.status {
-                case "not_started":
-                    notStarted += 1
-                case "in_progress":
-                    inProgress += 1
+                case "upcoming":
+                    upcoming += 1
+                case "active":
+                    active += 1
                 case "completed":
                     completed += 1
                 case "on_hold":
@@ -357,8 +357,8 @@ class ProjectTaskService {
             
             let statistics = ProjectTaskStatistics(
                 total: taskResponses.count,
-                notStarted: notStarted,
-                inProgress: inProgress,
+                upcoming: upcoming,
+                active: active,
                 completed: completed,
                 onHold: onHold
             )
@@ -384,8 +384,8 @@ class ProjectTaskService {
 
 struct ProjectTaskStatistics {
     let total: Int
-    let notStarted: Int
-    let inProgress: Int
+    let upcoming: Int
+    let active: Int
     let completed: Int
     let onHold: Int
     

@@ -31,14 +31,17 @@ struct MyInventoryView: View {
                 }
                 .buttonStyle(PlainButtonStyle())
                 
-                // Placeholder for future inventory features
-                InventoryOptionCard(
-                    title: "My Supplies",
-                    description: "Coming soon - Track materials and supplies",
-                    icon: "cube.box",
-                    color: .gray,
-                    isEnabled: false
-                )
+                // GENIUS SUPPLIES MANAGEMENT - FULLY FUNCTIONAL!
+                NavigationLink(destination: SuppliesManagementView()) {
+                    InventoryOptionCard(
+                        title: "My Supplies",
+                        description: "Smart optimization & usage tracking",
+                        icon: "cube.fill",
+                        color: .blue,
+                        isEnabled: true
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, 20)
             

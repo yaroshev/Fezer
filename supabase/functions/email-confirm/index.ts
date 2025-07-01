@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     // Get the actual frontend URL from environment variable
     const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://mfc-inc.netlify.app'
     
-    console.log('Email confirmation request:', { tokenHash, type, frontendUrl })
+    console.log('Email confirmation request:', { tokenHash: tokenHash?.substring(0, 20) + '...', type, frontendUrl })
     
     if (!tokenHash) {
       console.log('Missing token_hash, redirecting to error page')
@@ -37,15 +37,15 @@ Deno.serve(async (req) => {
 
     console.log('Creating client with anon key for verification')
 
-    // Create client with anon key (not service key) for email verification
+    // Create client with anon key for email verification
     const supabaseClient = createClient(supabaseUrl, supabaseAnonKey)
 
     // Try to verify the email confirmation token
-    console.log('Attempting to verify OTP with token_hash:', tokenHash.substring(0, 20) + '...')
+    console.log('Attempting to verify OTP with token_hash')
     
     const { data: verifyData, error: verifyError } = await supabaseClient.auth.verifyOtp({
       token_hash: tokenHash,
-      type: 'email'  // Force email type regardless of URL parameter
+      type: 'email'
     })
 
     if (verifyError) {
@@ -70,42 +70,21 @@ Deno.serve(async (req) => {
 
     console.log('Email verification successful for user:', verifyData.user.email)
 
-    // Check if we got access tokens from the verification
-    if (verifyData.session?.access_token) {
-      console.log('Got session tokens from verification, redirecting with tokens')
-      // Success with session tokens - redirect to frontend with tokens in URL fragment for security
-      const tokenParams = new URLSearchParams({
-        access_token: verifyData.session.access_token,
-        refresh_token: verifyData.session.refresh_token || '',
-        token_type: 'bearer',
-        expires_in: '3600',
-        confirmed: 'true'
-      })
-      
-      return new Response(null, {
-        status: 302,
-        headers: {
-          'Location': `${frontendUrl}?confirmed=true&type=signup#${tokenParams.toString()}`,
-        },
-      })
-    } else {
-      console.log('No session tokens from verification, redirecting with user_id for fallback')
-      // Success but no tokens - redirect with user_id for edge function fallback
-      return new Response(null, {
-        status: 302,
-        headers: {
-          'Location': `${frontendUrl}?confirmed=true&type=signup&user_id=${verifyData.user.id}`,
-        },
-      })
-    }
+    // Success - redirect with user_id for password setup
+    return new Response(null, {
+      status: 302,
+      headers: {
+        'Location': `${frontendUrl}?confirmed=true&type=signup&user_id=${verifyData.user.id}`,
+      },
+    })
 
   } catch (error) {
-    console.error('Unexpected error in email-confirm:', error)
+    console.error('Error in email confirmation:', error)
     const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://mfc-inc.netlify.app'
     return new Response(null, {
       status: 302,
       headers: {
-        'Location': `${frontendUrl}?error=server_error&error_description=An+unexpected+error+occurred`,
+        'Location': `${frontendUrl}?error=server_error&error_description=${encodeURIComponent(error.message)}`,
       },
     })
   }

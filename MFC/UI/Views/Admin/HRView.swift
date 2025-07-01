@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HRView: View {
     let user: User
+    @StateObject private var accessRequestService = AccessRequestManagementService.shared
+    @State private var pendingRequestCount = 0
     
     var body: some View {
         ScrollView {
@@ -60,40 +62,60 @@ struct HRView: View {
                     
                     // User Management Button
                     NavigationLink(destination: UserManagementView(currentUser: user)) {
-                        HStack(spacing: 16) {
-                            // Icon container
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.purple)
-                                .frame(width: 50, height: 50)
-                                .overlay(
-                                    Image(systemName: "person.2")
-                                        .foregroundColor(.white)
-                                        .font(.system(size: 24, weight: .medium))
-                                )
-                            
-                            // Text content
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("User Management")
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.primary)
+                        ZStack {
+                            HStack(spacing: 16) {
+                                // Icon container
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Color.purple)
+                                    .frame(width: 50, height: 50)
+                                    .overlay(
+                                        Image(systemName: "person.2")
+                                            .foregroundColor(.white)
+                                            .font(.system(size: 24, weight: .medium))
+                                    )
                                 
-                                Text("Manage employee accounts and access requests")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
+                                // Text content
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("User Management")
+                                        .font(.headline)
+                                        .fontWeight(.semibold)
+                                        .foregroundColor(.primary)
+                                    
+                                    Text("Manage employee accounts and access requests")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                
+                                Spacer()
+                                
+                                // Chevron
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(Color(UIColor.tertiaryLabel))
+                                    .font(.system(size: 14, weight: .medium))
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 16)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(16)
                             
-                            Spacer()
-                            
-                            // Chevron
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(Color(UIColor.tertiaryLabel))
-                                .font(.system(size: 14, weight: .medium))
+                            // Red dot positioned at top-right corner of entire button
+                            if pendingRequestCount > 0 {
+                                VStack {
+                                    HStack {
+                                        Spacer()
+                                        Text("\(pendingRequestCount)")
+                                            .font(.caption2)
+                                            .fontWeight(.bold)
+                                            .foregroundColor(.white)
+                                            .frame(minWidth: 18, minHeight: 18)
+                                            .background(Color.red)
+                                            .clipShape(Circle())
+                                            .offset(x: -8, y: 8)
+                                    }
+                                    Spacer()
+                                }
+                            }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(16)
                     }
                     .buttonStyle(PlainButtonStyle())
                     .padding(.horizontal, 20)
@@ -140,6 +162,25 @@ struct HRView: View {
             }
             .navigationTitle("Human Resources")
             .navigationBarTitleDisplayMode(.inline)
+            .task {
+                await loadPendingRequestCount()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NotificationNames.requestProcessed)) { _ in
+                Task {
+                    await loadPendingRequestCount()
+                }
+            }
+    }
+    
+    private func loadPendingRequestCount() async {
+        do {
+            let count = try await accessRequestService.getPendingRequestCount()
+            await MainActor.run {
+                pendingRequestCount = count
+            }
+        } catch {
+            print("HRView: Error loading pending request count: \(error)")
+        }
     }
 }
 

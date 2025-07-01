@@ -1,6 +1,6 @@
 import Foundation
-import Supabase
 import UIKit
+import Supabase
 
 // MARK: - Profile Service
 class ProfileService: ObservableObject {
@@ -16,15 +16,16 @@ class ProfileService: ObservableObject {
     func fetchUserProfile(userId: UUID) async throws -> User {
         print("ProfileService: Fetching complete profile for user: \(userId)")
         
-        let response = try await supabase
+        // Fetch all user data from unified users table
+        let userResponse = try await supabase
             .from("users")
-            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
+            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, company_name, start_date")
             .eq("id", value: userId.uuidString)
             .single()
             .execute()
         
-        guard let userData = try? JSONDecoder().decode(UserProfileResponse.self, from: response.data) else {
-            print("ProfileService: Failed to decode user profile")
+        guard let userData = try? JSONDecoder().decode(CompleteUserResponse.self, from: userResponse.data) else {
+            print("ProfileService: Failed to decode user data")
             throw ProfileError.decodingFailed
         }
         
@@ -39,7 +40,9 @@ class ProfileService: ObservableObject {
             dateOfBirth: parseDate(userData.date_of_birth),
             bio: userData.bio,
             department: userData.department,
-            position: userData.position
+            position: userData.position,
+            companyName: userData.company_name,
+            startDate: parseDate(userData.start_date)
         )
         
         print("ProfileService: Successfully fetched profile for: \(user.displayName)")
@@ -57,18 +60,24 @@ class ProfileService: ObservableObject {
         dateOfBirth: Date?,
         bio: String?,
         department: String?,
-        position: String?
+        position: String?,
+        companyName: String?,
+        startDate: Date?
     ) async throws {
         print("ProfileService: Updating profile for user: \(userId)")
         
-        let updateData = ProfileUpdateRequest(
+        // Update all fields in the users table
+        let updateData = CompleteUserUpdateRequest(
             first_name: firstName,
             last_name: lastName,
             phone_number: phoneNumber,
             date_of_birth: formatDate(dateOfBirth),
             bio: bio,
             department: department,
-            position: position
+            position: position,
+            company_name: companyName,
+            start_date: formatDate(startDate),
+            updated_at: ISO8601DateFormatter().string(from: Date())
         )
         
         let _ = try await supabase
@@ -104,7 +113,7 @@ class ProfileService: ObservableObject {
         
         print("ProfileService: Image uploaded successfully")
         
-        // Update user's avatar_url in the database
+        // Update user's avatar_url in users table
         let avatarUpdateData = AvatarUpdateRequest(avatar_url: filePath)
         
         let _ = try await supabase
@@ -129,7 +138,7 @@ class ProfileService: ObservableObject {
             .from("avatars")
             .remove(paths: [filePath])
         
-        // Clear avatar_url in database
+        // Clear avatar_url in users table
         let avatarUpdateData = AvatarUpdateRequest(avatar_url: nil)
         
         let _ = try await supabase
@@ -160,7 +169,7 @@ class ProfileService: ObservableObject {
 
 // MARK: - Database Response Models
 
-struct UserProfileResponse: Codable {
+struct CompleteUserResponse: Codable {
     let id: String
     let email: String
     let first_name: String?
@@ -172,9 +181,13 @@ struct UserProfileResponse: Codable {
     let bio: String?
     let department: String?
     let position: String?
+    let company_name: String?
+    let start_date: String?
 }
 
-struct ProfileUpdateRequest: Codable {
+// MARK: - Update Request Models
+
+struct CompleteUserUpdateRequest: Codable {
     let first_name: String?
     let last_name: String?
     let phone_number: String?
@@ -182,6 +195,9 @@ struct ProfileUpdateRequest: Codable {
     let bio: String?
     let department: String?
     let position: String?
+    let company_name: String?
+    let start_date: String?
+    let updated_at: String
 }
 
 struct AvatarUpdateRequest: Codable {
@@ -190,22 +206,22 @@ struct AvatarUpdateRequest: Codable {
 
 // MARK: - Errors
 
-enum ProfileError: LocalizedError {
+enum ProfileError: Error {
     case decodingFailed
     case imageProcessingFailed
-    case uploadFailed(String)
-    case updateFailed(String)
+    case uploadFailed
+    case updateFailed
     
-    var errorDescription: String? {
+    var localizedDescription: String {
         switch self {
         case .decodingFailed:
             return "Failed to decode profile data"
         case .imageProcessingFailed:
             return "Failed to process image"
-        case .uploadFailed(let message):
-            return "Upload failed: \(message)"
-        case .updateFailed(let message):
-            return "Update failed: \(message)"
+        case .uploadFailed:
+            return "Failed to upload file"
+        case .updateFailed:
+            return "Failed to update profile"
         }
     }
 } 

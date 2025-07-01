@@ -3,7 +3,9 @@ import SwiftUI
 struct AdminView: View {
     let user: User
     @StateObject private var authManager = AuthManager.shared
+    @StateObject private var accessRequestService = AccessRequestManagementService.shared
     @State private var selectedTab = 0
+    @State private var pendingRequestCount = 0
     
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -15,11 +17,20 @@ struct AdminView: View {
                 .tag(0)
             
             // Admin Tab
-            AdminTabView(user: user)
-                .tabItem {
-                    Label("Admin", systemImage: "briefcase.fill")
-                }
-                .tag(1)
+            if pendingRequestCount > 0 {
+                AdminTabView(user: user, pendingRequestCount: pendingRequestCount)
+                    .tabItem {
+                        Label("Admin", systemImage: "briefcase.fill")
+                    }
+                    .badge(pendingRequestCount)
+                    .tag(1)
+            } else {
+                AdminTabView(user: user, pendingRequestCount: pendingRequestCount)
+                    .tabItem {
+                        Label("Admin", systemImage: "briefcase.fill")
+                    }
+                    .tag(1)
+            }
             
             // Settings Tab
             SettingsView(user: user)
@@ -35,11 +46,31 @@ struct AdminView: View {
                 }
                 .tag(3)
         }
+        .task {
+            await loadPendingRequestCount()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NotificationNames.requestProcessed)) { _ in
+            Task {
+                await loadPendingRequestCount()
+            }
+        }
+    }
+    
+    private func loadPendingRequestCount() async {
+        do {
+            let count = try await accessRequestService.getPendingRequestCount()
+            await MainActor.run {
+                pendingRequestCount = count
+            }
+        } catch {
+            print("AdminView: Error loading pending request count: \(error)")
+        }
     }
 }
 
 struct AdminTabView: View {
     let user: User
+    let pendingRequestCount: Int
     
     var body: some View {
         NavigationView {
@@ -139,40 +170,60 @@ struct AdminTabView: View {
                     
                     // My Human Resources Button
                     NavigationLink(destination: HRView(user: user)) {
-                        HStack(spacing: 16) {
-                            // Icon container
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.pink)
-                                .frame(width: 50, height: 50)
-                                .overlay(
-                                    Image(systemName: "person.3.sequence")
-                                        .foregroundColor(.white)
-                                        .font(.system(size: 24, weight: .medium))
-                                )
-                            
-                            // Text content
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("My Human Resources")
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.primary)
+                        ZStack {
+                            HStack(spacing: 16) {
+                                // Icon container
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Color.pink)
+                                    .frame(width: 50, height: 50)
+                                    .overlay(
+                                        Image(systemName: "person.3.sequence")
+                                            .foregroundColor(.white)
+                                            .font(.system(size: 24, weight: .medium))
+                                    )
                                 
-                                Text("Manage teams and employees")
-                                    .font(.subheadline)
-                                    .foregroundColor(.secondary)
+                                // Text content
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("My Human Resources")
+                                        .font(.headline)
+                                        .fontWeight(.semibold)
+                                        .foregroundColor(.primary)
+                                    
+                                    Text("Manage teams and employees")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                
+                                Spacer()
+                                
+                                // Chevron
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(Color(UIColor.tertiaryLabel))
+                                    .font(.system(size: 14, weight: .medium))
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 16)
+                            .background(Color(.systemGray6))
+                            .cornerRadius(16)
                             
-                            Spacer()
-                            
-                            // Chevron
-                            Image(systemName: "chevron.right")
-                                .foregroundColor(Color(UIColor.tertiaryLabel))
-                                .font(.system(size: 14, weight: .medium))
+                            // Red dot positioned at top-right corner of entire button
+                            if pendingRequestCount > 0 {
+                                VStack {
+                                    HStack {
+                                        Spacer()
+                                        Text("\(pendingRequestCount)")
+                                            .font(.caption2)
+                                            .fontWeight(.bold)
+                                            .foregroundColor(.white)
+                                            .frame(minWidth: 18, minHeight: 18)
+                                            .background(Color.red)
+                                            .clipShape(Circle())
+                                            .offset(x: -8, y: 8)
+                                    }
+                                    Spacer()
+                                }
+                            }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(16)
                     }
                     .buttonStyle(PlainButtonStyle())
                     .padding(.horizontal, 20)

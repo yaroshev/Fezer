@@ -437,7 +437,7 @@ struct CompleteTaskSheet_Previews: PreviewProvider {
             categoryId: nil,
             projectId: nil,
             priority: .high,
-            status: .inProgress,
+                                    status: .active,
             assignedTo: UUID(),
             createdBy: UUID(),
             dueDate: Date(),

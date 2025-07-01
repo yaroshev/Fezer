@@ -186,12 +186,12 @@ struct UserCard: View {
     let onTap: () -> Void
     
     var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 12) {
-                // Header with name and role
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
+        VStack(spacing: 0) {
+            Button(action: onTap) {
+                HStack(spacing: 12) {
+                    // Main content
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
                             Text(user.displayName)
                                 .font(.headline)
                                 .fontWeight(.semibold)
@@ -199,7 +199,7 @@ struct UserCard: View {
                             
                             if isCurrentUser {
                                 Text("(You)")
-                                    .font(.caption)
+                                    .font(.caption2)
                                     .fontWeight(.medium)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
@@ -207,6 +207,10 @@ struct UserCard: View {
                                     .foregroundColor(.blue)
                                     .cornerRadius(4)
                             }
+                            
+                            Spacer()
+                            
+                            UserRoleBadge(role: user.role)
                         }
                         
                         Text(user.email)
@@ -216,46 +220,22 @@ struct UserCard: View {
                     
                     Spacer()
                     
-                    VStack(alignment: .trailing, spacing: 4) {
-                        UserRoleBadge(role: user.role)
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                    }
-                }
-                
-                // User info
-                HStack(spacing: 16) {
-                    UserInfoPill(
-                        icon: "person.circle",
-                        text: user.role.displayName,
-                        color: roleColor(for: user.role)
-                    )
-                    
-                    Spacer()
-                    
-                    Text("Tap to edit")
-                        .font(.caption)
+                    // Edit indicator
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.blue)
                 }
+                .padding(16)
+                .background(Color(.systemBackground))
+                .cornerRadius(12)
+                .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
             }
-            .padding(16)
-            .background(Color(.systemBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-    
-    private func roleColor(for role: User.UserRole) -> Color {
-        switch role {
-        case .admin:
-            return .purple
-        case .employee:
-            return .orange
-        case .client:
-            return .green
+            .buttonStyle(PlainButtonStyle())
+            
+            // Thin separator for dark mode
+            Divider()
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
         }
     }
 }
@@ -285,30 +265,6 @@ struct UserRoleBadge: View {
             .padding(.vertical, 4)
             .background(roleColor)
             .cornerRadius(6)
-    }
-}
-
-// MARK: - User Info Pill
-
-struct UserInfoPill: View {
-    let icon: String
-    let text: String
-    let color: Color
-    
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundColor(color)
-            
-            Text(text)
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
     }
 }
 

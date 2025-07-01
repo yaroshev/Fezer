@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct UserEditSheet: View {
     let user: User
@@ -7,30 +8,56 @@ struct UserEditSheet: View {
     
     @Environment(\.dismiss) private var dismiss
     @StateObject private var userManagementService = UserManagementService.shared
+    @StateObject private var profileService = ProfileService.shared
+    private let phoneNumberService = PhoneNumberService.shared
     
-    @State private var firstName: String
-    @State private var lastName: String
-    @State private var selectedRole: User.UserRole
+    @State private var profileUser: User
     @State private var isUpdating = false
-    @State private var isLoadingDetails = false
+    @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var successMessage: String?
+    
+    // Phone Numbers
+    @State private var phoneNumbers: [PhoneNumber] = []
+    @State private var showingAddPhoneSheet = false
+    
+    // Editable fields
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @State private var bio = ""
+    @State private var department = ""
+    @State private var position = ""
+    @State private var companyName = ""
+    @State private var dateOfBirth: Date?
+    @State private var startDate: Date?
+    @State private var selectedRole: User.UserRole
+    
+    // Avatar upload
+    @State private var selectedImage: UIImage?
+    @State private var showingImagePicker = false
+    @State private var showingImageSource = false
+    @State private var imagePickerSourceType: UIImagePickerController.SourceType = .photoLibrary
+    @State private var isUploadingAvatar = false
     
     init(user: User, currentUser: User, onUserUpdated: @escaping () async -> Void) {
         self.user = user
         self.currentUser = currentUser
         self.onUserUpdated = onUserUpdated
-        
-        // Initialize state with current user values
-        _firstName = State(initialValue: user.firstName ?? "")
-        _lastName = State(initialValue: user.lastName ?? "")
+        _profileUser = State(initialValue: user)
         _selectedRole = State(initialValue: user.role)
     }
     
     private var hasChanges: Bool {
-        firstName != (user.firstName ?? "") ||
-        lastName != (user.lastName ?? "") ||
-        selectedRole != user.role
+        firstName != (profileUser.firstName ?? "") ||
+        lastName != (profileUser.lastName ?? "") ||
+        bio != (profileUser.bio ?? "") ||
+        department != (profileUser.department ?? "") ||
+        position != (profileUser.position ?? "") ||
+        companyName != (profileUser.companyName ?? "") ||
+        dateOfBirth != profileUser.dateOfBirth ||
+        startDate != profileUser.startDate ||
+        selectedRole != profileUser.role ||
+        selectedImage != nil
     }
     
     private var canEditRole: Bool {
@@ -39,55 +66,66 @@ struct UserEditSheet: View {
     }
     
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // User Info Section
-                userInfoSection
-                
-                // Profile Edit Section
-                profileEditSection
-                
-                // Role Management Section
-                if canEditRole {
-                    roleManagementSection
-                }
-                
-                // Actions Section
-                actionsSection
-            }
-            .padding(20)
-        }
-        .navigationTitle("Edit User")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel") {
-                    dismiss()
-                }
-            }
-            
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button("Save") {
-                    Task {
-                        await saveChanges()
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 16) {
+                    // Profile Header Section
+                    profileHeaderSection
+                    
+                    // Personal Information Section
+                    personalInformationSection
+                    
+                    // Contact Information Section
+                    contactInformationSection
+                    
+                    // Professional Information Section
+                    professionalInformationSection
+                    
+                    // Role Management Section (Admin Only)
+                    if canEditRole {
+                        roleManagementSection
                     }
+                    
+                    // Credentials Section
+                    credentialsSection
                 }
-                .fontWeight(.semibold)
-                .disabled(!hasChanges || isUpdating)
+                .padding(.bottom, 20)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Edit User")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                    .fontWeight(.medium)
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save") {
+                        Task { await saveChanges() }
+                    }
+                    .fontWeight(.medium)
+                    .disabled(!hasChanges || isUpdating)
+                }
+            }
+            .overlay {
+                if isUpdating || isLoading {
+                    ProgressView("Updating...")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.3))
+                }
             }
         }
-        .overlay(
-            Group {
-                if isUpdating {
-                    processingOverlay
-                }
-            }
-        )
+        .task {
+            await loadUserData()
+        }
         .alert("Error", isPresented: Binding<Bool>(
             get: { errorMessage != nil },
             set: { _ in errorMessage = nil }
         )) {
-            Button("OK") { }
+            Button("OK") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
@@ -95,182 +133,341 @@ struct UserEditSheet: View {
             get: { successMessage != nil },
             set: { _ in successMessage = nil }
         )) {
-            Button("OK") {
+            Button("OK") { 
+                successMessage = nil
                 dismiss()
             }
         } message: {
             Text(successMessage ?? "")
         }
-        .onAppear {
-            // Initialize the form fields with user data
-            firstName = user.firstName ?? ""
-            lastName = user.lastName ?? ""
-            selectedRole = user.role
+        .sheet(isPresented: $showingAddPhoneSheet) {
+            AddPhoneNumberSheet(userId: user.id, onComplete: { phoneNumber in
+                Task { await loadPhoneNumbers() }
+            })
+        }
+        .sheet(isPresented: $showingImagePicker) {
+            ProfileImagePicker(selectedImage: $selectedImage, sourceType: imagePickerSourceType)
+        }
+        .confirmationDialog("Select Image Source", isPresented: $showingImageSource) {
+            Button("Camera") {
+                imagePickerSourceType = .camera
+                showingImagePicker = true
+            }
+            Button("Photo Library") {
+                imagePickerSourceType = .photoLibrary
+                showingImagePicker = true
+            }
+            Button("Cancel", role: .cancel) { }
+        }
+        .onChange(of: selectedImage) { _ in
+            if selectedImage != nil {
+                Task { await uploadAvatar() }
+            }
         }
     }
     
-    // MARK: - User Info Section
+    // MARK: - Profile Header Section
     
-    private var userInfoSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("User Information")
-                .font(.headline)
-                .fontWeight(.semibold)
-            
-            VStack(spacing: 12) {
-                HStack {
-                    Circle()
-                        .fill(roleColor(for: user.role))
-                        .frame(width: 50, height: 50)
-                        .overlay(
-                            Text(initials)
-                                .font(.title3)
-                                .fontWeight(.semibold)
-                                .foregroundColor(.white)
-                        )
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(user.displayName)
-                            .font(.title3)
-                            .fontWeight(.semibold)
-                        
-                        Text(user.email)
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        
-                        UserRoleBadge(role: user.role)
+    private var profileHeaderSection: some View {
+        HStack(spacing: 16) {
+            // Avatar on the left
+            ZStack {
+                if let selectedImage = selectedImage {
+                    Image(uiImage: selectedImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 80, height: 80)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
+                } else {
+                    AsyncImageView(
+                        url: profileUser.fullAvatarUrl,
+                        size: 80,
+                        cornerRadius: 40
+                    )
+                    .overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
+                }
+                
+                // Edit overlay
+                Circle()
+                    .fill(Color.black.opacity(0.4))
+                    .frame(width: 80, height: 80)
+                    .overlay(
+                        Group {
+                            if isUploadingAvatar {
+                                ProgressView()
+                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    .scaleEffect(0.6)
+                            } else {
+                                Image(systemName: "camera.fill")
+                                    .font(.title3)
+                                    .foregroundColor(.white)
+                            }
+                        }
+                    )
+                    .onTapGesture {
+                        showingImageSource = true
                     }
+            }
+            
+            // User details on the right
+            VStack(alignment: .leading, spacing: 6) {
+                Text(profileUser.displayName)
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                
+                HStack {
+                    Text(profileUser.role.displayName)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(roleColor.opacity(0.12))
+                        )
+                        .foregroundColor(roleColor)
                     
                     Spacer()
                 }
                 
-                if user.id == currentUser.id {
-                    HStack {
-                        Image(systemName: "info.circle.fill")
-                            .foregroundColor(.blue)
-                        
-                        Text("This is your account")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Spacer()
-                    }
+                if let companyName = profileUser.companyName, !companyName.isEmpty {
+                    Text(companyName)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
                 }
+                
+                Text(profileUser.email)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
+            
+            Spacer()
         }
-        .padding(16)
+        .padding(20)
         .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .cornerRadius(16)
+        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
     
-    // MARK: - Profile Edit Section
+    // MARK: - Personal Information Section
     
-    private var profileEditSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Profile Details")
-                .font(.headline)
-                .fontWeight(.semibold)
-            
-            VStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("First Name")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.secondary)
-                    
-                    TextField("Enter first name", text: $firstName)
-                        .textFieldStyle(ModernTextFieldStyle())
-                }
+    private var personalInformationSection: some View {
+        ProfileSection(title: "Personal Information", icon: "person.fill") {
+            VStack(spacing: 0) {
+                ProfileRowView(
+                    icon: "person.fill",
+                    title: "First Name",
+                    value: profileUser.firstName ?? "",
+                    isEditing: true,
+                    editingValue: $firstName
+                )
                 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Last Name")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.secondary)
-                    
-                    TextField("Enter last name", text: $lastName)
-                        .textFieldStyle(ModernTextFieldStyle())
-                }
+                ProfileRowView(
+                    icon: "person.fill",
+                    title: "Last Name",
+                    value: profileUser.lastName ?? "",
+                    isEditing: true,
+                    editingValue: $lastName
+                )
                 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Email")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.secondary)
-                    
-                    Text(user.email)
-                        .font(.body)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                        .overlay(
-                            Text("Email cannot be changed")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding(.trailing, 12),
-                            alignment: .trailing
-                        )
-                }
+                ProfileDateRowView(
+                    icon: "calendar",
+                    title: "Date of Birth",
+                    date: $dateOfBirth
+                )
+                
+                ProfileTextAreaRowView(
+                    icon: "text.alignleft",
+                    title: "Bio",
+                    text: $bio,
+                    isEditing: true
+                )
             }
         }
-        .padding(16)
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+    }
+    
+    // MARK: - Contact Information Section
+    
+    private var contactInformationSection: some View {
+        ProfileSection(title: "Contact Information", icon: "phone.fill") {
+            VStack(spacing: 0) {
+                // Phone Numbers
+                ForEach(phoneNumbers) { phoneNumber in
+                    PhoneNumberRowView(
+                        phoneNumber: phoneNumber,
+                        isEditing: true,
+                        onDelete: {
+                            Task { await deletePhoneNumber(phoneNumber) }
+                        },
+                        onSetPrimary: {
+                            Task { await setPrimaryPhoneNumber(phoneNumber) }
+                        }
+                    )
+                }
+                
+                // Add Phone Number Button
+                Button(action: { showingAddPhoneSheet = true }) {
+                    HStack {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 16, weight: .medium))
+                        Text("Add Phone Number")
+                            .foregroundColor(.blue)
+                            .font(.system(size: 15, weight: .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .background(Color.blue.opacity(0.05))
+                    .cornerRadius(8)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+    
+    // MARK: - Professional Information Section
+    
+    private var professionalInformationSection: some View {
+        ProfileSection(title: "Professional Information", icon: "briefcase.fill") {
+            VStack(spacing: 0) {
+                ProfileRowView(
+                    icon: "building.2.fill",
+                    title: "Company",
+                    value: profileUser.companyName ?? "",
+                    isEditing: true,
+                    editingValue: $companyName
+                )
+                
+                ProfileRowView(
+                    icon: "tag.fill",
+                    title: "Department",
+                    value: profileUser.department ?? "",
+                    isEditing: true,
+                    editingValue: $department
+                )
+                
+                ProfileRowView(
+                    icon: "briefcase.fill",
+                    title: "Position",
+                    value: profileUser.position ?? "",
+                    isEditing: true,
+                    editingValue: $position
+                )
+                
+                ProfileDateRowView(
+                    icon: "calendar.badge.plus",
+                    title: "Start Date",
+                    date: $startDate
+                )
+            }
+        }
     }
     
     // MARK: - Role Management Section
     
     private var roleManagementSection: some View {
+        ProfileSection(title: "Role Management", icon: "shield.fill") {
+            VStack(spacing: 12) {
+                HStack {
+                    Image(systemName: "shield.fill")
+                        .foregroundColor(.orange)
+                        .font(.system(size: 16))
+                    
+                    Text("User Role")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    
+                    Spacer()
+                    
+                    Picker("Role", selection: $selectedRole) {
+                        ForEach(User.UserRole.allCases, id: \.self) { role in
+                            Text(role.displayName).tag(role)
+                        }
+                    }
+                    .pickerStyle(MenuPickerStyle())
+                    .accentColor(.blue)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                
+                // Role description
+                HStack {
+                    Image(systemName: "info.circle")
+                        .foregroundColor(.secondary)
+                        .font(.system(size: 14))
+                    
+                    Text(roleDescription(for: selectedRole))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+    
+    // MARK: - Credentials Section
+    
+    private var credentialsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Role Management")
-                .font(.headline)
-                .fontWeight(.semibold)
-            
             HStack {
-                Text("Role")
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundColor(.secondary)
+                Image(systemName: "doc.text.fill")
+                    .foregroundColor(.blue)
+                    .font(.system(size: 18, weight: .medium))
+                
+                Text("Credentials")
+                    .font(.headline)
+                    .fontWeight(.semibold)
                 
                 Spacer()
                 
-                Picker("Select Role", selection: $selectedRole) {
-                    ForEach(User.UserRole.allCases, id: \.self) { role in
-                        Text(role.displayName)
-                            .tag(role)
-                    }
-                }
-                .pickerStyle(MenuPickerStyle())
-                .accentColor(.blue)
-                .disabled(!canEditRole)
+                // View Only badge
+                Text("View Only")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.15))
+                    .foregroundColor(.orange)
+                    .cornerRadius(4)
             }
-            .padding(12)
-            .background(Color(.systemGray6))
-            .cornerRadius(8)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
             
-            if !canEditRole {
-                Text("Role cannot be modified for your own account")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 4)
-            } else {
-                // Role description
-                Text(roleDescription(for: selectedRole))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 4)
-            }
+            EnhancedCredentialsView(
+                userId: user.id,
+                isReadOnly: true, // Admin viewing mode
+                currentUserId: currentUser.id
+            )
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
-        .padding(16)
         .background(Color(.systemBackground))
         .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .padding(.horizontal, 16)
     }
     
-    // MARK: - Role Description Helper
+    // MARK: - Helper Properties
+    
+    private var roleColor: Color {
+        switch profileUser.role {
+        case .admin:
+            return .purple
+        case .client:
+            return .green
+        case .employee:
+            return .orange
+        }
+    }
     
     private func roleDescription(for role: User.UserRole) -> String {
         switch role {
@@ -283,78 +480,59 @@ struct UserEditSheet: View {
         }
     }
     
-    // MARK: - Actions Section
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        return formatter.string(from: date)
+    }
     
-    private var actionsSection: some View {
-        VStack(spacing: 12) {
-            if hasChanges {
-                Text("You have unsaved changes")
-                    .font(.caption)
-                    .foregroundColor(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            
-            Button {
-                Task {
-                    await saveChanges()
-                }
-            } label: {
-                HStack {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
-                    
-                    Text("Save Changes")
-                        .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(16)
-                .background(hasChanges ? Color.blue : Color.gray)
-                .foregroundColor(.white)
-                .cornerRadius(12)
-            }
-            .disabled(!hasChanges || isUpdating)
+    // MARK: - Data Loading
+    
+    private func loadUserData() async {
+        isLoading = true
+        defer { isLoading = false }
+        
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await loadUserProfile() }
+            group.addTask { await loadPhoneNumbers() }
         }
     }
     
-    // MARK: - Processing Overlay
-    
-    private var processingOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.3)
-                .ignoresSafeArea()
-            
-            VStack(spacing: 16) {
-                ProgressView()
-                    .scaleEffect(1.5)
-                    .tint(.white)
-                
-                Text("Updating user...")
-                    .font(.headline)
-                    .foregroundColor(.white)
+    private func loadUserProfile() async {
+        do {
+            let fetchedUser = try await profileService.fetchUserProfile(userId: user.id)
+            await MainActor.run {
+                profileUser = fetchedUser
+                resetEditingFields()
             }
-            .padding(32)
-            .background(Color.black.opacity(0.8))
-            .cornerRadius(16)
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to load user profile: \(error.localizedDescription)"
+            }
         }
     }
     
-    // MARK: - Computed Properties
-    
-    private var initials: String {
-        let first = firstName.isEmpty ? user.firstName?.first : firstName.first
-        let last = lastName.isEmpty ? user.lastName?.first : lastName.first
-        return "\(first?.uppercased() ?? "")\(last?.uppercased() ?? "")"
+    private func loadPhoneNumbers() async {
+        do {
+            let numbers = try await phoneNumberService.fetchUserPhoneNumbers(userId: user.id)
+            await MainActor.run {
+                phoneNumbers = numbers
+            }
+        } catch {
+            print("Failed to load phone numbers: \(error)")
+        }
     }
     
-    private func roleColor(for role: User.UserRole) -> Color {
-        switch role {
-        case .admin:
-            return .purple
-        case .employee:
-            return .orange
-        case .client:
-            return .green
-        }
+    private func resetEditingFields() {
+        firstName = profileUser.firstName ?? ""
+        lastName = profileUser.lastName ?? ""
+        bio = profileUser.bio ?? ""
+        department = profileUser.department ?? ""
+        position = profileUser.position ?? ""
+        companyName = profileUser.companyName ?? ""
+        dateOfBirth = profileUser.dateOfBirth
+        startDate = profileUser.startDate
+        selectedRole = profileUser.role
     }
     
     // MARK: - Actions
@@ -364,17 +542,22 @@ struct UserEditSheet: View {
         errorMessage = nil
         
         do {
-            // Update profile if name changed
-            if firstName != (user.firstName ?? "") || lastName != (user.lastName ?? "") {
-                try await userManagementService.updateUserProfile(
-                    userId: user.id,
-                    firstName: firstName.isEmpty ? nil : firstName,
-                    lastName: lastName.isEmpty ? nil : lastName
-                )
-            }
+            // Update profile information
+            try await profileService.updateProfile(
+                userId: user.id,
+                firstName: firstName.isEmpty ? nil : firstName,
+                lastName: lastName.isEmpty ? nil : lastName,
+                phoneNumber: nil, // Phone numbers are handled separately by PhoneNumberService
+                dateOfBirth: dateOfBirth,
+                bio: bio.isEmpty ? nil : bio,
+                department: department.isEmpty ? nil : department,
+                position: position.isEmpty ? nil : position,
+                companyName: companyName.isEmpty ? nil : companyName,
+                startDate: startDate
+            )
             
             // Update role if changed and allowed
-            if selectedRole != user.role && canEditRole {
+            if selectedRole != profileUser.role && canEditRole {
                 try await userManagementService.updateUserRole(
                     userId: user.id,
                     newRole: selectedRole
@@ -382,7 +565,7 @@ struct UserEditSheet: View {
             }
             
             await MainActor.run {
-                successMessage = "User updated successfully!"
+                successMessage = "User profile updated successfully!"
                 isUpdating = false
             }
             
@@ -395,24 +578,46 @@ struct UserEditSheet: View {
             }
         }
     }
+    
+    private func uploadAvatar() async {
+        guard let image = selectedImage else { return }
+        
+        isUploadingAvatar = true
+        
+        do {
+            try await profileService.uploadAvatar(userId: user.id, image: image)
+            await loadUserProfile() // Reload to get updated avatar URL
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to upload avatar: \(error.localizedDescription)"
+            }
+        }
+        
+        await MainActor.run {
+            isUploadingAvatar = false
+            selectedImage = nil
+        }
+    }
+    
+    private func deletePhoneNumber(_ phoneNumber: PhoneNumber) async {
+        do {
+            try await phoneNumberService.deletePhoneNumber(phoneNumberId: phoneNumber.id)
+            await loadPhoneNumbers()
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to delete phone number: \(error.localizedDescription)"
+            }
+        }
+    }
+    
+    private func setPrimaryPhoneNumber(_ phoneNumber: PhoneNumber) async {
+        do {
+            try await phoneNumberService.setPrimaryPhoneNumber(phoneNumberId: phoneNumber.id)
+            await loadPhoneNumbers()
+        } catch {
+            await MainActor.run {
+                errorMessage = "Failed to set primary phone number: \(error.localizedDescription)"
+            }
+        }
+    }
 }
-
-#Preview {
-    UserEditSheet(
-        user: User(
-            id: UUID(),
-            email: "john.doe@example.com",
-            firstName: "John",
-            lastName: "Doe",
-            role: .employee
-        ),
-        currentUser: User(
-            id: UUID(),
-            email: "admin@example.com",
-            firstName: "Admin",
-            lastName: "User",
-            role: .admin
-        ),
-        onUserUpdated: { }
-    )
-} 
