@@ -6,7 +6,23 @@ struct HomeWidgetsContainer: View {
     let onToolsWidgetTap: () -> Void
     let onReturnToolsTap: () -> Void
     let onTaskWidgetTap: () -> Void
-    let onSuppliesWidgetTap: () -> Void
+    @State private var showAvailabilitySheet = false
+    @StateObject private var availabilityVM: MyAvailabilityViewModel
+    
+    init(
+        user: User,
+        clockInOutManager: ClockInOutManager,
+        onToolsWidgetTap: @escaping () -> Void,
+        onReturnToolsTap: @escaping () -> Void,
+        onTaskWidgetTap: @escaping () -> Void
+    ) {
+        self.user = user
+        self.clockInOutManager = clockInOutManager
+        self.onToolsWidgetTap = onToolsWidgetTap
+        self.onReturnToolsTap = onReturnToolsTap
+        self.onTaskWidgetTap = onTaskWidgetTap
+        _availabilityVM = StateObject(wrappedValue: MyAvailabilityViewModel(user: user))
+    }
     
     var body: some View {
         VStack(spacing: 16) {
@@ -22,14 +38,16 @@ struct HomeWidgetsContainer: View {
                     // My Clock Widget (top left)
                     ClockStatusWidget(clockInOutManager: clockInOutManager, title: "My Clock")
                     
-                    // My Tools Widget (top right)
-                    ToolsStatusWidget(title: "My Tools", onReturnToolsTap: onReturnToolsTap)
+                    // Inventory Widget (top right)
+                    InventoryStatusWidget(userRole: user.role, onReturnTap: onReturnToolsTap)
                     
                     // My Tasks Widget (bottom left) - NOW FUNCTIONAL
-                    TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
+                    TaskWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
-                    // Supplies Widget (bottom right) - GENIUS SOLUTION!
-                    SuppliesWidget(onSuppliesWidgetTap: onSuppliesWidgetTap)
+                    // Availability Widget (bottom right)
+                    AvailabilityStatusWidget(summaryText: availabilityVM.summaryText) {
+                        showAvailabilitySheet = true
+                    }
                     
                 } else if user.role == .admin {
                     // Admin Widgets
@@ -38,13 +56,15 @@ struct HomeWidgetsContainer: View {
                     ClockStatusWidget(clockInOutManager: clockInOutManager, title: "My Clock")
                     
                     // My Inventory Widget (top right)
-                    ToolsStatusWidget(title: "My Inventory", onReturnToolsTap: onReturnToolsTap)
+                    InventoryStatusWidget(userRole: user.role, onReturnTap: onReturnToolsTap)
                     
                     // Task Management Widget (bottom left) - NOW FUNCTIONAL
-                    TaskManagementWidget(onTaskWidgetTap: onTaskWidgetTap)
+                    TaskWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
-                    // Supplies Widget (bottom right) - GENIUS SOLUTION!
-                    SuppliesWidget(onSuppliesWidgetTap: onSuppliesWidgetTap)
+                    // Availability Widget
+                    AvailabilityStatusWidget(summaryText: "Review") {
+                        showAvailabilitySheet = true
+                    }
                     
                 } else {
                     // Default/Client widgets (fallback)
@@ -78,6 +98,14 @@ struct HomeWidgetsContainer: View {
                     description: "Coming Soon"
                 )
                 .padding(.horizontal)
+            }
+        }
+        // Sheet for My Availability (applied to the whole container)
+        .sheet(isPresented: $showAvailabilitySheet) {
+            if user.role == .admin {
+                AdminAvailabilityReviewView()
+            } else {
+                MyAvailabilityView(user: user)
             }
         }
     }
@@ -144,18 +172,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                         role: .employee
                     ),
                     clockInOutManager: ClockInOutManager.shared,
-                    onToolsWidgetTap: {
-                        print("Tools widget tapped")
-                    },
-                    onReturnToolsTap: {
-                        print("Return tools tapped")
-                    },
-                    onTaskWidgetTap: {
-                        print("Task widget tapped")
-                    },
-                    onSuppliesWidgetTap: {
-                        print("Supplies widget tapped")
-                    }
+                    onToolsWidgetTap: {},
+                    onReturnToolsTap: {},
+                    onTaskWidgetTap: {}
                 )
                 
                 Divider()
@@ -173,18 +192,9 @@ struct HomeWidgetsContainer_Previews: PreviewProvider {
                         role: .admin
                     ),
                     clockInOutManager: ClockInOutManager.shared,
-                    onToolsWidgetTap: {
-                        print("Tools widget tapped")
-                    },
-                    onReturnToolsTap: {
-                        print("Return tools tapped")
-                    },
-                    onTaskWidgetTap: {
-                        print("Task widget tapped")
-                    },
-                    onSuppliesWidgetTap: {
-                        print("Supplies widget tapped")
-                    }
+                    onToolsWidgetTap: {},
+                    onReturnToolsTap: {},
+                    onTaskWidgetTap: {}
                 )
             }
             .padding(.vertical)

@@ -2,18 +2,27 @@ import SwiftUI
 
 struct ProjectStatsBar: View {
     @ObservedObject var viewModel: ProjectDetailViewModel
-    
+    @StateObject private var tasksOverview: ProjectTasksOverviewViewModel
+
+    init(viewModel: ProjectDetailViewModel) {
+        self.viewModel = viewModel
+        _tasksOverview = StateObject(wrappedValue: ProjectTasksOverviewViewModel(projectId: viewModel.project.id))
+    }
+
     var body: some View {
         HStack(spacing: 8) {
             CompactStatCard(title: "ATTENDANCE", value: "12") {
-                viewModel.showingAttendanceSheet = true
+                viewModel.presentAttendance()
             }
-            CompactStatCard(title: "ACTIVE", value: "7") {
-                viewModel.showingActiveTasksSheet = true
+            CompactStatCard(title: "TASKS", value: "\(tasksOverview.totalTaskCount)") {
+                viewModel.presentActiveTasks()
             }
             CompactStatCard(title: "DONE", value: "23") {
-                viewModel.showingCompletedTasksSheet = true
+                viewModel.presentCompletedTasks()
             }
+        }
+        .onAppear {
+            Task { await tasksOverview.loadTasksData() }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

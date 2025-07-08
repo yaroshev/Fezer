@@ -2,6 +2,7 @@ package com.example.mfc.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.mfc.data.SupabaseService
 import com.example.mfc.models.User
 import com.example.mfc.models.UserRole
 import kotlinx.coroutines.delay
@@ -34,6 +35,8 @@ class AuthViewModel : ViewModel() {
     val error: StateFlow<String?>
         get() = MutableStateFlow(_authState.value.error).asStateFlow()
     
+    private val supabaseService = SupabaseService()
+    
     init {
         restoreSession()
     }
@@ -59,41 +62,18 @@ class AuthViewModel : ViewModel() {
                 isLoading = true,
                 error = null
             )
-            
             try {
-                // Simulate network delay
-                delay(1500)
-                
-                // Mock authentication - matches iOS behavior
-                if (email.contains("@") && password.isNotEmpty()) {
-                    val mockUser = User(
-                        id = UUID.randomUUID().toString(),
-                        email = email,
-                        firstName = email.substringBefore("@").replaceFirstChar { it.uppercase() },
-                        lastName = null,
-                        role = when {
-                            email.contains("admin") -> UserRole.ADMIN
-                            email.contains("client") -> UserRole.CLIENT
-                            else -> UserRole.EMPLOYEE
-                        }
-                    )
-                    
-                    _authState.value = _authState.value.copy(
-                        currentUser = mockUser,
-                        isAuthenticated = true,
-                        isLoading = false,
-                        error = null
-                    )
-                } else {
-                    _authState.value = _authState.value.copy(
-                        isLoading = false,
-                        error = "Invalid email or password"
-                    )
-                }
+                val user = supabaseService.signIn(email, password)
+                _authState.value = _authState.value.copy(
+                    currentUser = user,
+                    isAuthenticated = true,
+                    isLoading = false,
+                    error = null
+                )
             } catch (e: Exception) {
                 _authState.value = _authState.value.copy(
                     isLoading = false,
-                    error = "Network error occurred"
+                    error = e.message ?: "Authentication failed"
                 )
             }
         }
@@ -102,13 +82,11 @@ class AuthViewModel : ViewModel() {
     fun signOut() {
         viewModelScope.launch {
             _authState.value = _authState.value.copy(isLoading = true)
-            
-            // Simulate sign out delay
-            delay(500)
-            
-            _authState.value = AuthState(
-                isRestoringSession = false
-            )
+            try {
+                supabaseService.signOut()
+            } catch (_: Exception) {
+            }
+            _authState.value = AuthState(isRestoringSession = false)
         }
     }
     

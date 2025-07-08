@@ -21,6 +21,10 @@ class AuthManager: ObservableObject {
     
     func restoreSession() async {
         print("AuthManager: Attempting to restore session...")
+        
+        // Prevent multiple concurrent restoration attempts
+        guard isRestoringSession else { return }
+        
         isRestoringSession = true
         error = nil
         
@@ -31,7 +35,23 @@ class AuthManager: ObservableObject {
                 let userId = session.user.id.uuidString
                 print("AuthManager: Session user ID: \(userId)")
                 
+                // Check if restoration was cancelled
+                guard !Task.isCancelled else {
+                    print("AuthManager: Session restoration was cancelled")
+                    await clearAuthState()
+                    isRestoringSession = false
+                    return
+                }
+                
                 let user = try await supabase.fetchUserById(userId: userId)
+                
+                // Check again before updating state
+                guard !Task.isCancelled else {
+                    print("AuthManager: Session restoration was cancelled after user fetch")
+                    await clearAuthState()
+                    isRestoringSession = false
+                    return
+                }
                 
                 currentUser = user
                 isAuthenticated = true
@@ -42,8 +62,14 @@ class AuthManager: ObservableObject {
                 await clearAuthState()
             }
         } catch {
-            print("AuthManager: Session restoration failed: \(error)")
-            await clearAuthState()
+            // Handle cancellation gracefully
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled {
+                print("AuthManager: Session restoration was cancelled")
+                await clearAuthState()
+            } else {
+                print("AuthManager: Session restoration failed: \(error)")
+                await clearAuthState()
+            }
         }
         
         isRestoringSession = false
@@ -101,6 +127,13 @@ class AuthManager: ObservableObject {
     
     func refreshSession() async {
         print("AuthManager: Manually refreshing session...")
+        
+        // Prevent overlapping refresh operations
+        guard !isRestoringSession else {
+            print("AuthManager: Session refresh skipped - restoration already in progress")
+            return
+        }
+        
         await restoreSession()
     }
     

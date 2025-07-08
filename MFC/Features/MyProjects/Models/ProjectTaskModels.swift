@@ -26,7 +26,7 @@ struct ProjectTaskPhoto: Identifiable, Codable, Hashable {
 // MARK: - Project Task Model
 struct ProjectTask: Identifiable, Codable, Hashable {
     let id: UUID
-    let taskPhotoId: UUID
+    let taskPhotoId: UUID?  // Make optional to handle NULL values
     let projectId: UUID
     var title: String
     var description: String
@@ -34,8 +34,10 @@ struct ProjectTask: Identifiable, Codable, Hashable {
     var status: TaskStatus
     var assignedTo: UUID?
     var dueDate: Date?
+    var estimatedHours: Double? // Estimated hours to complete the task
     var annotationX: Double // Touch coordinate X on photo (0.0 to 1.0)
     var annotationY: Double // Touch coordinate Y on photo (0.0 to 1.0)
+    let layerId: UUID?  // Reference to the layer/blueprint for task pins
     let createdBy: UUID
     let createdAt: Date
     var updatedAt: Date?
@@ -54,7 +56,7 @@ struct ProjectTask: Identifiable, Codable, Hashable {
         return formatter.string(from: dueDate)
     }
     
-    init(id: UUID = UUID(), taskPhotoId: UUID, projectId: UUID, title: String, description: String, priority: TaskPriority = .medium, status: TaskStatus = .upcoming, assignedTo: UUID? = nil, dueDate: Date? = nil, annotationX: Double, annotationY: Double, createdBy: UUID, createdAt: Date = Date(), updatedAt: Date? = nil, completedAt: Date? = nil) {
+    init(id: UUID = UUID(), taskPhotoId: UUID? = nil, projectId: UUID, title: String, description: String, priority: TaskPriority = .medium, status: TaskStatus = .upcoming, assignedTo: UUID? = nil, dueDate: Date? = nil, estimatedHours: Double? = nil, annotationX: Double, annotationY: Double, layerId: UUID? = nil, createdBy: UUID, createdAt: Date = Date(), updatedAt: Date? = nil, completedAt: Date? = nil) {
         self.id = id
         self.taskPhotoId = taskPhotoId
         self.projectId = projectId
@@ -64,8 +66,10 @@ struct ProjectTask: Identifiable, Codable, Hashable {
         self.status = status
         self.assignedTo = assignedTo
         self.dueDate = dueDate
+        self.estimatedHours = estimatedHours
         self.annotationX = annotationX
         self.annotationY = annotationY
+        self.layerId = layerId
         self.createdBy = createdBy
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -197,7 +201,7 @@ struct ProjectTaskPhotoResponse: Codable {
 
 struct ProjectTaskResponse: Codable {
     let id: String
-    let task_photo_id: String
+    let task_photo_id: String?  // Make optional to handle NULL values
     let project_id: String
     let title: String
     let description: String
@@ -205,8 +209,10 @@ struct ProjectTaskResponse: Codable {
     let status: String
     let assigned_to: String?
     let due_date: String?
-    let annotation_x: Double
-    let annotation_y: Double
+    let estimated_hours: Double?
+    let annotation_x: Double?  // Make optional - regular tasks don't have coordinates
+    let annotation_y: Double?  // Make optional - regular tasks don't have coordinates
+    let layer_id: String?  // Reference to the layer/blueprint for task pins
     let created_by: String
     let created_at: String
     let updated_at: String?
@@ -246,7 +252,7 @@ struct ProjectTaskPhotoInsert: Codable {
 
 struct ProjectTaskInsert: Codable {
     let id: String
-    let task_photo_id: String
+    let task_photo_id: String?  // Make optional to handle NULL values
     let project_id: String
     let title: String
     let description: String
@@ -254,14 +260,16 @@ struct ProjectTaskInsert: Codable {
     let status: String
     let assigned_to: String?
     let due_date: String?
+    let estimated_hours: Double?
     let annotation_x: Double
     let annotation_y: Double
+    let layer_id: String?  // Reference to the layer/blueprint for task pins
     let created_by: String
     let created_at: String
     
     init(from task: ProjectTask) {
         self.id = task.id.uuidString
-        self.task_photo_id = task.taskPhotoId.uuidString
+        self.task_photo_id = task.taskPhotoId?.uuidString  // Keep as optional
         self.project_id = task.projectId.uuidString
         self.title = task.title
         self.description = task.description
@@ -269,8 +277,10 @@ struct ProjectTaskInsert: Codable {
         self.status = task.status.rawValue
         self.assigned_to = task.assignedTo?.uuidString
         self.due_date = task.dueDate.map { ISO8601DateFormatter().string(from: $0) }
+        self.estimated_hours = task.estimatedHours
         self.annotation_x = task.annotationX
         self.annotation_y = task.annotationY
+        self.layer_id = task.layerId?.uuidString  // Include layer_id for task pins
         self.created_by = task.createdBy.uuidString
         self.created_at = ISO8601DateFormatter().string(from: task.createdAt)
     }
@@ -347,7 +357,6 @@ extension ProjectTaskPhoto {
 extension ProjectTask {
     static func fromResponse(_ response: ProjectTaskResponse) -> ProjectTask? {
         guard let id = UUID(uuidString: response.id),
-              let taskPhotoId = UUID(uuidString: response.task_photo_id),
               let projectId = UUID(uuidString: response.project_id),
               let priority = TaskPriority(rawValue: response.priority),
               let status = TaskStatus(rawValue: response.status),
@@ -356,10 +365,23 @@ extension ProjectTask {
             return nil
         }
         
+        // Only create ProjectTask if it has coordinates (is a task pin)
+        // Regular tasks without coordinates will be filtered out
+        guard let annotationX = response.annotation_x,
+              let annotationY = response.annotation_y else {
+            print("🚫 ProjectTask.fromResponse: Skipping task '\(response.title)' - no coordinates (not a task pin)")
+            return nil
+        }
+        
+        // Handle optional task_photo_id
+        let taskPhotoId = response.task_photo_id.flatMap { UUID(uuidString: $0) }
+        
         let assignedTo = response.assigned_to.flatMap { UUID(uuidString: $0) }
         let dueDate = response.due_date.flatMap { ISO8601DateFormatter().date(from: $0) }
         let updatedAt = response.updated_at.flatMap { ISO8601DateFormatter().date(from: $0) }
         let completedAt = response.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+        
+        print("✅ ProjectTask.fromResponse: Creating task pin '\(response.title)' with coordinates (\(annotationX), \(annotationY))")
         
         return ProjectTask(
             id: id,
@@ -371,8 +393,10 @@ extension ProjectTask {
             status: status,
             assignedTo: assignedTo,
             dueDate: dueDate,
-            annotationX: response.annotation_x,
-            annotationY: response.annotation_y,
+            estimatedHours: response.estimated_hours,
+            annotationX: annotationX,
+            annotationY: annotationY,
+            layerId: response.layer_id.flatMap { UUID(uuidString: $0) },
             createdBy: createdBy,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -399,6 +423,41 @@ extension TaskUpdate {
             notes: response.notes,
             photoUrl: response.photo_url,
             createdAt: createdAt
+        )
+    }
+}
+
+// MARK: - ProjectTask to TaskDetailed Conversion
+extension ProjectTask {
+    /// Convert ProjectTask to TaskDetailed for use with TaskDetailSheet
+    func toTaskDetailed() -> TaskDetailed {
+        return TaskDetailed(
+            id: self.id,
+            title: self.title,
+            description: self.description.isEmpty ? nil : self.description,
+            categoryId: nil, // Project tasks don't have categories
+            projectId: self.projectId,
+            priority: MFCTaskPriority(rawValue: self.priority.rawValue) ?? .medium,
+            status: MFCTaskStatus(rawValue: self.status.rawValue) ?? .upcoming,
+            assignedTo: self.assignedTo,
+            createdBy: self.createdBy,
+            dueDate: self.dueDate,
+            completedAt: self.completedAt,
+            estimatedHours: self.estimatedHours,
+            actualHours: nil,
+            location: nil,
+            safetyRequirements: nil,
+            materialsNeeded: nil,
+            dependencies: nil,
+            createdAt: self.createdAt,
+            updatedAt: self.updatedAt,
+            isActive: true,
+            categoryName: nil,
+            categoryColor: nil,
+            categoryIcon: nil,
+            projectName: nil,
+            assignedFullName: nil,
+            creatorFullName: nil
         )
     }
 } 

@@ -5,7 +5,8 @@ import UIKit
 class ProjectTaskService {
     static let shared = ProjectTaskService()
     
-    private let supabase = SupabaseService.shared.supabaseClient
+    // All project_task* tables are under the "api" schema
+    private let supabase = SupabaseService.shared.supabaseClient.schema("api")
     
     private init() {}
     
@@ -25,7 +26,8 @@ class ProjectTaskService {
         
         do {
             // Upload image to storage
-            let _ = try await supabase.storage
+            let storage = SupabaseService.shared.supabaseClient.storage
+            let _ = try await storage
                 .from("photos")
                 .upload(path, data: imageData, options: FileOptions(
                     contentType: "image/jpeg",
@@ -33,7 +35,7 @@ class ProjectTaskService {
                 ))
             
             // Get public URL
-            let publicURL = try supabase.storage
+            let publicURL = try storage
                 .from("photos")
                 .getPublicURL(path: path)
             
@@ -96,7 +98,7 @@ class ProjectTaskService {
         do {
             // First delete all tasks associated with this photo
             let _ = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .delete()
                 .eq("task_photo_id", value: id.uuidString)
                 .execute()
@@ -126,7 +128,7 @@ class ProjectTaskService {
             let insertData = ProjectTaskInsert(from: task)
             
             let _ = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .insert(insertData)
                 .execute()
             
@@ -145,7 +147,7 @@ class ProjectTaskService {
         
         do {
             var query = supabase
-                .from("project_tasks")
+                .from("tasks")
                 .select("*")
                 .eq("project_id", value: projectId.uuidString)
             
@@ -175,7 +177,7 @@ class ProjectTaskService {
         
         do {
             let response = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .select("*")
                 .eq("task_photo_id", value: photoId.uuidString)
                 .order("created_at", ascending: false)
@@ -209,7 +211,7 @@ class ProjectTaskService {
             )
             
             let _ = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .update(updateData)
                 .eq("id", value: task.id.uuidString)
                 .execute()
@@ -237,7 +239,7 @@ class ProjectTaskService {
             
             // Then delete the task
             let _ = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .delete()
                 .eq("id", value: id.uuidString)
                 .execute()
@@ -260,7 +262,7 @@ class ProjectTaskService {
             )
             
             let _ = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .update(updateData)
                 .eq("id", value: taskId.uuidString)
                 .execute()
@@ -328,7 +330,7 @@ class ProjectTaskService {
         
         do {
             let response = try await supabase
-                .from("project_tasks")
+                .from("tasks")
                 .select("status")
                 .eq("project_id", value: projectId.uuidString)
                 .execute()

@@ -24,10 +24,6 @@ struct HomeView: View {
                     onTaskWidgetTap: {
                         // Show task management screen
                         showingTaskManagement = true
-                    },
-                    onSuppliesWidgetTap: {
-                        // Supplies widget handles its own presentation
-                        // No navigation needed - it shows a sheet
                     }
                 )
                 .padding(.top, 20)
@@ -66,7 +62,7 @@ struct HomeView: View {
                 })
             }
             .sheet(isPresented: $showingTaskManagement) {
-                TaskListView(user: user)
+                TaskListView()
             }
             .onAppear {
                 // Check for active session when home view appears

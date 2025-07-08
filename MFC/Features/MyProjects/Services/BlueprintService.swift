@@ -12,7 +12,7 @@ class BlueprintService: ObservableObject {
     init() {}
     
     // MARK: - Load Blueprints for Project
-    func loadBlueprints(for projectId: UUID) async {
+    func loadBlueprints(for projectId: UUID, phaseId: UUID? = nil, showUnassigned: Bool = false) async {
         await MainActor.run {
             blueprintState = .loading
             isLoading = true
@@ -20,7 +20,12 @@ class BlueprintService: ObservableObject {
         
         do {
             print("🐛 DEBUG: Starting to load blueprints for project: \(projectId)")
-            let projectDrawings = try await projectDrawingService.fetchDrawings(for: projectId)
+            let projectDrawings: [ProjectDrawing]
+            if showUnassigned {
+                projectDrawings = try await projectDrawingService.fetchUnassignedDrawings(for: projectId)
+            } else {
+                projectDrawings = try await projectDrawingService.fetchDrawings(for: projectId, phaseId: phaseId)
+            }
             print("🐛 DEBUG: Successfully fetched \(projectDrawings.count) project drawings")
             
             // Convert ProjectDrawings to Blueprints (filter for PDFs/images only)
@@ -68,7 +73,8 @@ class BlueprintService: ObservableObject {
         description: String?,
         fileData: Data,
         fileName: String,
-        fileType: String
+        fileType: String,
+        phaseId: UUID? = nil
     ) async throws -> Blueprint {
         await MainActor.run {
             isLoading = true
@@ -81,7 +87,8 @@ class BlueprintService: ObservableObject {
                 description: description,
                 fileData: fileData,
                 fileName: fileName,
-                fileType: fileType
+                fileType: fileType,
+                phaseId: phaseId
             )
             
             let blueprint = Blueprint(from: projectDrawing)
@@ -136,7 +143,8 @@ class BlueprintService: ObservableObject {
             uploadedBy: blueprint.uploadedBy,
             createdAt: blueprint.createdAt,
             updatedAt: blueprint.updatedAt ?? blueprint.createdAt,
-            isActive: blueprint.isActive
+            isActive: blueprint.isActive,
+            phaseId: blueprint.phaseId
         )
         
         return try await projectDrawingService.getSignedURL(for: projectDrawing, expiresIn: expiresIn)

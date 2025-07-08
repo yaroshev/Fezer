@@ -1,0 +1,56 @@
+db/
+├── user_management/
+│   ├── users.sql
+│   ├── positions.sql
+│   ├── user_position_assignments.sql
+│   ├── phone_numbers.sql
+│   ├── credentials.sql
+│   └── sessions.sql
+│
+├── project_management/
+│   ├── projects.sql
+│   ├── project_phases.sql
+│   ├── project_drawings.sql
+│   ├── project_team_assignments.sql
+│   └── project_stats.sql
+│
+├── team_management/
+│   ├── teams.sql
+│   ├── team_members.sql
+│   └── project_team_assignments.sql
+│
+├── task_management/
+│   ├── tasks.sql
+│   ├── task_categories.sql
+│   ├── task_team_assignments.sql
+│   ├── task_updates.sql
+│   ├── task_attachments.sql
+│   ├── task_checklist_items.sql
+│   └── recurring_tasks.sql
+│
+├── tool_management/
+│   ├── tools.sql
+│   ├── tool_log.sql
+│   ├── tool_categories.sql
+│   └── tool_category_assignments.sql
+│
+├── supplies_management/
+│   ├── supplies.sql
+│   └── project_allocations.sql
+│
+├── notification_management/
+│   ├── notifications.sql
+│   └── notification_settings.sql
+│
+├── attendance_manager/
+│   └── clock_in_sessions.sql
+│
+├── admin/
+│   ├── access_requests.sql
+│   ├── approvals.sql
+│   └── audit_logs.sql
+│
+└── media/
+    ├── attachments.sql
+    ├── blueprints.sql
+    └── photos.sql

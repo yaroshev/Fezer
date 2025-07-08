@@ -20,12 +20,12 @@ class ProjectDrawingManager: ObservableObject {
     
     // MARK: - Load Drawings
     
-    func loadDrawings(for projectId: UUID) async {
+    func loadDrawings(for projectId: UUID, phaseId: UUID? = nil) async {
         isLoading = true
         errorMessage = nil
         
         do {
-            let fetchedDrawings = try await service.fetchDrawings(for: projectId)
+            let fetchedDrawings = try await service.fetchDrawings(for: projectId, phaseId: phaseId)
             self.drawings = fetchedDrawings
         } catch {
             self.errorMessage = "Failed to load drawings: \(error.localizedDescription)"
@@ -35,12 +35,12 @@ class ProjectDrawingManager: ObservableObject {
         isLoading = false
     }
     
-    func loadDrawingsWithUploader(for projectId: UUID) async {
+    func loadDrawingsWithUploader(for projectId: UUID, phaseId: UUID? = nil) async {
         isLoading = true
         errorMessage = nil
         
         do {
-            let fetchedDrawings = try await service.fetchDrawingsWithUploader(for: projectId)
+            let fetchedDrawings = try await service.fetchDrawingsWithUploader(for: projectId, phaseId: phaseId)
             self.drawingsWithUploader = fetchedDrawings
         } catch {
             self.errorMessage = "Failed to load drawings: \(error.localizedDescription)"
@@ -58,7 +58,8 @@ class ProjectDrawingManager: ObservableObject {
         description: String?,
         fileData: Data,
         fileName: String,
-        fileType: String? = nil
+        fileType: String? = nil,
+        phaseId: UUID? = nil
     ) async -> Bool {
         isUploading = true
         uploadProgress = 0.0
@@ -93,7 +94,8 @@ class ProjectDrawingManager: ObservableObject {
                 description: description,
                 fileData: fileData,
                 fileName: fileName,
-                fileType: finalFileType
+                fileType: finalFileType,
+                phaseId: phaseId
             )
             
             uploadProgress = 1.0
@@ -192,8 +194,8 @@ class ProjectDrawingManager: ObservableObject {
         showError = false
     }
     
-    func refreshDrawings(for projectId: UUID) async {
-        await loadDrawings(for: projectId)
+    func refreshDrawings(for projectId: UUID, phaseId: UUID? = nil) async {
+        await loadDrawings(for: projectId, phaseId: phaseId)
     }
     
     // MARK: - File Statistics

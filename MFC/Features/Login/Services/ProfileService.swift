@@ -16,37 +16,53 @@ class ProfileService: ObservableObject {
     func fetchUserProfile(userId: UUID) async throws -> User {
         print("ProfileService: Fetching complete profile for user: \(userId)")
         
-        // Fetch all user data from unified users table
-        let userResponse = try await supabase
-            .from("users")
-            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, company_name, start_date")
-            .eq("id", value: userId.uuidString)
-            .single()
-            .execute()
-        
-        guard let userData = try? JSONDecoder().decode(CompleteUserResponse.self, from: userResponse.data) else {
-            print("ProfileService: Failed to decode user data")
-            throw ProfileError.decodingFailed
+        do {
+            // Fetch all user data from unified users table
+            let userResponse = try await supabase
+                .from("users")
+                .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, company_name, start_date")
+                .eq("id", value: userId.uuidString)
+                .single()
+                .execute()
+            
+            // Check if task was cancelled before processing response
+            guard !Task.isCancelled else {
+                throw CancellationError()
+            }
+            
+            guard let userData = try? JSONDecoder().decode(CompleteUserResponse.self, from: userResponse.data) else {
+                print("ProfileService: Failed to decode user data")
+                throw ProfileError.decodingFailed
+            }
+            
+            let user = User(
+                id: UUID(uuidString: userData.id) ?? userId,
+                email: userData.email,
+                firstName: userData.first_name,
+                lastName: userData.last_name,
+                role: User.UserRole(rawValue: userData.role) ?? .employee,
+                phoneNumber: userData.phone_number,
+                avatarUrl: userData.avatar_url,
+                dateOfBirth: parseDate(userData.date_of_birth),
+                bio: userData.bio,
+                department: userData.department,
+                position: userData.position,
+                companyName: userData.company_name,
+                startDate: parseDate(userData.start_date)
+            )
+            
+            print("ProfileService: Successfully fetched profile for: \(user.displayName)")
+            return user
+        } catch {
+            // Re-throw cancellation errors as-is
+            if error is CancellationError || (error as NSError).code == NSURLErrorCancelled {
+                print("ProfileService: Profile fetch was cancelled")
+                throw error
+            }
+            
+            print("ProfileService: Error fetching profile: \(error)")
+            throw error
         }
-        
-        let user = User(
-            id: UUID(uuidString: userData.id) ?? userId,
-            email: userData.email,
-            firstName: userData.first_name,
-            lastName: userData.last_name,
-            role: User.UserRole(rawValue: userData.role) ?? .employee,
-            phoneNumber: userData.phone_number,
-            avatarUrl: userData.avatar_url,
-            dateOfBirth: parseDate(userData.date_of_birth),
-            bio: userData.bio,
-            department: userData.department,
-            position: userData.position,
-            companyName: userData.company_name,
-            startDate: parseDate(userData.start_date)
-        )
-        
-        print("ProfileService: Successfully fetched profile for: \(user.displayName)")
-        return user
     }
     
     // MARK: - Update Profile

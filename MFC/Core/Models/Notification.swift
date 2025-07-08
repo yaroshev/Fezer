@@ -43,6 +43,12 @@ enum NotificationType: String, Codable, CaseIterable {
     case taskDueReminder = "task_due_reminder"
     case taskCompleted = "task_completed"
     case taskOverdue = "task_overdue"
+    case taskUpdated = "task_updated"
+    case taskComment = "task_comment"
+    case accessApproved = "access_approved"
+    case accessDenied = "access_denied"
+    case teamInvite = "team_invite"
+    case projectAssigned = "project_assigned"
     
     var displayName: String {
         switch self {
@@ -64,6 +70,18 @@ enum NotificationType: String, Codable, CaseIterable {
             return "Task Completed"
         case .taskOverdue:
             return "Task Overdue"
+        case .taskUpdated:
+            return "Task Updated"
+        case .taskComment:
+            return "Task Comment"
+        case .accessApproved:
+            return "Access Approved"
+        case .accessDenied:
+            return "Access Denied"
+        case .teamInvite:
+            return "Team Invite"
+        case .projectAssigned:
+            return "Project Assigned"
         }
     }
     
@@ -87,6 +105,18 @@ enum NotificationType: String, Codable, CaseIterable {
             return "checkmark.circle.fill"
         case .taskOverdue:
             return "exclamationmark.octagon.fill"
+        case .taskUpdated:
+            return "arrow.triangle.2.circlepath"
+        case .taskComment:
+            return "text.bubble"
+        case .accessApproved:
+            return "checkmark.shield"
+        case .accessDenied:
+            return "xmark.shield"
+        case .teamInvite:
+            return "person.2"
+        case .projectAssigned:
+            return "folder.badge.plus"
         }
     }
     
@@ -110,6 +140,18 @@ enum NotificationType: String, Codable, CaseIterable {
             return "green"
         case .taskOverdue:
             return "red"
+        case .taskUpdated:
+            return "purple"
+        case .taskComment:
+            return "teal"
+        case .accessApproved:
+            return "green"
+        case .accessDenied:
+            return "red"
+        case .teamInvite:
+            return "indigo"
+        case .projectAssigned:
+            return "pink"
         }
     }
 }

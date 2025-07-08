@@ -83,3 +83,63 @@ Test these fixes and let me know:
 3. Any remaining performance issues?
 
 The optimizations are designed to be backward compatible and should significantly improve your user experience with large drone photos and blueprint viewing. 
+
+# Debug Test Notes
+
+## Issues and Fixes Applied
+
+### "Cancelled" Error Fix (Latest)
+
+**Problem**: Users experiencing "cancelled" errors when refreshing profile and other areas of the app.
+
+**Root Cause**: Swift Task cancellation occurring when:
+1. Views are dismissed quickly during network operations
+2. Multiple concurrent refresh operations overlap
+3. Session restoration conflicts with profile refresh
+4. Tasks get cancelled but errors aren't handled gracefully
+
+**Solution Applied**:
+
+1. **Enhanced Error Handling**: Added comprehensive cancellation error handling across:
+   - `ProfileView.swift` - Profile refresh operations
+   - `ProfileService.swift` - Network requests
+   - `AuthManager.swift` - Session restoration
+   - `EnhancedCredentialsView.swift` - Credentials loading
+
+2. **Prevent Overlapping Operations**: Added loading state guards to prevent multiple concurrent operations
+
+3. **Graceful Cancellation Handling**: Check `Task.isCancelled` before UI updates and handle `CancellationError` gracefully
+
+4. **Utility Extensions**: Added `Error.isCancellationError` extension for consistent cancellation detection
+
+**Files Modified**:
+- `MFC/UI/Views/ProfileView.swift`
+- `MFC/Features/Login/Services/ProfileService.swift`
+- `MFC/Features/Login/Services/AuthManager.swift`
+- `MFC/UI/Components/EnhancedCredentialsView.swift`
+- `MFC/Core/Extensions/Array+Tool.swift` (added cancellation utilities)
+
+**Testing Recommendations**:
+1. Test profile refresh with quick navigation away from profile
+2. Test rapid pull-to-refresh operations
+3. Test app backgrounding during profile load
+4. Verify no "cancelled" error alerts appear to users
+
+---
+
+## Previous Debug Notes
+
+### Email Confirmation Setup
+- Supabase email templates configured
+- Welcome email flow working correctly
+- Password reset functionality tested
+
+### Task Management Implementation
+- Base schema created and tested
+- Task categories working
+- Task assignment and completion flows verified
+
+### Profile Implementation
+- User profile CRUD operations working
+- Avatar upload functionality tested
+- Phone number management verified 

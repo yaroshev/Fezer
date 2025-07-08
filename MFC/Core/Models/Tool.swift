@@ -190,7 +190,14 @@ struct ToolInsert: Codable {
     init(from tool: Tool) {
         self.id = tool.id.uuidString
         self.name = tool.name
-        self.qr_code = tool.qrCode
+        // Auto-generate a QR code when one is not supplied so the database never stores NULL.
+        // Format: "TOOL-<first-8-chars-of-UUID>" (uppercase)
+        if let existingCode = tool.qrCode, !existingCode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.qr_code = existingCode
+        } else {
+            let shortId = String(tool.id.uuidString.prefix(8)).uppercased()
+            self.qr_code = "TOOL-\(shortId)"
+        }
         self.status = tool.status.rawValue
         self.assigned_to = tool.assignedTo?.uuidString
         self.category = tool.category

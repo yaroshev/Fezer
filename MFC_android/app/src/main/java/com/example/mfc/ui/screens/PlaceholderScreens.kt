@@ -14,7 +14,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.mfc.models.User
+import com.example.mfc.models.UserRole
 import com.example.mfc.ui.theme.*
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,25 +58,36 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
-            // Profile Avatar Placeholder
-            Box(
-                modifier = Modifier
-                    .size(120.dp)
-                    .background(
-                        color = iOSBlue,
-                        shape = androidx.compose.foundation.shape.CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = user.displayName.take(2).uppercase(),
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White
+            // Profile Avatar
+            if (user.fullAvatarUrl != null) {
+                AsyncImage(
+                    model = user.fullAvatarUrl,
+                    contentDescription = "Avatar",
+                    modifier = Modifier
+                        .size(120.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(120.dp)
+                        .background(
+                            color = iOSBlue,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = user.displayName.take(2).uppercase(),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White
+                    )
+                }
             }
             
             Spacer(modifier = Modifier.height(24.dp))
@@ -115,12 +131,28 @@ fun ProfileScreen(
             
             Spacer(modifier = Modifier.height(32.dp))
             
-            Text(
-                text = "Profile management features\ncoming soon!",
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (isDarkMode) iOSSecondaryLabelDark else iOSSecondaryLabel,
-                textAlign = TextAlign.Center
-            )
+            // Additional details
+            if (user.phoneNumber != null) {
+                Text(
+                    text = "Phone: ${user.phoneNumber}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isDarkMode) iOSSecondaryLabelDark else iOSSecondaryLabel,
+                )
+            }
+            if (user.department != null) {
+                Text(
+                    text = "Department: ${user.department}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isDarkMode) iOSSecondaryLabelDark else iOSSecondaryLabel,
+                )
+            }
+            if (user.position != null) {
+                Text(
+                    text = "Position: ${user.position}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (isDarkMode) iOSSecondaryLabelDark else iOSSecondaryLabel,
+                )
+            }
         }
     }
 }

@@ -8,95 +8,72 @@ struct ProjectToolsCardView: View {
     @State private var isExpanded = false
     
     var body: some View {
-        VStack(spacing: 0) {
-            // Project Header
-            Button {
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    isExpanded.toggle()
+        DisclosureGroup(isExpanded: $isExpanded) {
+            VStack(spacing: 6) {
+                ForEach(projectGroup.tools) { tool in
+                    ToolCardView(
+                        tool: tool,
+                        isSelected: filterState.selectedToolIds.contains(tool.id),
+                        isInBatchMode: filterState.isInBatchMode,
+                        onTap: { onToolTap(tool) },
+                        onToggleSelection: { filterState.toggleToolSelection(tool.id) }
+                    )
                 }
-            } label: {
-                HStack(spacing: 12) {
-                    // Project Icon
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.blue.opacity(0.1))
-                        .frame(width: 50, height: 50)
-                        .overlay(
-                            Image(systemName: "building.2")
-                                .font(.title2)
-                                .foregroundColor(.blue)
-                        )
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+        } label: {
+            HStack(spacing: 12) {
+                // Project Icon
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.blue.opacity(0.1))
+                    .frame(width: 50, height: 50)
+                    .overlay(
+                        Image(systemName: "building.2")
+                            .font(.title2)
+                            .foregroundColor(.blue)
+                    )
+                
+                // Project Info
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(projectGroup.projectName)
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
                     
-                    // Project Info
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(projectGroup.projectName)
-                            .font(.headline)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.primary)
-                            .lineLimit(1)
+                    HStack(spacing: 16) {
+                        Text("\(projectGroup.tools.count) tools")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                         
-                        HStack(spacing: 16) {
-                            Text("\(projectGroup.tools.count) tools")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            
-                            Text(projectGroup.formattedValue)
-                                .font(.caption)
-                                .foregroundColor(.green)
-                                .fontWeight(.medium)
-                        }
-                        
-                        // Status breakdown
-                        HStack(spacing: 8) {
-                            ForEach(ToolStatus.allCases, id: \.self) { status in
-                                let count = projectGroup.tools.filter { $0.status == status }.count
-                                if count > 0 {
-                                    HStack(spacing: 2) {
-                                        Circle()
-                                            .fill(statusColor(for: status))
-                                            .frame(width: 6, height: 6)
-                                        Text("\(count)")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                    }
+                        Text(projectGroup.formattedValue)
+                            .font(.caption)
+                            .foregroundColor(.green)
+                            .fontWeight(.medium)
+                    }
+                    
+                    // Status breakdown
+                    HStack(spacing: 8) {
+                        ForEach(ToolStatus.allCases, id: \.self) { status in
+                            let count = projectGroup.tools.filter { $0.status == status }.count
+                            if count > 0 {
+                                HStack(spacing: 2) {
+                                    Circle()
+                                        .fill(statusColor(for: status))
+                                        .frame(width: 6, height: 6)
+                                    Text("\(count)")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
                                 }
                             }
                         }
                     }
-                    
-                    Spacer()
-                    
-                    // Expand/Collapse Icon
-                    Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 0 : 0))
-                        .animation(.easeInOut(duration: 0.3), value: isExpanded)
                 }
-                .padding(16)
+                
+                Spacer()
             }
-            .buttonStyle(PlainButtonStyle())
-            
-            // Tools List (expandable)
-            if isExpanded {
-                VStack(spacing: 6) {
-                    ForEach(projectGroup.tools) { tool in
-                        ToolCardView(
-                            tool: tool,
-                            isSelected: filterState.selectedToolIds.contains(tool.id),
-                            isInBatchMode: filterState.isInBatchMode,
-                            onTap: {
-                                onToolTap(tool)
-                            },
-                            onToggleSelection: {
-                                filterState.toggleToolSelection(tool.id)
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
+            .padding(16)
         }
         .background(
             RoundedRectangle(cornerRadius: 12)

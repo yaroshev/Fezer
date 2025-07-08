@@ -417,43 +417,29 @@ struct UserEditSheet: View {
     // MARK: - Credentials Section
     
     private var credentialsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Image(systemName: "doc.text.fill")
-                    .foregroundColor(.blue)
-                    .font(.system(size: 18, weight: .medium))
+        ProfileSection(title: "Credentials", icon: "doc.text.fill") {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("User Credentials")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                    
+                    Spacer()
+                    
+                    // View Only badge
+                    Text("View Only")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.orange.opacity(0.15))
+                        .foregroundColor(.orange)
+                        .cornerRadius(4)
+                }
                 
-                Text("Credentials")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                
-                Spacer()
-                
-                // View Only badge
-                Text("View Only")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.orange.opacity(0.15))
-                    .foregroundColor(.orange)
-                    .cornerRadius(4)
+                CredentialsListView(userId: user.id, isReadOnly: true)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            
-            EnhancedCredentialsView(
-                userId: user.id,
-                isReadOnly: true, // Admin viewing mode
-                currentUserId: currentUser.id
-            )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
         }
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: Color.black.opacity(0.05), radius: 2, x: 0, y: 1)
-        .padding(.horizontal, 16)
     }
     
     // MARK: - Helper Properties

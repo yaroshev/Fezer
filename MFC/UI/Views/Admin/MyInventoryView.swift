@@ -32,7 +32,7 @@ struct MyInventoryView: View {
                 .buttonStyle(PlainButtonStyle())
                 
                 // GENIUS SUPPLIES MANAGEMENT - FULLY FUNCTIONAL!
-                NavigationLink(destination: SuppliesManagementView()) {
+                NavigationLink(destination: MySuppliesView()) {
                     InventoryOptionCard(
                         title: "My Supplies",
                         description: "Smart optimization & usage tracking",

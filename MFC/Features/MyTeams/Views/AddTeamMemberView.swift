@@ -10,17 +10,15 @@ struct AddTeamMemberView: View {
     @State private var selectedUsers: Set<UUID> = []
     @State private var defaultRole: TeamRole = .member
     @State private var searchText = ""
+    @State private var positionFilter: String? = nil
     @State private var isAdding = false
     
     private var filteredUsers: [User] {
-        if searchText.isEmpty {
-            return availableUsers
-        }
-        
-        return availableUsers.filter { user in
-            let fullName = "\(user.firstName ?? "") \(user.lastName ?? "")".trimmingCharacters(in: .whitespaces)
-            return fullName.localizedCaseInsensitiveContains(searchText) ||
-                   user.email.localizedCaseInsensitiveContains(searchText)
+        availableUsers.filter { user in
+            let fullName = "\(user.firstName ?? "") \(user.lastName ?? "").trimmingCharacters(in: .whitespaces)"
+            let matchText = searchText.isEmpty || fullName.localizedCaseInsensitiveContains(searchText) || user.email.localizedCaseInsensitiveContains(searchText)
+            let matchPos = positionFilter == nil || (user.position?.localizedCaseInsensitiveContains(positionFilter!) ?? false)
+            return matchText && matchPos
         }
     }
     
@@ -33,7 +31,7 @@ struct AddTeamMemberView: View {
                 // Role Selection
                 roleSelectionSection
                 
-                // Search Bar
+                // Search & Filter Section
                 searchSection
                 
                 // Users List
@@ -117,30 +115,21 @@ struct AddTeamMemberView: View {
         .padding(.bottom, 16)
     }
     
-    // MARK: - Search Section
+    // MARK: - Search & Filter Section
     private var searchSection: some View {
-        HStack {
-            Image(systemName: "magnifyingglass")
-                .foregroundColor(.secondary)
-                .font(.subheadline)
-            
-            TextField("Search users...", text: $searchText)
-                .textFieldStyle(PlainTextFieldStyle())
-            
-            if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(.secondary)
-                        .font(.subheadline)
+        HStack(spacing: 12) {
+            SearchBar(text: $searchText, placeholder: "Search members")
+            Menu {
+                Button("All Positions") { positionFilter = nil }
+                let positions = Set(availableUsers.compactMap { $0.position }).sorted()
+                ForEach(positions, id: \.self) { pos in
+                    Button(pos) { positionFilter = pos }
                 }
+            } label: {
+                Image(systemName: positionFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    .font(.title3)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color(.systemGray6))
-        .cornerRadius(8)
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
     }
@@ -269,20 +258,8 @@ struct UserSelectionRowView: View {
     var body: some View {
         Button(action: onToggle) {
             HStack(spacing: 12) {
-                // Selection indicator
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title2)
-                    .foregroundColor(isSelected ? .green : .secondary)
-                
                 // User avatar
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.blue)
-                    .frame(width: 32, height: 32)
-                    .overlay(
-                        Image(systemName: "person")
-                            .foregroundColor(.white)
-                            .font(.system(size: 14, weight: .medium))
-                    )
+                AsyncImageView(url: user.fullAvatarUrl, size: 32, cornerRadius: 16)
                 
                 // User info
                 VStack(alignment: .leading, spacing: 2) {
@@ -310,10 +287,34 @@ struct UserSelectionRowView: View {
                 }
                 
                 Spacer()
+                // Selection icon trailing
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(isSelected ? .green : .secondary)
             }
             .padding(.vertical, 4)
         }
         .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// MARK: - SearchBar reusable (if not already in scope)
+private struct SearchBar: View {
+    @Binding var text: String
+    var placeholder: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(placeholder, text: $text).autocapitalization(.none).disableAutocorrection(true)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color(.tertiarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

@@ -71,7 +71,8 @@ class ProjectDrawingService {
         description: String?,
         fileData: Data,
         fileName: String,
-        fileType: String
+        fileType: String,
+        phaseId: UUID? = nil
     ) async throws -> ProjectDrawing {
         guard let userId = await AuthManager.shared.currentUser?.id else {
             throw NSError(domain: "ProjectDrawingService", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
@@ -99,7 +100,8 @@ class ProjectDrawingService {
             fileName: fileName,
             fileSize: Int64(fileData.count),
             fileType: fileType,
-            uploadedBy: userId
+            uploadedBy: userId,
+            phaseId: phaseId
         )
         
         let response = try await supabase
@@ -118,14 +120,21 @@ class ProjectDrawingService {
     
     // MARK: - Fetch Drawings
     
-    func fetchDrawings(for projectId: UUID) async throws -> [ProjectDrawing] {
+    func fetchDrawings(for projectId: UUID, phaseId: UUID? = nil) async throws -> [ProjectDrawing] {
         print("🐛 DEBUG: Fetching drawings for project_id: \(projectId.uuidString)")
         
-        let response = try await supabase
+        var query = supabase
             .from(tableName)
             .select()
             .eq("project_id", value: projectId.uuidString.lowercased())
             .eq("is_active", value: true)
+            
+        if let phaseId = phaseId {
+            query = query.eq("phase_id", value: phaseId.uuidString.lowercased())
+        }
+        // Note: If phaseId is nil, we show all drawings regardless of phase assignment
+            
+        let response = try await query
             .order("created_at", ascending: false)
             .execute()
             
@@ -168,8 +177,8 @@ class ProjectDrawingService {
         }
     }
     
-    func fetchDrawingsWithUploader(for projectId: UUID) async throws -> [ProjectDrawingWithUploader] {
-        let response = try await supabase
+    func fetchDrawingsWithUploader(for projectId: UUID, phaseId: UUID? = nil) async throws -> [ProjectDrawingWithUploader] {
+        var query = supabase
             .from(tableName)
             .select("""
                 *,
@@ -183,6 +192,13 @@ class ProjectDrawingService {
             """)
             .eq("project_id", value: projectId.uuidString.lowercased())
             .eq("is_active", value: true)
+            
+        if let phaseId = phaseId {
+            query = query.eq("phase_id", value: phaseId.uuidString.lowercased())
+        }
+        // Note: If phaseId is nil, we show all drawings regardless of phase assignment
+            
+        let response = try await query
             .order("created_at", ascending: false)
             .execute()
             
@@ -190,6 +206,27 @@ class ProjectDrawingService {
         decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
         let drawings = try decoder.decode([ProjectDrawingWithUploader].self, from: response.data)
         
+        return drawings
+    }
+    
+    // MARK: - Fetch Unassigned Drawings (no phase)
+    
+    func fetchUnassignedDrawings(for projectId: UUID) async throws -> [ProjectDrawing] {
+        let query = supabase
+            .from(tableName)
+            .select()
+            .eq("project_id", value: projectId.uuidString.lowercased())
+            .eq("is_active", value: true)
+            .filter("phase_id", operator: "is", value: "null")
+            
+        let response = try await query
+            .order("created_at", ascending: false)
+            .execute()
+            
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = Self.customDateDecodingStrategy
+        
+        let drawings = try decoder.decode([ProjectDrawing].self, from: response.data)
         return drawings
     }
     

@@ -1,5 +1,18 @@
 import SwiftUI
 
+// Allow Int to be used with `.sheet(item:)` by making it Identifiable
+extension Int: Identifiable {
+    public var id: Int { self }
+}
+
+// MARK: - Local Subteam Model (not yet persisted)
+private struct Subteam: Identifiable, Hashable {
+    var id = UUID()
+    var name: String = ""
+    var leadId: UUID? = nil
+    var memberIds: Set<UUID> = []
+}
+
 struct CreateTeamView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var teamManager = TeamManager.shared
@@ -13,10 +26,22 @@ struct CreateTeamView: View {
     @State private var isLoadingProjects = false
     @State private var availableUsers: [User] = []
     @State private var availableProjects: [Project] = []
-    @State private var selectedMembers: [UUID: TeamRole] = [:] // userId -> role
     @State private var selectedProjects: Set<UUID> = [] // projectIds
     @State private var showingAddMember = false
     @State private var showingAddProject = false
+    
+    // Form state
+    @State private var teamLeadId: UUID? = nil
+    @State private var selectedMemberIds: Set<UUID> = []
+    
+    // Search text for pickers
+    @State private var memberSearchText = ""
+    @State private var projectSearchText = ""
+    @State private var memberPositionFilter: String? = nil
+    
+    // Squads
+    @State private var subteams: [Subteam] = []
+    @State private var editingSubteamIndex: Int? = nil
     
     private var isFormValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -27,11 +52,22 @@ struct CreateTeamView: View {
     }
     
     private var selectedUsers: [User] {
-        availableUsers.filter { selectedMembers.keys.contains($0.id) }
+        var ids = selectedMemberIds
+        if let lead = teamLeadId { ids.insert(lead) }
+        for squad in subteams {
+            if let l = squad.leadId { ids.insert(l) }
+            ids.formUnion(squad.memberIds)
+        }
+        return availableUsers.filter { ids.contains($0.id) }
     }
     
     private var assignedProjects: [Project] {
         availableProjects.filter { selectedProjects.contains($0.id) }
+    }
+    
+    // Computed helper texts
+    private var teamLeadName: String? {
+        teamLeadId.flatMap { id in availableUsers.first { $0.id == id }?.displayName }
     }
     
     var body: some View {
@@ -48,7 +84,7 @@ struct CreateTeamView: View {
                             .font(.title2)
                             .fontWeight(.bold)
                         
-                        Text("Organize your workforce into efficient teams")
+                        Text("Set up a new team in seconds")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -56,41 +92,13 @@ struct CreateTeamView: View {
                     .padding(.top, 20)
                     
                     // Form
-                    VStack(spacing: 24) {
-                        // Team Name
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Team Name", systemImage: "person.3")
-                                .font(.headline)
-                                .foregroundColor(.primary)
-                            
-                            TextField("Enter team name", text: $name)
-                                .textFieldStyle(CustomTextFieldStyle())
-                            
-                            if !name.isEmpty && !isNameUnique {
-                                Text("A team with this name already exists")
-                                    .font(.caption)
-                                    .foregroundColor(.red)
-                            }
-                        }
-                        
-                        // Description
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Description", systemImage: "text.alignleft")
-                                .font(.headline)
-                                .foregroundColor(.primary)
-                            
-                            TextField("Enter team description (optional)", text: $description, axis: .vertical)
-                                .textFieldStyle(CustomTextFieldStyle())
-                                .lineLimit(3...6)
-                        }
-                        
-                        // Team Members Section
-                        teamMembersSection
-                        
-                        // Project Assignment Section
-                        projectAssignmentSection
+                    VStack(alignment: .leading, spacing: 24) {
+                        generalInfoCard
+                        subteamsCard
+                        teamMembersCard
+                        projectAssignmentCard
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal)
                     
                     Spacer(minLength: 40)
                 }
@@ -134,6 +142,9 @@ struct CreateTeamView: View {
             .sheet(isPresented: $showingAddProject) {
                 addProjectSheet
             }
+            .sheet(item: $editingSubteamIndex) { index in
+                subteamEditorSheet(for: index)
+            }
             .task {
                 await loadData()
             }
@@ -144,7 +155,7 @@ struct CreateTeamView: View {
     private var teamMembersSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Team Members", systemImage: "person.2")
+                Label("Members", systemImage: "person.2")
                     .font(.headline)
                     .foregroundColor(.primary)
                 
@@ -196,9 +207,7 @@ struct CreateTeamView: View {
             } else {
                 LazyVStack(spacing: 8) {
                     ForEach(selectedUsers) { user in
-                        if let role = selectedMembers[user.id] {
-                            selectedMemberRow(user: user, role: role)
-                        }
+                        selectedMemberRow(user: user)
                     }
                 }
             }
@@ -209,7 +218,7 @@ struct CreateTeamView: View {
     private var projectAssignmentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Project Assignments", systemImage: "building.2")
+                Label("Projects", systemImage: "building.2")
                     .font(.headline)
                     .foregroundColor(.primary)
                 
@@ -281,14 +290,14 @@ struct CreateTeamView: View {
     }
     
     // MARK: - Selected Member Row
-    private func selectedMemberRow(user: User, role: TeamRole) -> some View {
+    private func selectedMemberRow(user: User) -> some View {
         HStack(spacing: 12) {
             // User Avatar
             RoundedRectangle(cornerRadius: 8)
-                .fill(role == .leader ? Color.orange : Color.blue)
+                .fill(user.id == teamLeadId ? Color.orange : Color.blue)
                 .frame(width: 40, height: 40)
                 .overlay(
-                    Image(systemName: role == .leader ? "star.fill" : "person.fill")
+                    Image(systemName: user.id == teamLeadId ? "star.fill" : "person.fill")
                         .foregroundColor(.white)
                         .font(.system(size: 16, weight: .medium))
                 )
@@ -304,13 +313,13 @@ struct CreateTeamView: View {
                     Spacer()
                     
                     // Role Badge
-                    Text(role.displayName)
+                    Text(user.id == teamLeadId ? "Leader" : "Member")
                         .font(.caption2)
                         .fontWeight(.semibold)
                         .foregroundColor(.white)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(role == .leader ? Color.orange : Color.blue)
+                        .background(user.id == teamLeadId ? Color.orange : Color.blue)
                         .cornerRadius(4)
                 }
                 
@@ -325,31 +334,15 @@ struct CreateTeamView: View {
                 }
             }
             
-            // Role Toggle & Remove
-            Menu {
-                Button {
-                    selectedMembers[user.id] = .leader
-                } label: {
-                    Label("Make Leader", systemImage: "star.fill")
-                }
-                .disabled(role == .leader)
-                
-                Button {
-                    selectedMembers[user.id] = .member
-                } label: {
-                    Label("Make Member", systemImage: "person.fill")
-                }
-                .disabled(role == .member)
-                
-                Divider()
-                
-                Button(role: .destructive) {
-                    selectedMembers.removeValue(forKey: user.id)
-                } label: {
-                    Label("Remove", systemImage: "trash")
+            // Remove button
+            Button(role: .destructive) {
+                if user.id == teamLeadId {
+                    teamLeadId = nil
+                } else {
+                    selectedMemberIds.remove(user.id)
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "minus.circle")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -435,149 +428,165 @@ struct CreateTeamView: View {
     // MARK: - Add Member Sheet
     private var addMemberSheet: some View {
         NavigationView {
-            List {
-                if isLoadingUsers {
-                    HStack {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                        Text("Loading users...")
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding()
-                } else {
-                    ForEach(availableUsers.filter { !selectedMembers.keys.contains($0.id) }) { user in
-                        Button {
-                            selectedMembers[user.id] = .member
-                            showingAddMember = false
-                        } label: {
-                            HStack(spacing: 12) {
-                                // User Avatar
-                                Circle()
-                                    .fill(Color.blue)
-                                    .frame(width: 40, height: 40)
-                                    .overlay(
-                                        Text(String(user.displayName.prefix(1)).uppercased())
-                                            .foregroundColor(.white)
-                                            .font(.headline)
-                                    )
-                                
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(user.displayName)
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                        .foregroundColor(.primary)
-                                    
-                                    HStack(spacing: 8) {
-                                        Text(user.email)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                        
-                                        UserRoleBadge(role: user.role)
-                                    }
-                                }
-                                
-                                Spacer()
-                                
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundColor(.green)
-                                    .font(.title2)
-                            }
-                            .padding(.vertical, 4)
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    SearchBar(text: $memberSearchText, placeholder: "Search members")
+                    Menu {
+                        Button("All Positions") { memberPositionFilter = nil }
+                        let positions = Set(availableUsers.compactMap { $0.position }).sorted()
+                        ForEach(positions, id: \.self) { pos in
+                            Button(pos) { memberPositionFilter = pos }
                         }
-                        .buttonStyle(PlainButtonStyle())
+                    } label: {
+                        Image(systemName: memberPositionFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                            .font(.title3)
                     }
                 }
-            }
-            .navigationTitle("Add Team Members")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        showingAddMember = false
+                .padding(.horizontal)
+                .padding(.top, 8)
+                List {
+                    if isLoadingUsers {
+                        HStack {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                            Text("Loading users...")
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding()
+                    } else {
+                        ForEach(availableUsers.filter { user in
+                            user.id != teamLeadId &&
+                            !selectedMemberIds.contains(user.id) &&
+                            (memberPositionFilter == nil || (user.position?.localizedCaseInsensitiveContains(memberPositionFilter!) ?? false)) &&
+                            (memberSearchText.isEmpty ||
+                             user.displayName.localizedCaseInsensitiveContains(memberSearchText) ||
+                             user.email.localizedCaseInsensitiveContains(memberSearchText))
+                        }) { user in
+                            Button {
+                                if selectedMemberIds.contains(user.id) {
+                                    selectedMemberIds.remove(user.id)
+                                } else {
+                                    selectedMemberIds.insert(user.id)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    // User Avatar
+                                    AsyncImageView(url: user.fullAvatarUrl, size: 40, cornerRadius: 20)
+                                    
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(user.displayName)
+                                            .font(.subheadline)
+                                            .fontWeight(.medium)
+                                            .foregroundColor(.primary)
+                                        
+                                        HStack(spacing: 8) {
+                                            Text(user.email)
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                            
+                                            UserRoleBadge(role: user.role)
+                                        }
+                                    }
+                                    
+                                    Spacer()
+                                    
+                                    Image(systemName: selectedMemberIds.contains(user.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selectedMemberIds.contains(user.id) ? .green : .secondary)
+                                        .font(.title2)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
+                .listStyle(.plain)
             }
+            .navigationTitle("Select Members")
         }
     }
     
     // MARK: - Add Project Sheet
     private var addProjectSheet: some View {
         NavigationView {
-            List {
-                if isLoadingProjects {
-                    HStack {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                        Text("Loading projects...")
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding()
-                } else {
-                    ForEach(availableProjects.filter { !selectedProjects.contains($0.id) }) { project in
-                        Button {
-                            selectedProjects.insert(project.id)
-                            showingAddProject = false
-                        } label: {
-                            HStack(spacing: 12) {
-                                // Project Icon
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(Color.blue)
-                                    .frame(width: 40, height: 40)
-                                    .overlay(
-                                        Image(systemName: "building.2")
-                                            .foregroundColor(.white)
-                                            .font(.system(size: 16, weight: .medium))
-                                    )
-                                
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(project.name)
-                                        .font(.subheadline)
-                                        .fontWeight(.medium)
-                                        .foregroundColor(.primary)
+            VStack(spacing: 0) {
+                SearchBar(text: $projectSearchText, placeholder: "Search projects")
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+                List {
+                    if isLoadingProjects {
+                        HStack {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                            Text("Loading projects...")
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding()
+                    } else {
+                        ForEach(availableProjects.filter { project in
+                            projectSearchText.isEmpty ? true : project.name.localizedCaseInsensitiveContains(projectSearchText)
+                        }) { project in
+                            Button {
+                                if selectedProjects.contains(project.id) {
+                                    selectedProjects.remove(project.id)
+                                } else {
+                                    selectedProjects.insert(project.id)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    // Project Icon
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(Color.blue)
+                                        .frame(width: 40, height: 40)
+                                        .overlay(
+                                            Image(systemName: "building.2")
+                                                .foregroundColor(.white)
+                                                .font(.system(size: 16, weight: .medium))
+                                        )
                                     
-                                    if let description = project.description {
-                                        Text(description)
-                                            .font(.caption)
-                                            .foregroundColor(.secondary)
-                                            .lineLimit(1)
-                                    }
-                                    
-                                    if let location = project.location {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "location")
-                                                .font(.caption2)
-                                                .foregroundColor(.blue)
-                                            
-                                            Text(location)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(project.name)
+                                            .font(.subheadline)
+                                            .fontWeight(.medium)
+                                            .foregroundColor(.primary)
+                                        
+                                        if let description = project.description {
+                                            Text(description)
                                                 .font(.caption)
-                                                .foregroundColor(.blue)
+                                                .foregroundColor(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                        
+                                        if let location = project.location {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "location")
+                                                    .font(.caption2)
+                                                    .foregroundColor(.blue)
+                                                
+                                                Text(location)
+                                                    .font(.caption)
+                                                    .foregroundColor(.blue)
+                                            }
                                         }
                                     }
+                                    
+                                    Spacer()
+                                    
+                                    Image(systemName: selectedProjects.contains(project.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selectedProjects.contains(project.id) ? .green : .secondary)
+                                        .font(.title2)
                                 }
-                                
-                                Spacer()
-                                
-                                Image(systemName: "plus.circle.fill")
-                                    .foregroundColor(.blue)
-                                    .font(.title2)
+                                .padding(.vertical, 4)
                             }
-                            .padding(.vertical, 4)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(PlainButtonStyle())
                     }
                 }
+                .listStyle(.plain)
             }
-            .navigationTitle("Assign to Projects")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        showingAddProject = false
-                    }
-                }
-            }
+            .navigationTitle("Select Projects")
         }
     }
     
@@ -591,15 +600,29 @@ struct CreateTeamView: View {
         let team = Team(
             name: trimmedName,
             description: trimmedDescription.isEmpty ? nil : trimmedDescription,
-            createdBy: UUID() // This will be overridden in TeamManager
+            createdBy: UUID() // overridden inside manager
         )
         
         let success = await teamManager.createTeam(team)
         
         if success {
-            // Add selected members to the team
-            for (userId, role) in selectedMembers {
-                let _ = await teamManager.addTeamMember(teamId: team.id, userId: userId, role: role)
+            // Add team lead if chosen and not already the creator
+            if let leadId = teamLeadId {
+                let _ = await teamManager.addTeamMember(teamId: team.id, userId: leadId, role: .leader)
+            }
+
+            // Collect all member IDs (quick-select + squads)
+            var allMemberIds = selectedMemberIds
+            // Include squad leads and members
+            for squad in subteams {
+                if let lId = squad.leadId { allMemberIds.insert(lId) }
+                allMemberIds.formUnion(squad.memberIds)
+            }
+
+            for memberId in allMemberIds {
+                // Skip if same as lead
+                if memberId == teamLeadId { continue }
+                let _ = await teamManager.addTeamMember(teamId: team.id, userId: memberId, role: .member)
             }
             
             // Assign team to selected projects
@@ -618,6 +641,7 @@ struct CreateTeamView: View {
     private func loadData() async {
         await loadAvailableUsers()
         await loadAvailableProjects()
+        await teamManager.loadTeams()
     }
     
     private func loadAvailableUsers() async {
@@ -642,9 +666,333 @@ struct CreateTeamView: View {
         
         isLoadingProjects = false
     }
+    
+    // MARK: - Card Views
+    private var generalInfoCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 16) {
+                // Team Name
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Team Name")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    TextField("Enter team name", text: $name)
+                        .font(.body)
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                if !name.isEmpty && !isNameUnique {
+                    Text("A team with this name already exists")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+                // Description
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Description")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    TextField("Enter team description", text: $description, axis: .vertical)
+                        .font(.body)
+                        .textFieldStyle(.plain)
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .lineLimit(3...6)
+                }
+                // Team Lead
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Team Lead")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Menu {
+                        Button("None") { teamLeadId = nil }
+                        ForEach(availableUsers, id: \.id) { user in
+                            Button(user.displayName) {
+                                teamLeadId = user.id
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(teamLeadName ?? "Select Team Lead")
+                                .foregroundStyle(teamLeadName == nil ? .secondary : .primary)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private var subteamsCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Squads")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        // Add new squad and open editor
+                        subteams.append(Subteam())
+                        editingSubteamIndex = subteams.count - 1
+                    } label: {
+                        Label("New", systemImage: "plus.circle.fill")
+                            .labelStyle(.iconOnly)
+                            .font(.title3)
+                            .foregroundStyle(.blue)
+                    }
+                }
+
+                if subteams.isEmpty {
+                    Text("No squads added")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 12)
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(subteams.indices, id: \.self) { idx in
+                                subteamCard(for: idx)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+    }
+
+    private func subteamCard(for index: Int) -> some View {
+        let sub = subteams[index]
+        return ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(sub.name.isEmpty ? "New Squad" : sub.name)
+                            .font(.headline)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.8)
+                        if let lead = sub.leadId, let leadUser = availableUsers.first(where: { $0.id == lead }) {
+                            HStack(spacing: 6) {
+                                AsyncImageView(url: leadUser.fullAvatarUrl, size: 20, cornerRadius: 10)
+                                Text(leadUser.displayName)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    Spacer()
+                    HStack(spacing: 12) {
+                        Button { editingSubteamIndex = index } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.blue)
+                        }
+                        Button {
+                            withAnimation { subteams.remove(atOffsets: IndexSet(integer: index)) }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.red)
+                        }
+                    }
+                }
+                Spacer()
+                HStack {
+                    Spacer()
+                    Label("\(sub.memberIds.count)", systemImage: "person.2.fill")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.blue)
+                        .clipShape(Capsule())
+                }
+            }
+            .padding(12)
+        }
+        .frame(width: 170, height: 120)
+        .shadow(color: .black.opacity(0.05), radius: 3, x: 0, y: 2)
+    }
+
+    // MARK: - Squad Editor Sheet
+    @ViewBuilder
+    private func subteamEditorSheet(for index: Int) -> some View {
+        let binding = Binding<Subteam>(
+            get: { subteams[index] },
+            set: { subteams[index] = $0 }
+        )
+        SquadEditorView(squad: binding, users: availableUsers) { saved in
+            // On dismiss: if squad empty remove
+            if !saved {
+                if subteams.indices.contains(index) {
+                    let s = subteams[index]
+                    if s.name.trimmingCharacters(in: .whitespaces).isEmpty && s.leadId == nil && s.memberIds.isEmpty {
+                        subteams.remove(at: index)
+                    }
+                }
+            }
+            editingSubteamIndex = nil
+        }
+    }
+
+    private struct SquadEditorView: View {
+        @Binding var squad: Subteam
+        let users: [User]
+        /// Pass `true` if saved, `false` on cancel
+        var onDismiss: (Bool) -> Void
+        @State private var searchText = ""
+        @State private var positionFilter: String? = nil
+        @Environment(\.dismiss) private var dismiss
+        var body: some View {
+            NavigationView {
+                VStack(spacing: 0) {
+                    // Details card
+                    Form {
+                        Section("Info") {
+                            TextField("Squad name", text: $squad.name)
+                            Picker("Lead", selection: $squad.leadId) {
+                                Text("None").tag(UUID?.none)
+                                ForEach(users, id: \.id) { user in
+                                    Text(user.displayName).tag(Optional(user.id))
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 150)
+                    .scrollContentBackground(.hidden)
+                    .background(Color(.systemBackground))
+
+                    // Search + Filter
+                    HStack(spacing: 12) {
+                        SearchBar(text: $searchText, placeholder: "Search members")
+                        Menu {
+                            Button("All") { positionFilter = nil }
+                            let positions = Set(users.compactMap { $0.position }).sorted()
+                            ForEach(positions, id: \.self) { pos in
+                                Button(pos) { positionFilter = pos }
+                            }
+                        } label: {
+                            Image(systemName: positionFilter == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                                .font(.title3)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.top, 6)
+
+                    List {
+                        ForEach(users.filter { user in
+                            user.id != squad.leadId &&
+                            (positionFilter == nil || (user.position?.localizedCaseInsensitiveContains(positionFilter!) ?? false)) &&
+                            (searchText.isEmpty || user.displayName.localizedCaseInsensitiveContains(searchText) || user.email.localizedCaseInsensitiveContains(searchText))
+                        }) { user in
+                            Button {
+                                if squad.memberIds.contains(user.id) {
+                                    squad.memberIds.remove(user.id)
+                                } else {
+                                    squad.memberIds.insert(user.id)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    AsyncImageView(url: user.fullAvatarUrl, size: 32, cornerRadius: 16)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(user.displayName)
+                                            .font(.subheadline)
+                                            .foregroundColor(.primary)
+                                        Text(user.role.displayName)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: squad.memberIds.contains(user.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(squad.memberIds.contains(user.id) ? .green : .secondary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(Color(.systemBackground))
+                }
+                .navigationTitle(squad.name.isEmpty ? "New Squad" : squad.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button("Cancel") { onDismiss(false); dismiss() }
+                    }
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { onDismiss(true); dismiss() }
+                            .disabled(squad.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+            .background(Color(.systemBackground))
+        }
+    }
+
+    // Reusable Card container
+    private func CardView<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: - Card wrappers
+    private var teamMembersCard: some View {
+        CardView { teamMembersSection }
+    }
+
+    private var projectAssignmentCard: some View {
+        CardView { projectAssignmentSection }
+    }
 }
 
 // CustomTextFieldStyle is already defined in CreateProjectView.swift
+
+// MARK: - Reusable Search Bar
+private struct SearchBar: View {
+    @Binding var text: String
+    var placeholder: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField(placeholder, text: $text)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color(.tertiarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
 
 #Preview {
     CreateTeamView()

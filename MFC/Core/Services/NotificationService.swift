@@ -106,6 +106,30 @@ class NotificationService: ObservableObject {
         }
     }
     
+    // MARK: - Task Notifications
+    
+    /// Mark all task-related notifications as read for a specific task
+    func markTaskNotificationsAsRead(taskId: UUID, for userId: UUID) async throws {
+        print("NotificationService: Marking task notifications as read for task: \(taskId)")
+        
+        let notificationUpdate = NotificationUpdate(isRead: true)
+        
+        let query = try supabase.from("notifications")
+            .update(notificationUpdate)
+            .eq("user_id", value: userId.uuidString)
+            .eq("is_read", value: false)
+            .like("data->>'task_id'", value: taskId.uuidString)
+            .or("type.eq.task_assigned,type.eq.task_completed,type.eq.task_updated,type.eq.task_comment")
+        
+        do {
+            _ = try await query.execute()
+            print("NotificationService: Successfully marked task notifications as read")
+        } catch {
+            print("NotificationService: Error marking task notifications as read: \(error)")
+            throw NotificationError.updateFailed(error.localizedDescription)
+        }
+    }
+    
     // MARK: - Create Notification
     
     /// Create a new notification

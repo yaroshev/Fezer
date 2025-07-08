@@ -135,3 +135,66 @@ MFC/
 6. **Environment**:
    - Target iOS 15+ (optimized for iPhone 13 Pro Max)
    - Support both light and dark mode 
+
+## Error Handling Best Practices
+
+### Handling "Cancelled" Errors
+
+If you encounter "cancelled" errors in the app (especially during profile refresh or other network operations), this is typically due to Swift Task cancellation. Here's how we handle it:
+
+1. **Check for Cancellation**: Always check `Task.isCancelled` before updating UI
+2. **Handle CancellationError**: Catch and handle `CancellationError` gracefully
+3. **Prevent Overlapping Operations**: Use loading states to prevent multiple concurrent operations
+4. **Graceful Degradation**: Don't show error messages for cancelled operations
+
+Example implementation:
+```swift
+private func loadData() async {
+    guard !isLoading else { return } // Prevent overlapping
+    
+    isLoading = true
+    defer { isLoading = false }
+    
+    do {
+        let result = try await service.fetchData()
+        
+        // Check cancellation before UI update
+        guard !Task.isCancelled else { return }
+        
+        await MainActor.run {
+            self.data = result
+        }
+    } catch {
+        // Handle cancellation gracefully
+        if error is CancellationError || (error as NSError).code == NSURLErrorCancelled {
+            print("Operation was cancelled gracefully")
+            return
+        }
+        
+        // Handle actual errors
+        await MainActor.run {
+            self.errorMessage = error.localizedDescription
+        }
+    }
+}
+```
+
+## Development Setup
+
+### iOS
+1. Open `MFC.xcodeproj` in Xcode
+2. Ensure you have the latest iOS SDK
+3. Configure Supabase credentials in the project
+
+### Android
+1. Open the `MFC_android` directory in Android Studio
+2. Sync Gradle dependencies
+3. Configure Supabase credentials
+
+## Database Schema
+The application uses a PostgreSQL database through Supabase with comprehensive schema for:
+- User management
+- Tool tracking
+- Project management
+- Task management
+- Credential storage 

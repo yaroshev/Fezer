@@ -15,6 +15,7 @@ struct ProjectDrawing: Codable, Identifiable {
     let createdAt: Date
     let updatedAt: Date
     let isActive: Bool
+    let phaseId: UUID?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -29,6 +30,7 @@ struct ProjectDrawing: Codable, Identifiable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case isActive = "is_active"
+        case phaseId = "phase_id"
     }
 }
 
@@ -47,6 +49,7 @@ struct ProjectDrawingWithUploader: Codable, Identifiable {
     let createdAt: Date
     let updatedAt: Date
     let isActive: Bool
+    let phaseId: UUID?
     let uploader: User
     
     enum CodingKeys: String, CodingKey {
@@ -62,6 +65,7 @@ struct ProjectDrawingWithUploader: Codable, Identifiable {
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case isActive = "is_active"
+        case phaseId = "phase_id"
         case uploader
     }
 }
@@ -77,6 +81,7 @@ struct ProjectDrawingInsert: Codable {
     let fileSize: Int64
     let fileType: String
     let uploadedBy: UUID
+    let phaseId: UUID?
     
     enum CodingKeys: String, CodingKey {
         case projectId = "project_id"
@@ -87,6 +92,7 @@ struct ProjectDrawingInsert: Codable {
         case fileSize = "file_size"
         case fileType = "file_type"
         case uploadedBy = "uploaded_by"
+        case phaseId = "phase_id"
     }
     
     // Custom encoding to ensure UUIDs are lowercase
@@ -100,6 +106,7 @@ struct ProjectDrawingInsert: Codable {
         try container.encode(fileSize, forKey: .fileSize)
         try container.encode(fileType, forKey: .fileType)
         try container.encode(uploadedBy.uuidString.lowercased(), forKey: .uploadedBy)
+        try container.encodeIfPresent(phaseId?.uuidString.lowercased(), forKey: .phaseId)
     }
 }
 
@@ -212,6 +219,7 @@ struct Blueprint: Identifiable, Codable, Hashable {
     let createdAt: Date
     let updatedAt: Date?
     let isActive: Bool
+    let phaseId: UUID?
     
     // Blueprint-specific properties
     var floorLevel: String?
@@ -231,6 +239,7 @@ struct Blueprint: Identifiable, Codable, Hashable {
         self.createdAt = projectDrawing.createdAt
         self.updatedAt = projectDrawing.updatedAt
         self.isActive = projectDrawing.isActive
+        self.phaseId = projectDrawing.phaseId
         
         // Parse blueprint-specific data from description or metadata
         self.floorLevel = nil // Will be enhanced later
@@ -328,5 +337,248 @@ extension Blueprint {
     
     var fileExtension: String {
         (fileName as NSString).pathExtension.uppercased()
+    }
+}
+
+// MARK: - Project Coordinate System
+/// Unified coordinate system for all layers in a project
+struct ProjectCoordinateSystem: Codable, Hashable {
+    let projectId: UUID
+    let bounds: CoordinateBounds
+    let baseScale: Double // Scale factor for the reference layer
+    let referenceLayerId: UUID? // The layer used as coordinate reference
+    
+    init(projectId: UUID, bounds: CoordinateBounds, baseScale: Double = 1.0, referenceLayerId: UUID? = nil) {
+        self.projectId = projectId
+        self.bounds = bounds
+        self.baseScale = baseScale
+        self.referenceLayerId = referenceLayerId
+    }
+    
+    /// Convert from project coordinates to normalized coordinates (0-1 range)
+    func projectToNormalized(_ point: CGPoint) -> CGPoint {
+        let xNorm = (point.x - bounds.minX) / bounds.width
+        let yNorm = (point.y - bounds.minY) / bounds.height
+        return CGPoint(x: xNorm, y: yNorm)
+    }
+    
+    /// Convert from normalized coordinates to project coordinates
+    func normalizedToProject(_ point: CGPoint) -> CGPoint {
+        let x = bounds.minX + (point.x * bounds.width)
+        let y = bounds.minY + (point.y * bounds.height)
+        return CGPoint(x: x, y: y)
+    }
+}
+
+// MARK: - Layer Mapping
+/// Defines how a layer maps to the project coordinate system
+struct LayerMapping: Codable, Hashable {
+    let layerId: UUID
+    let transform: LayerTransform
+    let bounds: CoordinateBounds
+    let scale: Double
+    let rotation: Double // In radians
+    let offset: CGPoint
+    
+    init(layerId: UUID, bounds: CoordinateBounds, scale: Double = 1.0, rotation: Double = 0, offset: CGPoint = .zero) {
+        self.layerId = layerId
+        self.bounds = bounds
+        self.scale = scale
+        self.rotation = rotation
+        self.offset = offset
+        self.transform = LayerTransform(scale: scale, rotation: rotation, offset: offset)
+    }
+    
+    /// Convert from layer coordinates to project coordinates
+    func layerToProject(_ point: CGPoint) -> CGPoint {
+        return transform.apply(to: point)
+    }
+    
+    /// Convert from project coordinates to layer coordinates
+    func projectToLayer(_ point: CGPoint) -> CGPoint {
+        return transform.inverse().apply(to: point)
+    }
+    
+    /// Convert from layer coordinates to document coordinates (0-1 range)
+    func layerToDocument(_ point: CGPoint) -> CGPoint {
+        let xNorm = (point.x - bounds.minX) / bounds.width
+        let yNorm = (point.y - bounds.minY) / bounds.height
+        return CGPoint(x: xNorm, y: yNorm)
+    }
+    
+    /// Convert from document coordinates to layer coordinates
+    func documentToLayer(_ point: CGPoint) -> CGPoint {
+        let x = bounds.minX + (point.x * bounds.width)
+        let y = bounds.minY + (point.y * bounds.height)
+        return CGPoint(x: x, y: y)
+    }
+}
+
+// MARK: - Layer Transform
+/// Encapsulates coordinate transformation between layers
+struct LayerTransform: Codable, Hashable {
+    let scale: Double
+    let rotation: Double
+    let offset: CGPoint
+    
+    private var cachedTransform: CGAffineTransform?
+    private var cachedInverse: CGAffineTransform?
+    
+    init(scale: Double, rotation: Double, offset: CGPoint) {
+        self.scale = scale
+        self.rotation = rotation
+        self.offset = offset
+    }
+    
+    /// Get the CGAffineTransform representation
+    var affineTransform: CGAffineTransform {
+        if let cached = cachedTransform {
+            return cached
+        }
+        
+        let transform = CGAffineTransform.identity
+            .scaledBy(x: scale, y: scale)
+            .rotated(by: rotation)
+            .translatedBy(x: offset.x, y: offset.y)
+        
+        // Note: We can't cache this in a struct due to mutability
+        return transform
+    }
+    
+    /// Apply transform to a point
+    func apply(to point: CGPoint) -> CGPoint {
+        return point.applying(affineTransform)
+    }
+    
+    /// Get inverse transform
+    func inverse() -> LayerTransform {
+        let inverseTransform = affineTransform.inverted()
+        return LayerTransform(
+            scale: 1.0 / scale,
+            rotation: -rotation,
+            offset: CGPoint(x: -offset.x, y: -offset.y)
+        )
+    }
+}
+
+// MARK: - Viewport State
+/// Preserves viewport state across layer switches
+struct ViewportState: Codable, Hashable {
+    let centerPoint: CGPoint // In project coordinates
+    let zoomLevel: Double
+    let layerId: UUID
+    let timestamp: Date
+    
+    init(centerPoint: CGPoint, zoomLevel: Double, layerId: UUID, timestamp: Date = Date()) {
+        self.centerPoint = centerPoint
+        self.zoomLevel = zoomLevel
+        self.layerId = layerId
+        self.timestamp = timestamp
+    }
+    
+    /// Convert viewport to layer-specific coordinates
+    func toLayerViewport(using mapping: LayerMapping) -> LayerViewportState {
+        let layerCenter = mapping.projectToLayer(centerPoint)
+        let layerDocumentCenter = mapping.layerToDocument(layerCenter)
+        
+        return LayerViewportState(
+            documentCenter: layerDocumentCenter,
+            zoomLevel: zoomLevel * mapping.scale,
+            bounds: mapping.bounds
+        )
+    }
+}
+
+// MARK: - Layer Viewport State
+/// Viewport state specific to a layer's document coordinate system
+struct LayerViewportState: Codable, Hashable {
+    let documentCenter: CGPoint // In document coordinates (0-1)
+    let zoomLevel: Double
+    let bounds: CoordinateBounds
+    
+    /// Convert to screen coordinates for display
+    func toScreenViewport(containerSize: CGSize) -> ScreenViewportState {
+        let screenCenter = CGPoint(
+            x: documentCenter.x * containerSize.width,
+            y: documentCenter.y * containerSize.height
+        )
+        
+        return ScreenViewportState(
+            center: screenCenter,
+            zoomLevel: zoomLevel,
+            containerSize: containerSize
+        )
+    }
+}
+
+// MARK: - Screen Viewport State
+/// Viewport state in screen coordinates
+struct ScreenViewportState {
+    let center: CGPoint
+    let zoomLevel: Double
+    let containerSize: CGSize
+}
+
+// MARK: - Task Pin Data
+/// Represents a task pin with its positioning data
+struct TaskPin: Identifiable, Hashable {
+    let id: UUID
+    let taskId: UUID
+    let projectCoordinate: CGPoint
+    let task: ProjectTask
+    let isSelected: Bool
+    let clustered: Bool
+    let clusterCount: Int
+    
+    init(task: ProjectTask, projectCoordinate: CGPoint, isSelected: Bool = false, clustered: Bool = false, clusterCount: Int = 1) {
+        self.id = task.id
+        self.taskId = task.id
+        self.projectCoordinate = projectCoordinate
+        self.task = task
+        self.isSelected = isSelected
+        self.clustered = clustered
+        self.clusterCount = clusterCount
+    }
+    
+    /// Convert to layer coordinates for display
+    func toLayerCoordinate(using mapping: LayerMapping) -> CGPoint {
+        return mapping.projectToLayer(projectCoordinate)
+    }
+    
+    /// Convert to document coordinates for display
+    func toDocumentCoordinate(using mapping: LayerMapping) -> CGPoint {
+        let layerCoord = toLayerCoordinate(using: mapping)
+        return mapping.layerToDocument(layerCoord)
+    }
+}
+
+// MARK: - Pin Cluster
+/// Represents a cluster of pins at low zoom levels
+struct PinCluster: Identifiable, Hashable {
+    let id = UUID()
+    let pins: [TaskPin]
+    let centerCoordinate: CGPoint
+    let radius: Double
+    
+    var count: Int { pins.count }
+    
+    init(pins: [TaskPin], centerCoordinate: CGPoint, radius: Double) {
+        self.pins = pins
+        self.centerCoordinate = centerCoordinate
+        self.radius = radius
+    }
+    
+    /// Priority for cluster display (high priority = urgent/overdue tasks)
+    var priority: TaskPriority {
+        let priorities = pins.map { $0.task.priority }
+        if priorities.contains(.urgent) { return .urgent }
+        if priorities.contains(.high) { return .high }
+        if priorities.contains(.medium) { return .medium }
+        return .low
+    }
+    
+    /// Contains overdue tasks
+    var hasOverdueTasks: Bool {
+        pins.contains { $0.task.isOverdue }
     }
 } 

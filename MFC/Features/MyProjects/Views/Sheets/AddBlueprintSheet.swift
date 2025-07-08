@@ -6,6 +6,7 @@ import UIKit
 struct AddBlueprintSheet: View {
     let project: Project
     let blueprintService: BlueprintService  // Accept blueprint service as parameter
+    let currentPhase: ProjectPhase?
     @Environment(\.dismiss) private var dismiss
     @StateObject private var userManager = UserManagementService.shared
     @StateObject private var teamManager = TeamManager.shared
@@ -126,9 +127,15 @@ struct AddBlueprintSheet: View {
                         .fontWeight(.bold)
                         .foregroundColor(.primary)
                     
-                    Text("Upload multiple blueprints for \(project.name)")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                    if let phase = currentPhase {
+                        Text("Upload blueprints to \(phase.name) in \(project.name)")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("Upload multiple blueprints for \(project.name)")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 
                 Spacer()
@@ -487,7 +494,8 @@ struct AddBlueprintSheet: View {
                             description: finalDescription,
                             fileData: blueprint.fileData!,
                             fileName: blueprint.fileName,
-                            fileType: blueprint.fileType
+                            fileType: blueprint.fileType,
+                            phaseId: currentPhase?.id
                         )
                     }
                 }

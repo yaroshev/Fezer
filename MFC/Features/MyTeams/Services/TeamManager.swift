@@ -409,4 +409,20 @@ class TeamManager: ObservableObject {
             return team.name.lowercased() == trimmedName
         }
     }
+    
+    // MARK: - Team Fetching
+    
+    /// Fetch all teams without any filters
+    func fetchAllTeams() async throws -> [Team] {
+        print("🔍 TeamManager: Fetching all teams without filters")
+        
+        do {
+            let teams = try await teamService.fetchTeams()
+            print("✅ TeamManager: Successfully fetched \(teams.count) teams")
+            return teams
+        } catch {
+            print("❌ TeamManager: Error fetching all teams: \(error)")
+            throw error
+        }
+    }
 } 

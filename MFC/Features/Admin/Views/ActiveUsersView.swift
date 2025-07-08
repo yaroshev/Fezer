@@ -6,6 +6,7 @@ struct ActiveUsersView: View {
     
     @State private var users: [User] = []
     @State private var searchText = ""
+    @State private var roleFilter: User.UserRole? = nil
     @State private var isLoading = false
     @State private var hasLoadedOnce = false
     @State private var errorMessage: String?
@@ -13,20 +14,31 @@ struct ActiveUsersView: View {
     @State private var showingAddUserSheet = false
     
     var filteredUsers: [User] {
-        if searchText.isEmpty {
-            return users
-        } else {
-            return users.filter { user in
+        var results = users
+        
+        // Apply role filter first (if any)
+        if let roleFilter = roleFilter {
+            results = results.filter { $0.role == roleFilter }
+        }
+        
+        // Apply text search filter
+        if !searchText.isEmpty {
+            results = results.filter { user in
                 user.displayName.localizedCaseInsensitiveContains(searchText) ||
                 user.email.localizedCaseInsensitiveContains(searchText)
             }
         }
+        
+        return results
     }
     
     var body: some View {
         VStack(spacing: 0) {
             // Search Bar
             searchBar
+            
+            // Role Filter Picker
+            roleFilterPicker
             
             if isLoading && !hasLoadedOnce {
                 loadingView
@@ -95,6 +107,20 @@ struct ActiveUsersView: View {
         .cornerRadius(10)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+    
+    // MARK: - Role Filter Picker
+    
+    private var roleFilterPicker: some View {
+        Picker("Role", selection: $roleFilter) {
+            Text("All").tag(nil as User.UserRole?)
+            ForEach(User.UserRole.allCases, id: \.self) { role in
+                Text(role.displayName).tag(Optional(role))
+            }
+        }
+        .pickerStyle(SegmentedPickerStyle())
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
     }
     
     // MARK: - Loading View

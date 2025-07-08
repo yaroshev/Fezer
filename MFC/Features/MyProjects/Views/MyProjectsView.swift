@@ -36,7 +36,7 @@ struct MyProjectsView: View {
             }
         }
         .sheet(isPresented: $showingCreateProject) {
-            CreateProjectView()
+            AddProjectSheet()
         }
         .alert("Delete Project", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) { }
