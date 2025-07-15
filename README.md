@@ -1,200 +1,344 @@
-# Tool Tracking App (MFC)
+# MFC (Madness Field Construction) - Workforce Management System
 
-A mobile application for tracking tools and equipment in a work environment, allowing workers to check out/in tools, and administrators to manage the tool inventory.
+A comprehensive workforce management system designed for construction and field work companies, featuring project management, time tracking, tools/supplies management, and team coordination across multiple platforms.
 
-## Architecture
+## 🏗️ Project Overview
 
-This project follows the MVVM (Model-View-ViewModel) architecture pattern to ensure clean separation of concerns:
+MFC is a multi-platform workforce management system that enables construction companies to efficiently manage their projects, teams, tools, and time tracking. The system consists of a native iOS app, React Native components, web-based email flows, and a Supabase backend.
 
-- **Models**: Core data entities representing the domain objects (Tools, Users, CheckoutRecords, etc.)
-- **Views**: SwiftUI views that represent the UI
-- **ViewModels**: Intermediary between Models and Views, containing business logic and state
-- **Services**: Handles external dependencies like Firebase, authentication, and CoreData
+## 🚀 Key Features
 
-## Tech Stack
+### 📱 Core Mobile App Features
+- **User Management**: Admin, Client, and Employee role-based access
+- **Project Management**: Blueprint viewing, project phases, team assignments
+- **Time Tracking**: Clock in/out with project switching and session management
+- **Tools & Supplies Management**: QR code scanning, checkout/checkin, inventory tracking
+- **Team Management**: Team creation, member assignments, communication
+- **Task Management**: Task creation, assignment, and progress tracking
+- **Availability Management**: Schedule management and availability tracking
+- **Progress Reports**: Project reporting and documentation
+- **Home Dashboard**: Widget-based overview with quick actions
 
-- **Language**: Swift
-- **UI Framework**: SwiftUI
-- **Local Storage**: CoreData
-- **Remote Backend**: Firebase
-- **Authentication**: Firebase Auth
-- **QR Code**: Built-in QR code generation and scanning
+### 🔧 Technical Features
+- **Multi-Platform**: iOS (SwiftUI), React Native, Web
+- **Real-time Updates**: Live data synchronization across devices
+- **Offline Support**: Core functionality works without internet
+- **QR Code Integration**: Tool/supply scanning and management
+- **Email Workflows**: Automated user onboarding and notifications
+- **Role-Based Access**: Different interfaces for admins, clients, and employees
 
-## File Structure
+## 🏗️ Architecture
+
+### MVVM Pattern
+The project follows Model-View-ViewModel architecture:
+- **Models**: Core data entities (User, Project, Tool, Team, etc.)
+- **Views**: SwiftUI views for UI presentation
+- **ViewModels**: Business logic and state management
+- **Services**: External integrations and data operations
+
+### Tech Stack
+- **iOS**: SwiftUI, Swift 5.5+, iOS 15+
+- **Cross-Platform**: React Native, TypeScript
+- **Backend**: Supabase (PostgreSQL, Auth, Storage)
+- **Email Frontend**: HTML/CSS/JavaScript with Netlify deployment
+- **Authentication**: Supabase Auth with email confirmation
+- **Storage**: Supabase Storage for images and documents
+
+## 📁 Project Structure
 
 ```
 MFC/
-├── App/
-│   └── MFCApp.swift
-├── Features/
-│   ├── Authentication/
-│   │   ├── Models/
-│   │   ├── Views/
-│   │   └── ViewModels/
-│   ├── Dashboard/
-│   │   ├── Models/
-│   │   ├── Views/
-│   │   └── ViewModels/
-│   ├── ToolInventory/
-│   │   ├── Models/
-│   │   ├── Views/
-│   │   └── ViewModels/
-│   ├── CheckoutSystem/
-│   │   ├── Models/
-│   │   ├── Views/
-│   │   └── ViewModels/
-│   └── Admin/
-│       ├── Models/
-│       ├── Views/
-│       └── ViewModels/
-├── Core/
-│   ├── Data/
-│   │   ├── CoreData/
-│   │   └── Repositories/
-│   ├── Services/
-│   │   ├── FirebaseService.swift
-│   │   ├── AuthService.swift
-│   │   └── QRCodeService.swift
-│   └── Utils/
-│       ├── Extensions/
-│       └── Helpers/
-├── Resources/
-│   ├── Assets.xcassets/
-│   ├── CoreData.xcdatamodeld/
-│   └── GoogleService-Info.plist
-└── Preview Content/
+├── MFC/                              # iOS SwiftUI App
+│   ├── App/                          # App entry point
+│   │   └── MFCApp.swift
+│   ├── Features/                     # Feature modules
+│   │   ├── Login/                    # Authentication system
+│   │   ├── MyProjects/               # Project management
+│   │   │   ├── ProjectDetailsView/   # New modular project details
+│   │   │   │   ├── Modes/           # Align, Clear, Markup, Pages modes
+│   │   │   │   ├── Viewfinder/      # Blueprint viewing system
+│   │   │   │   └── Cache/           # Project asset caching
+│   │   │   └── OldProjectDetailsView/ # Legacy components
+│   │   ├── ClockInOut/              # Time tracking
+│   │   ├── ToolsManager/            # Tools management
+│   │   ├── SuppliesManager/         # Supplies management
+│   │   ├── MyTeams/                 # Team management
+│   │   ├── TaskManager/             # Task management
+│   │   ├── MyAvailability/          # Availability management
+│   │   ├── ProgressReports/         # Progress reporting
+│   │   ├── HomeWidgets/             # Dashboard widgets
+│   │   └── Admin/                   # Admin features
+│   ├── Core/                        # Core utilities
+│   │   ├── Models/                  # Data models
+│   │   ├── Services/                # Service layer
+│   │   └── Extensions/              # Swift extensions
+│   └── UI/                          # Shared UI components
+│       ├── Views/                   # Main app views
+│       └── Components/              # Reusable components
+├── src/                             # React Native Components
+│   ├── screens/                     # RN screens
+│   └── navigation/                  # Navigation setup
+├── email-frontend/                  # Web-based email flows
+│   ├── index.html                   # Password setup flow
+│   └── deploy.sh                    # Netlify deployment
+├── supabase/                        # Backend configuration
+│   ├── functions/                   # Edge functions
+│   ├── migrations/                  # Database schema
+│   └── templates/                   # Email templates
+├── MFCTests/                        # iOS unit tests
+└── MFCUITests/                      # iOS UI tests
 ```
 
-## Implementation Phases
+## 👥 User Roles
 
-### Phase 1: Foundation & Authentication
-- Project setup with MVVM architecture
-- Firebase integration
-- CoreData model design
-- Authentication system (PIN-based login)
-- Basic UI components and theme setup
+### 🔧 Employee
+- Clock in/out with location tracking
+- View assigned projects and tasks
+- Check out/in tools and supplies
+- Submit progress reports
+- Manage personal availability
 
-### Phase 2: Tool Inventory Management
-- Tool model implementation
-- Tool listing and filtering
-- QR code generation for tools
-- Tool registration for admins
-- Basic CRUD operations for tools
+### 👔 Admin
+- Full system access and management
+- User approval and management
+- Project creation and assignment
+- Inventory management
+- Team management
+- System configuration
 
-### Phase 3: Check-out/Check-in System
-- Check-out workflow implementation
-- Check-in workflow implementation
-- Tool history logging
-- User session tracking
-- Status updates and notifications
+### 🏢 Client
+- View project progress and reports
+- Access project documentation
+- Review team performance
+- Approve project milestones
 
-### Phase 4: Admin Features & Dashboard
-- Admin panel for user management
-- Dashboard with tool status overview
-- Reports and statistics
-- Time tracking implementation
-- Export functionality
+## 🎯 Core Workflows
 
-### Phase 5: Polish & Optimization
-- UI/UX refinements
-- Performance optimizations
-- Error handling improvements
-- Unit and UI testing
-- Documentation
+### 1. User Onboarding
+1. User requests access through mobile app
+2. Admin reviews and approves request
+3. User receives email confirmation
+4. User sets up password via web interface
+5. User logs into mobile app
 
-## Testing Strategy
-- Each feature should have corresponding unit tests
-- UI tests for critical user flows
-- Mock services for isolated testing
+### 2. Project Management
+1. Admin creates project with blueprints
+2. Teams are assigned to projects
+3. Tasks are created and assigned
+4. Employees track time against projects
+5. Progress is reported and reviewed
 
-## Notes for AI Agents
+### 3. Tools & Supplies Management
+1. Admin creates tools/supplies with QR codes
+2. Employees scan QR codes to check out items
+3. System tracks location and usage
+4. Employees return items when done
+5. Admin monitors inventory levels
 
-1. **Context Window Management**:
-   - Keep files under 500 lines
-   - Split complex components into smaller, reusable parts
-   - Use clear naming conventions for easy file identification
+### 4. Time Tracking
+1. Employee clocks in at job site
+2. Camera captures location/timestamp
+3. Employee selects active project
+4. System tracks time automatically
+5. Employee clocks out with summary
 
-2. **Firebase Integration**:
-   - All Firebase calls should be abstracted in service classes
-   - Don't expose Firebase-specific types in ViewModels
+## 🔄 Data Flow
 
-3. **CoreData Best Practices**:
-   - Use NSPersistentContainer for managing the Core Data stack
-   - Create a DataManager service to abstract CoreData operations
-   - Implement proper error handling for CoreData operations
-
-4. **SwiftUI Guidelines**:
-   - Use ViewBuilders for complex view composition
-   - Maintain a clear separation between view and business logic
-   - Use environment objects for dependency injection
-
-5. **Documentation**:
-   - Document all public interfaces with proper comments
-   - Update README.md as new features are implemented
-
-6. **Environment**:
-   - Target iOS 15+ (optimized for iPhone 13 Pro Max)
-   - Support both light and dark mode 
-
-## Error Handling Best Practices
-
-### Handling "Cancelled" Errors
-
-If you encounter "cancelled" errors in the app (especially during profile refresh or other network operations), this is typically due to Swift Task cancellation. Here's how we handle it:
-
-1. **Check for Cancellation**: Always check `Task.isCancelled` before updating UI
-2. **Handle CancellationError**: Catch and handle `CancellationError` gracefully
-3. **Prevent Overlapping Operations**: Use loading states to prevent multiple concurrent operations
-4. **Graceful Degradation**: Don't show error messages for cancelled operations
-
-Example implementation:
-```swift
-private func loadData() async {
-    guard !isLoading else { return } // Prevent overlapping
-    
-    isLoading = true
-    defer { isLoading = false }
-    
-    do {
-        let result = try await service.fetchData()
-        
-        // Check cancellation before UI update
-        guard !Task.isCancelled else { return }
-        
-        await MainActor.run {
-            self.data = result
-        }
-    } catch {
-        // Handle cancellation gracefully
-        if error is CancellationError || (error as NSError).code == NSURLErrorCancelled {
-            print("Operation was cancelled gracefully")
-            return
-        }
-        
-        // Handle actual errors
-        await MainActor.run {
-            self.errorMessage = error.localizedDescription
-        }
-    }
-}
+### Authentication
+```
+Mobile App → Supabase Auth → JWT Token → API Access
 ```
 
-## Development Setup
+### Real-time Updates
+```
+User Action → Supabase → Real-time Subscription → UI Update
+```
 
-### iOS
-1. Open `MFC.xcodeproj` in Xcode
-2. Ensure you have the latest iOS SDK
-3. Configure Supabase credentials in the project
+### Email Workflow
+```
+Admin Action → Supabase Function → Email Template → User Email → Web Frontend
+```
 
-### Android
-1. Open the `MFC_android` directory in Android Studio
-2. Sync Gradle dependencies
-3. Configure Supabase credentials
+## 📧 Email Integration
 
-## Database Schema
-The application uses a PostgreSQL database through Supabase with comprehensive schema for:
-- User management
-- Tool tracking
-- Project management
-- Task management
-- Credential storage 
+### Supabase Edge Functions
+- **email-confirm**: Handles email verification
+- **send-email**: Sends notification emails
+- **setup-password**: Secure password setup
+
+### Email Templates
+- Welcome emails for new users
+- Password reset notifications
+- Project assignment alerts
+- System notifications
+
+## 🔧 Development Setup
+
+### Prerequisites
+- Xcode 15+ (for iOS development)
+- Node.js 18+ (for React Native and functions)
+- Supabase CLI (for backend development)
+
+### iOS Development
+```bash
+# Open the iOS project
+open MFC.xcodeproj
+
+# Configure Supabase credentials
+# Update SupabaseService.swift with your credentials
+```
+
+### React Native Development
+```bash
+# Install dependencies
+npm install
+
+# Run on iOS
+npx react-native run-ios
+
+# Run on Android
+npx react-native run-android
+```
+
+### Backend Development
+```bash
+# Start Supabase locally
+supabase start
+
+# Apply migrations
+supabase db push
+
+# Deploy functions
+supabase functions deploy
+```
+
+### Email Frontend
+```bash
+# Navigate to email frontend
+cd email-frontend
+
+# Deploy to Netlify
+./deploy.sh
+```
+
+## 🎨 Design System
+
+### Color Palette
+- **Primary**: Blue (#0055FF)
+- **Secondary**: Orange (#FF6600) 
+- **Success**: Green (#34C759)
+- **Warning**: Yellow (#FF9500)
+- **Error**: Red (#FF3B30)
+
+### Typography
+- **System Font**: San Francisco (iOS)
+- **Custom Font**: aAsianNinja (branding)
+- **Sizes**: Large Title (34pt) → Caption (11pt)
+
+### UI Components
+- Consistent button styles and spacing
+- Apple Human Interface Guidelines compliance
+- Dark mode support throughout
+- Accessibility features included
+
+## 📱 Platform Support
+
+### iOS (Primary Platform)
+- **Target**: iOS 15.0+
+- **Devices**: iPhone (optimized for iPhone 13 Pro Max)
+- **Features**: Full feature set with native performance
+
+### React Native (Cross-Platform)
+- **Target**: iOS 12+, Android 8+
+- **Features**: Core functionality subset
+- **Purpose**: Broader platform reach
+
+### Web (Email Flows)
+- **Target**: All modern browsers
+- **Features**: User onboarding and password setup
+- **Hosting**: Netlify with automatic deployment
+
+## 🔒 Security Features
+
+- **JWT Authentication**: Secure token-based auth
+- **Role-Based Access**: Granular permission system
+- **Email Verification**: Required for account activation
+- **Password Requirements**: Strong password enforcement
+- **Session Management**: Secure session handling
+- **Data Encryption**: At-rest and in-transit encryption
+
+## 📊 Database Schema
+
+### Core Tables
+- **users**: User profiles and authentication
+- **projects**: Project information and metadata
+- **teams**: Team organization and memberships
+- **tools**: Tool inventory and tracking
+- **supplies**: Supply inventory and usage
+- **time_entries**: Clock in/out records
+- **tasks**: Task management and assignments
+- **availability**: User availability schedules
+
+### Key Relationships
+- Users belong to teams
+- Teams are assigned to projects
+- Tools/supplies are checked out to users
+- Time entries are linked to projects
+- Tasks are assigned to users and projects
+
+## 🚀 Deployment
+
+### iOS App Store
+- Archive and upload through Xcode
+- TestFlight for beta testing
+- App Store Connect for distribution
+
+### React Native
+- iOS: Archive and upload to App Store
+- Android: Generate signed APK/AAB for Play Store
+
+### Backend (Supabase)
+- Production database hosted on Supabase
+- Edge functions deployed automatically
+- Environment variables for configuration
+
+### Email Frontend (Netlify)
+- Automatic deployment from Git
+- Custom domain support
+- SSL certificate included
+
+## 📈 Analytics & Monitoring
+
+- **Supabase Analytics**: Database performance and usage
+- **Crash Reporting**: Integrated error tracking
+- **User Analytics**: Feature usage and engagement
+- **Performance Monitoring**: App performance metrics
+
+## 🔮 Future Enhancements
+
+- **iPad Support**: Optimized tablet interface
+- **Apple Watch**: Quick actions and notifications
+- **Offline Sync**: Enhanced offline capabilities
+- **Advanced Reporting**: Custom analytics dashboard
+- **Integration APIs**: Third-party system connections
+- **Machine Learning**: Predictive analytics and insights
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Follow the existing code style and architecture
+4. Write tests for new functionality
+5. Submit a pull request with detailed description
+
+## 📜 License
+
+This project is proprietary software. All rights reserved.
+
+## 📞 Support
+
+For technical support or questions, please contact the development team.
+
+---
+
+**Built with ❤️ for construction teams everywhere** 
