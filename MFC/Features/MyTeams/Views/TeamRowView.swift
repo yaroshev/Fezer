@@ -44,15 +44,15 @@ struct TeamRowView: View {
                 
                 HStack(spacing: 8) {
                     // Member count
-                    HStack(spacing: 2) {
-                        Image(systemName: "person")
-                            .font(.caption2)
-                            .foregroundColor(.blue)
-                        
-                        Text(team.memberCountText)
-                            .font(.caption)
-                            .foregroundColor(.blue)
+                    HStack(spacing: 4) {
+                        Image(systemName: "person.2.fill")
+                        Text("\(team.memberCount)")
                     }
+                    .font(.caption2)
+                    .padding(.horizontal,6).padding(.vertical,2)
+                    .background(Color.blue.opacity(0.1))
+                    .foregroundColor(.blue)
+                    .clipShape(Capsule())
                     
                     if let creatorName = team.createdByName {
                         Text("• by \(creatorName)")
@@ -73,14 +73,6 @@ struct TeamRowView: View {
                 onDelete()
             } label: {
                 Label("Delete", systemImage: "trash")
-            }
-            .tint(.red)
-            
-            // Toggle status action
-            Button {
-                onToggleStatus()
-            } label: {
-                Label("Delete Team", systemImage: "trash")
             }
             .tint(.red)
         }

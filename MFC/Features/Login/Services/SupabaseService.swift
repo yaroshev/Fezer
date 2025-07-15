@@ -64,7 +64,9 @@ class SupabaseService {
     
     private func fetchUserRole(userId: String) async throws -> User {
         print("SupabaseService: Building query for user ID: \(userId)")
-        let query = client.from("users")
+        let query = client.database
+            .schema("api")
+            .from("users")
             .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
             .eq("id", value: userId)
             .single()

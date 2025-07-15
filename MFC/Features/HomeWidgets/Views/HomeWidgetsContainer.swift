@@ -35,13 +35,13 @@ struct HomeWidgetsContainer: View {
                 if user.role == .employee {
                     // Employee Widgets
                     
-                    // My Clock Widget (top left)
-                    ClockStatusWidget(clockInOutManager: clockInOutManager, title: "My Clock")
-                    
-                    // Inventory Widget (top right)
+                    // Inventory Widget (top left)
                     InventoryStatusWidget(userRole: user.role, onReturnTap: onReturnToolsTap)
                     
-                    // My Tasks Widget (bottom left) - NOW FUNCTIONAL
+                    // My Clock Widget (top right)
+                    ClockStatusWidget(clockInOutManager: clockInOutManager, title: "My Clock")
+                    
+                    // My Tasks Widget (bottom left)
                     TaskWidget(onTaskWidgetTap: onTaskWidgetTap)
                     
                     // Availability Widget (bottom right)
@@ -67,38 +67,18 @@ struct HomeWidgetsContainer: View {
                     }
                     
                 } else {
-                    // Default/Client widgets (fallback)
-                    ClockStatusWidget(clockInOutManager: clockInOutManager)
-                    
-                    ToolsStatusWidget()
+                    // Client widgets
+                    MyProjectsWidget()
                     
                     PlaceholderWidget(
-                        title: "Projects",
-                        icon: "building.2",
-                        color: .green,
-                        description: "Coming Soon"
-                    )
-                    
-                    PlaceholderWidget(
-                        title: "Reports",
-                        icon: "chart.bar",
+                        title: "Billing & Contracts",
+                        icon: "doc.text.fill",
                         color: .purple,
                         description: "Coming Soon"
                     )
                 }
             }
             .padding(.horizontal)
-            
-            // My Documents Widget (full width for both roles)
-            if user.role == .employee || user.role == .admin {
-                PlaceholderWidget(
-                    title: "My Documents",
-                    icon: "doc.text",
-                    color: .indigo,
-                    description: "Coming Soon"
-                )
-                .padding(.horizontal)
-            }
         }
         // Sheet for My Availability (applied to the whole container)
         .sheet(isPresented: $showAvailabilitySheet) {

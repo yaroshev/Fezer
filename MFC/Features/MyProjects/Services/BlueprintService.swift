@@ -130,7 +130,12 @@ class BlueprintService: ObservableObject {
     
     // MARK: - Get Signed URL
     func getSignedURL(for blueprint: Blueprint, expiresIn: TimeInterval = 3600) async throws -> URL {
-        // Convert Blueprint to ProjectDrawing for the service call
+        // 1. Reuse cached URL if it's still valid
+        if let cached = await SignedURLCache.shared.urlIfValid(for: blueprint.id) {
+            return cached
+        }
+
+        // 2. Convert Blueprint to ProjectDrawing for the service call
         let projectDrawing = ProjectDrawing(
             id: blueprint.id,
             projectId: blueprint.projectId,
@@ -146,8 +151,24 @@ class BlueprintService: ObservableObject {
             isActive: blueprint.isActive,
             phaseId: blueprint.phaseId
         )
-        
-        return try await projectDrawingService.getSignedURL(for: projectDrawing, expiresIn: expiresIn)
+
+        let url = try await projectDrawingService.getSignedURL(for: projectDrawing, expiresIn: expiresIn)
+        await SignedURLCache.shared.store(url: url, for: blueprint.id, expiresIn: expiresIn)
+        return url
+    }
+    
+    // MARK: - Delete Blueprint
+    func deleteBlueprint(id: UUID) async throws {
+        try await projectDrawingService.deleteDrawing(id: id)
+        await MainActor.run {
+            if case .loaded(let blueprints) = blueprintState {
+                let updated = blueprints.filter { $0.id != id }
+                blueprintState = updated.isEmpty ? .empty : .loaded(updated)
+                if currentBlueprint?.id == id {
+                    currentBlueprint = updated.first
+                }
+            }
+        }
     }
     
     // MARK: - Get Available Blueprints
@@ -188,5 +209,20 @@ class BlueprintService: ObservableObject {
         default:
             return nil
         }
+    }
+    
+    // MARK: - Asset Cache Helper
+    func getCachedFileURL(for blueprint: Blueprint) async throws -> URL {
+        return try await ProjectAssetCache.shared.localURL(for: blueprint) {
+            try await self.getSignedURL(for: blueprint)
+        }
+    }
+
+    // MARK: - Force Reload Helper
+    /// Purges both URL + file caches and returns a fresh local file URL.
+    func forceReloadFileURL(for blueprint: Blueprint) async throws -> URL {
+        await SignedURLCache.shared.invalidate(blueprintId: blueprint.id)
+        await ProjectAssetCache.shared.removeAll(for: blueprint.id)
+        return try await getCachedFileURL(for: blueprint)
     }
 } 

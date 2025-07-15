@@ -6,6 +6,7 @@ class UserManagementService: ObservableObject {
     static let shared = UserManagementService()
     
     private let supabase = SupabaseService.shared.supabaseClient
+    private let userSchema = "api"
     
     private init() {}
     
@@ -15,7 +16,8 @@ class UserManagementService: ObservableObject {
     func fetchAllUsers() async throws -> [User] {
         print("UserManagementService: Fetching all users")
         
-        let response = try await supabase
+        let response = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
             .order("created_at", ascending: false)
@@ -60,7 +62,8 @@ class UserManagementService: ObservableObject {
     func searchUsers(query: String) async throws -> [User] {
         print("UserManagementService: Searching users with query: \(query)")
         
-        let response = try await supabase
+        let response = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
             .or("email.ilike.%\(query)%,first_name.ilike.%\(query)%,last_name.ilike.%\(query)%")
@@ -110,7 +113,8 @@ class UserManagementService: ObservableObject {
         
         let updateData = UserRoleUpdate(role: newRole.rawValue)
         
-        let _ = try await supabase
+        let _ = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .update(updateData)
             .eq("id", value: userId.uuidString)
@@ -128,7 +132,8 @@ class UserManagementService: ObservableObject {
             last_name: lastName
         )
         
-        let _ = try await supabase
+        let _ = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .update(updateData)
             .eq("id", value: userId.uuidString)
@@ -171,7 +176,8 @@ class UserManagementService: ObservableObject {
                 updatedAt: now
             )
             
-            let _ = try await supabase
+            let _ = try await supabase.database
+                .schema(userSchema)
                 .from("users")
                 .insert(userInsert)
                 .execute()
@@ -258,7 +264,8 @@ class UserManagementService: ObservableObject {
     }
     
     private func getTotalUserCount() async throws -> Int {
-        let response = try await supabase
+        let response = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .select("id", head: true, count: .exact)
             .execute()
@@ -266,7 +273,8 @@ class UserManagementService: ObservableObject {
     }
     
     private func getUserCountByRole(_ role: String) async throws -> Int {
-        let response = try await supabase
+        let response = try await supabase.database
+            .schema(userSchema)
             .from("users")
             .select("id", head: true, count: .exact)
             .eq("role", value: role)

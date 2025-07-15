@@ -46,6 +46,9 @@ struct AdminView: View {
                 }
                 .tag(3)
         }
+        .onAppear {
+            UITabBar.appearance().backgroundColor = UIColor.systemBackground
+        }
         .task {
             await loadPendingRequestCount()
         }
@@ -228,6 +231,46 @@ struct AdminTabView: View {
                     .buttonStyle(PlainButtonStyle())
                     .padding(.horizontal, 20)
                     
+                    // My Reports Button
+                    NavigationLink(destination: MyReportsView()) {
+                        HStack(spacing: 16) {
+                            // Icon container
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(Color.purple)
+                                .frame(width: 50, height: 50)
+                                .overlay(
+                                    Image(systemName: "chart.bar")
+                                        .foregroundColor(.white)
+                                        .font(.system(size: 24, weight: .medium))
+                                )
+                            
+                            // Text content
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("My Reports")
+                                    .font(.headline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.primary)
+                                
+                                Text("View progress reports")
+                                    .font(.subheadline)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Spacer()
+                            
+                            // Chevron
+                            Image(systemName: "chevron.right")
+                                .foregroundColor(Color(UIColor.tertiaryLabel))
+                                .font(.system(size: 14, weight: .medium))
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(16)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.horizontal, 20)
+                    
                     // Additional admin features section
                     VStack(spacing: 16) {
                         HStack {
@@ -241,13 +284,7 @@ struct AdminTabView: View {
                         
                         // Additional admin features (coming soon)
                         VStack(spacing: 12) {
-                            AdminFeatureRow(
-                                title: "Reports",
-                                description: "View attendance reports",
-                                icon: "chart.bar",
-                                isEnabled: false
-                            )
-                            
+                            // Reports row moved to main section above
                             AdminFeatureRow(
                                 title: "Settings",
                                 description: "Configure app settings",

@@ -99,6 +99,105 @@ struct ProjectTeamAssignment: Identifiable, Codable, Hashable {
     }
 }
 
+// MARK: - Squad Model
+struct Squad: Identifiable, Codable, Hashable {
+    let id: UUID
+    let teamId: UUID
+    var name: String
+    var leadId: UUID?
+    let createdAt: Date
+    let createdBy: UUID
+    var updatedAt: Date
+    
+    // Additional information (loaded separately)
+    var leadName: String?
+    var memberCount: Int = 0
+    
+    init(id: UUID = UUID(), teamId: UUID, name: String, leadId: UUID? = nil, createdAt: Date = Date(), createdBy: UUID, updatedAt: Date = Date(), leadName: String? = nil, memberCount: Int = 0) {
+        self.id = id
+        self.teamId = teamId
+        self.name = name
+        self.leadId = leadId
+        self.createdAt = createdAt
+        self.createdBy = createdBy
+        self.updatedAt = updatedAt
+        self.leadName = leadName
+        self.memberCount = memberCount
+    }
+}
+
+// MARK: - Squad Member Model
+struct SquadMember: Identifiable, Codable, Hashable {
+    let id: UUID
+    let squadId: UUID
+    let userId: UUID
+    var role: SquadRole
+    let joinedAt: Date
+    
+    // User information (loaded separately)
+    var firstName: String?
+    var lastName: String?
+    var email: String?
+    var userRole: User.UserRole?
+    
+    init(id: UUID = UUID(), squadId: UUID, userId: UUID, role: SquadRole = .member, joinedAt: Date = Date(), firstName: String? = nil, lastName: String? = nil, email: String? = nil, userRole: User.UserRole? = nil) {
+        self.id = id
+        self.squadId = squadId
+        self.userId = userId
+        self.role = role
+        self.joinedAt = joinedAt
+        self.firstName = firstName
+        self.lastName = lastName
+        self.email = email
+        self.userRole = userRole
+    }
+    
+    var displayName: String {
+        if let first = firstName, let last = lastName {
+            return "\(first) \(last)"
+        } else if let first = firstName {
+            return first
+        } else if let email = email {
+            return email
+        } else {
+            return "Unknown User"
+        }
+    }
+}
+
+// MARK: - Squad Role Enum
+enum SquadRole: String, Codable, CaseIterable {
+    case lead = "lead"
+    case member = "member"
+    
+    var displayName: String {
+        switch self {
+        case .lead:
+            return "Lead"
+        case .member:
+            return "Member"
+        }
+    }
+    
+    var iconName: String {
+        switch self {
+        case .lead:
+            return "star.fill"
+        case .member:
+            return "person.fill"
+        }
+    }
+    
+    var color: String {
+        switch self {
+        case .lead:
+            return "orange"
+        case .member:
+            return "blue"
+        }
+    }
+}
+
 // MARK: - Team Role Enum
 enum TeamRole: String, Codable, CaseIterable {
     case leader = "leader"
@@ -149,6 +248,7 @@ struct TeamWithCreatorResponse: Codable {
     let created_by: String
     let created_at: String
     let updated_at: String
+    let member_count: Int?        // new column in view
     let creator: UserInfo?
     
     struct UserInfo: Codable {
@@ -274,5 +374,86 @@ extension TeamMember {
 }
 
 struct TeamMemberRoleUpdate: Codable {
+    let role: String
+}
+
+// MARK: - Squad Database Response Models
+struct SquadResponse: Codable {
+    let id: String
+    let team_id: String
+    let name: String
+    let lead_id: String?
+    let created_at: String
+    let created_by: String
+    let updated_at: String
+}
+
+struct SquadWithDetailsResponse: Codable {
+    let id: String
+    let team_id: String
+    let name: String
+    let lead_id: String?
+    let created_at: String
+    let created_by: String
+    let updated_at: String
+    let lead: UserInfo?
+    let member_count: Int?
+    
+    struct UserInfo: Codable {
+        let first_name: String?
+        let last_name: String?
+    }
+}
+
+struct SquadMemberResponse: Codable {
+    let id: String
+    let squad_id: String
+    let user_id: String
+    let role: String
+    let joined_at: String
+}
+
+struct SquadMemberWithUserResponse: Codable {
+    let id: String
+    let squad_id: String
+    let user_id: String
+    let role: String
+    let joined_at: String
+    let user: UserInfo?
+    
+    struct UserInfo: Codable {
+        let first_name: String?
+        let last_name: String?
+        let email: String?
+        let role: String?
+    }
+}
+
+// MARK: - Squad Database Insert/Update Models
+struct SquadInsert: Codable {
+    let id: String
+    let team_id: String
+    let name: String
+    let lead_id: String?
+    let created_at: String
+    let created_by: String
+    let updated_at: String
+}
+
+struct SquadUpdate: Codable {
+    let name: String?
+    let lead_id: String?
+    let updated_at: String
+}
+
+struct SquadMemberInsert: Codable {
+    let id: String
+    let squad_id: String
+    let user_id: String
+    let role: String
+    let joined_at: String
+}
+
+struct SquadMemberRoleUpdate: Codable {
     let role: String
 } 

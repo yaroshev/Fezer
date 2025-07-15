@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 struct TeamDetailView: View {
     @StateObject private var teamManager = TeamManager.shared
@@ -15,6 +16,13 @@ struct TeamDetailView: View {
     @State private var showingAddMember = false
     @State private var availableUsers: [User] = []
     @State private var isLoadingUsers = false
+    @State private var showingCreateSquad = false
+    @State private var showingSquadManagement = false
+    @State private var selectedSquad: Squad? = nil
+
+    // Projects assigned to this team
+    @State private var projectAssignments: [ProjectTeamAssignment] = []
+    @State private var isLoadingProjects = false
     
     init(team: Team) {
         self.team = team
@@ -30,16 +38,20 @@ struct TeamDetailView: View {
     private var hasChanges: Bool {
         name != team.name ||
         description != (team.description ?? "") ||
-                    false // Removed isActive comparison
+        false // Removed isActive comparison
     }
     
     private var teamMembers: [TeamMember] {
-        teamManager.getTeamMembers(for: team.id)
+        teamManager.teamMembers[team.id] ?? []
+    }
+    
+    private var squads: [Squad] {
+        teamManager.squads[team.id] ?? []
     }
     
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 20) {
                 if isEditing {
                     editingForm
                 } else {
@@ -136,156 +148,350 @@ struct TeamDetailView: View {
         .sheet(isPresented: $showingAddMember) {
             MemberQuickSelectSheet(teamId: team.id, users: availableUsers) { showingAddMember = false }
         }
+        .sheet(isPresented: $showingCreateSquad) {
+            CreateSquadSheet(teamId: team.id, teamMembers: teamMembers, availableUsers: availableUsers) {
+                showingCreateSquad = false
+                Task {
+                    await loadSquads()
+                }
+            }
+        }
+        .sheet(item: $selectedSquad) { squad in
+            SquadManagementSheet(squad: squad, teamMembers: teamMembers, availableUsers: availableUsers) {
+                selectedSquad = nil
+                showingSquadManagement = false
+                Task {
+                    await loadSquads()
+                }
+            }
+        }
         .task {
             await loadTeamMembers()
             await loadAvailableUsers()
+            await loadProjects()
+            await loadSquads()
         }
     }
     
     // MARK: - Detail View
     private var detailView: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            headerSection
-            CardView { teamInfoSection }
-            CardView { teamMembersSection }
+        ScrollView {
+            VStack(spacing: 16) {
+                teamOverviewCard
+                projectsContainer
+                squadsContainer
+                membersContainer
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 100)
         }
+        .background(Color(.systemGroupedBackground))
     }
     
-    // MARK: - Header Section
-    private var headerSection: some View {
+    // MARK: - Team Overview Card
+    private var teamOverviewCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "person.3.fill")
-                    .font(.system(size: 32))
-                    .foregroundColor(.blue)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(team.name)
-                        .font(.title2.weight(.semibold))
-                    if let leader = teamMembers.first(where: { $0.role == .leader }),
-                       let leadUser = availableUsers.first(where: { $0.id == leader.userId }) {
-                        HStack(spacing: 4) {
-                            AsyncImageView(url: leadUser.fullAvatarUrl, size: 20, cornerRadius: 10)
-                            Text("Lead: \(leadUser.displayName)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+            HStack {
+                Text(team.name)
+                    .font(.title2.weight(.bold))
+                    .foregroundColor(.primary)
+                
+                Spacer()
+            }
+            
+            if let description = team.description, !description.isEmpty {
+                Text(description)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.leading)
+            }
+            
+            HStack(spacing: 24) {
+                statView(count: teamMembers.count, label: "Members", color: .blue)
+                statView(count: squads.count, label: "Squads", color: .orange)
+                statView(count: projectAssignments.count, label: "Projects", color: .green)
+            }
+            .padding(.top, 8)
+        }
+        .padding(20)
+        .background(Color.blue.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    
+    private func statView(count: Int, label: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(count)")
+                .font(.title2.weight(.semibold))
+                .foregroundColor(color)
+            
+            Text(label)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    // MARK: - Projects Container
+    private var projectsContainer: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Assigned Projects")
+                    .font(.headline.weight(.semibold))
+                
+                Spacer()
+                
+                Button("Manage") {
+                    // TODO: Wire to existing project management
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            
+            if isLoadingProjects {
+                HStack {
+                    ProgressView()
+                        .scaleEffect(0.8)
+                    Text("Loading projects...")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else if projectAssignments.isEmpty {
+                Text("No projects assigned")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 20)
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(projectAssignments) { assignment in
+                        projectCard(assignment)
                     }
                 }
-                Spacer()
-                Label("\(teamMembers.count)", systemImage: "person.2.fill")
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal,8).padding(.vertical,4)
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
             }
         }
+        .padding(20)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
     
-    // MARK: - Team Info Section
-    private var teamInfoSection: some View {
-        VStack(spacing: 16) {
-            // Description
-            if let description = team.description, !description.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Description", systemImage: "text.alignleft")
-                        .font(.headline)
-                        .foregroundColor(.primary)
-                    
-                    Text(description)
-                        .font(.body)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(12)
+    private func projectCard(_ assignment: ProjectTeamAssignment) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "building.2.fill")
+                .font(.title3)
+                .foregroundColor(.green)
+                .frame(width: 24)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                Text(assignment.projectName ?? "Project")
+                    .font(.subheadline.weight(.medium))
+                
+                Text("Since \(assignment.assignedAt, style: .date)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            Button {
+                // TODO: Wire to existing project detail
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+    
+    // MARK: - Squads Container
+    private var squadsContainer: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Squads")
+                    .font(.headline.weight(.semibold))
+                
+                Spacer()
+                
+                HStack(spacing: 8) {
+                    Button("Add Squad") {
+                        showingCreateSquad = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
             
-            // Created info
-            VStack(alignment: .leading, spacing: 8) {
-                Label("Created", systemImage: "calendar")
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                
-                HStack {
-                    Text(team.formattedCreatedDate)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    
-                    if let creatorName = team.createdByName {
-                        Text("by \(creatorName)")
-                            .font(.subheadline)
-                            .foregroundColor(.blue)
+            if squads.isEmpty {
+                Text("No squads created")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 20)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 16) {
+                        ForEach(squads) { squad in
+                            squadCard(squad)
+                        }
                     }
-                    
-                    Spacer()
+                    .padding(.horizontal, 4)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color(.systemGray6))
-                .cornerRadius(12)
             }
         }
+        .padding(20)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
     
-    // MARK: - Team Members Section
-    private var teamMembersSection: some View {
+    private func squadCard(_ squad: Squad) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Team Members (\(teamMembers.count))", systemImage: "person.3")
-                    .font(.headline)
-                    .foregroundColor(.primary)
+                Text(squad.name)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
                 
                 Spacer()
                 
-                Button {
-                    showingAddMember = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.title2)
-                        .foregroundColor(.green)
+                Text("\(squad.memberCount)")
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.15))
+                    .clipShape(Capsule())
+            }
+            
+            let squadMembers = teamManager.getSquadMembers(for: squad.id)
+            if squadMembers.isEmpty {
+                Text("No members")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .frame(height: 60)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(squadMembers.prefix(3)) { member in
+                        if let user = availableUsers.first(where: { $0.id == member.userId }) {
+                            HStack(spacing: 8) {
+                                AsyncImageView(url: user.fullAvatarUrl, size: 24, cornerRadius: 12)
+                                    .overlay(
+                                        member.role == .lead ? 
+                                        Circle()
+                                            .stroke(Color.orange, lineWidth: 2) : nil
+                                    )
+                                
+                                Text(user.displayName)
+                                    .font(.caption)
+                                    .foregroundColor(member.role == .lead ? .orange : .primary)
+                                    .fontWeight(member.role == .lead ? .semibold : .regular)
+                                    .lineLimit(1)
+                                
+                                if member.role == .lead {
+                                    Image(systemName: "star.fill")
+                                        .font(.caption2)
+                                        .foregroundColor(.orange)
+                                }
+                                
+                                Spacer()
+                            }
+                        }
+                    }
+                    
+                    if squadMembers.count > 3 {
+                        Text("+\(squadMembers.count - 3) more")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+            }
+        }
+        .padding(16)
+        .frame(width: 200)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture {
+            selectedSquad = squad
+            showingSquadManagement = true
+        }
+    }
+    
+    // MARK: - Members Container
+    private var membersContainer: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("All Members")
+                    .font(.headline.weight(.semibold))
+                
+                Spacer()
+                
+                Button("Add Member") {
+                    showingAddMember = true
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
             
             if teamMembers.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "person.3.sequence")
-                        .font(.system(size: 32))
-                        .foregroundColor(.secondary)
-                    
-                    Text("No members yet")
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical,20)
+                Text("No members added")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 20)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
                     ForEach(teamMembers) { member in
-                        if let user = availableUsers.first(where: { $0.id == member.userId }) {
-                            HStack(spacing: 12) {
-                                AsyncImageView(url: user.fullAvatarUrl, size: 36, cornerRadius: 18)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(user.displayName)
-                                        .font(.subheadline.weight(.medium))
-                                    Text(member.role.displayName)
-                                        .font(.caption2)
-                                        .foregroundStyle(member.role == .leader ? .orange : .secondary)
-                                }
-                                Spacer()
-                            }
-                            .padding(8)
-                            .background(Color(.tertiarySystemGroupedBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
+                        memberCard(member)
                     }
                 }
             }
+        }
+        .padding(20)
+        .background(Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    
+    private func memberCard(_ member: TeamMember) -> some View {
+        VStack(spacing: 12) {
+            if let user = availableUsers.first(where: { $0.id == member.userId }) {
+                AsyncImageView(url: user.fullAvatarUrl, size: 48, cornerRadius: 24)
+                    .overlay(
+                        Circle()
+                            .stroke(member.role == .leader ? Color.orange : Color.blue.opacity(0.3), lineWidth: 2)
+                    )
+                
+                VStack(spacing: 4) {
+                    Text(user.displayName)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    
+                    HStack(spacing: 4) {
+                        if member.role == .leader {
+                            Image(systemName: "star.fill")
+                                .font(.caption2)
+                                .foregroundColor(.orange)
+                        }
+                        
+                        Text(member.role.displayName)
+                            .font(.caption)
+                            .foregroundColor(member.role == .leader ? .orange : .secondary)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture {
+            // TODO: Wire to existing user detail sheet
         }
     }
     
     // MARK: - Editing Form
     private var editingForm: some View {
+        ScrollView {
         VStack(spacing: 24) {
             // Team Name
             VStack(alignment: .leading, spacing: 8) {
@@ -313,8 +519,8 @@ struct TeamDetailView: View {
                     .cornerRadius(12)
                     .lineLimit(3...6)
             }
-            
-            // Removed status toggle since teams no longer have active/inactive status
+            }
+            .padding()
         }
     }
     
@@ -366,14 +572,24 @@ struct TeamDetailView: View {
         
         isLoadingUsers = false
     }
-    
-    // Reusable Card container
-    private func CardView<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        content()
-            .padding()
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+    private func loadProjects() async {
+        isLoadingProjects = true
+        do {
+            let assignments = try await TeamSupabaseService.shared.fetchProjectsForTeam(teamId: team.id)
+            projectAssignments = assignments
+        } catch {
+            print("Failed to load projects for team: \(error)")
+            projectAssignments = []
+        }
+        isLoadingProjects = false
     }
+    
+    private func loadSquads() async {
+        await teamManager.loadSquads(for: team.id)
+    }
+    
+
 }
 
 #Preview {
@@ -498,6 +714,351 @@ private struct MemberQuickSelectSheet: View {
         Task {
             for id in selectedIds {
                 _ = await teamManager.addTeamMember(teamId: teamId, userId: id, role: defaultRole)
+            }
+            isSaving = false
+            onDismiss()
+        }
+    }
+}
+
+// MARK: - Create Squad Sheet
+private struct CreateSquadSheet: View {
+    let teamId: UUID
+    let teamMembers: [TeamMember]
+    let availableUsers: [User]
+    var onDismiss: () -> Void
+    
+    @State private var squadName: String = ""
+    @State private var selectedLeadId: UUID? = nil
+    @State private var isSaving = false
+    @StateObject private var teamManager = TeamManager.shared
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+                // Squad name field
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Squad Name")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    
+                    TextField("Enter squad name", text: $squadName)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(12)
+                }
+                
+                // Lead selection
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Squad Lead (Optional)")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    
+                    ScrollView {
+                        LazyVStack(spacing: 8) {
+                            ForEach(teamMembers) { member in
+                                if let user = availableUsers.first(where: { $0.id == member.userId }) {
+                                    Button {
+                                        selectedLeadId = selectedLeadId == member.userId ? nil : member.userId
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            AsyncImageView(url: user.fullAvatarUrl, size: 36, cornerRadius: 18)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(user.displayName)
+                                                    .font(.subheadline.weight(.medium))
+                                                    .foregroundColor(.primary)
+                                                Text(member.role.displayName)
+                                                    .font(.caption2)
+                                                    .foregroundColor(.secondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: selectedLeadId == member.userId ? "checkmark.circle.fill" : "circle")
+                                                .foregroundColor(selectedLeadId == member.userId ? .green : .secondary)
+                                                .font(.title2)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .background(Color(.secondarySystemGroupedBackground))
+                                        .cornerRadius(10)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 300)
+                }
+                
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Create Squad")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") {
+                        onDismiss()
+                    }
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Create") {
+                        createSquad()
+                    }
+                    .disabled(squadName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                }
+            }
+        }
+    }
+    
+    private func createSquad() {
+        isSaving = true
+        Task {
+            let success = await teamManager.createSquad(
+                teamId: teamId,
+                name: squadName.trimmingCharacters(in: .whitespacesAndNewlines),
+                leadId: selectedLeadId
+            )
+            
+            isSaving = false
+            
+            if success {
+                onDismiss()
+            }
+        }
+    }
+}
+
+// MARK: - Squad Management Sheet
+private struct SquadManagementSheet: View {
+    let squad: Squad
+    let teamMembers: [TeamMember]
+    let availableUsers: [User]
+    var onDismiss: () -> Void
+    
+    @State private var showingAddMember = false
+    @State private var showingEditSquad = false
+    @State private var showingDeleteAlert = false
+    @StateObject private var teamManager = TeamManager.shared
+    
+    private var squadMembers: [SquadMember] {
+        teamManager.getSquadMembers(for: squad.id)
+    }
+    
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Squad info
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(squad.name)
+                            .font(.title2.weight(.semibold))
+                        
+                        if let leadName = squad.leadName {
+                            Text("Lead: \(leadName)")
+                                .font(.subheadline)
+                                .foregroundColor(.orange)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    
+                    // Squad members
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Squad Members (\(squadMembers.count))")
+                                .font(.headline)
+                            
+                            Spacer()
+                            
+                            Button {
+                                showingAddMember = true
+                            } label: {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.title2)
+                                    .foregroundColor(.green)
+                            }
+                        }
+                        
+                        if squadMembers.isEmpty {
+                            VStack(spacing: 8) {
+                                Image(systemName: "person.3.sequence")
+                                    .font(.system(size: 32))
+                                    .foregroundColor(.secondary)
+                                
+                                Text("No members yet")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                        } else {
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                                ForEach(squadMembers) { member in
+                                    if let user = availableUsers.first(where: { $0.id == member.userId }) {
+                                        HStack(spacing: 12) {
+                                            AsyncImageView(url: user.fullAvatarUrl, size: 36, cornerRadius: 18)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(user.displayName)
+                                                    .font(.subheadline.weight(.medium))
+                                                Text(member.role.displayName)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(member.role == .lead ? .orange : .secondary)
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(8)
+                                        .background(Color(.tertiarySystemGroupedBackground))
+                                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        .contextMenu {
+                                            Button {
+                                                Task {
+                                                    await teamManager.removeSquadMember(squadId: squad.id, userId: member.userId)
+                                                }
+                                            } label: {
+                                                Label("Remove", systemImage: "trash")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .padding()
+            }
+            .navigationTitle("Manage Squad")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Done") {
+                        onDismiss()
+                    }
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button {
+                            showingEditSquad = true
+                        } label: {
+                            Label("Edit Squad", systemImage: "pencil")
+                        }
+                        
+                        Button(role: .destructive) {
+                            showingDeleteAlert = true
+                        } label: {
+                            Label("Delete Squad", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingAddMember) {
+            SquadMemberQuickSelectSheet(squadId: squad.id, teamMembers: teamMembers, availableUsers: availableUsers) {
+                showingAddMember = false
+            }
+        }
+        .alert("Delete Squad", isPresented: $showingDeleteAlert) {
+            Button("Cancel", role: .cancel) { }
+            Button("Delete", role: .destructive) {
+                Task {
+                    let success = await teamManager.deleteSquad(id: squad.id, teamId: squad.teamId)
+                    if success {
+                        onDismiss()
+                    }
+                }
+            }
+        } message: {
+            Text("Are you sure you want to delete this squad? This action cannot be undone.")
+        }
+    }
+}
+
+// MARK: - Squad Member Quick Select Sheet
+private struct SquadMemberQuickSelectSheet: View {
+    let squadId: UUID
+    let teamMembers: [TeamMember]
+    let availableUsers: [User]
+    var onDismiss: () -> Void
+    
+    @State private var selectedIds: Set<UUID> = []
+    @State private var defaultRole: SquadRole = .member
+    @State private var isSaving = false
+    @StateObject private var teamManager = TeamManager.shared
+    
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                // Role picker
+                HStack {
+                    Picker("Role", selection: $defaultRole) {
+                        ForEach(SquadRole.allCases, id: \.self) { role in
+                            Text(role.displayName).tag(role)
+                        }
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .padding()
+                }
+                
+                // List of team members
+                List {
+                    ForEach(teamMembers) { member in
+                        if let user = availableUsers.first(where: { $0.id == member.userId }) {
+                            Button {
+                                if selectedIds.contains(member.userId) {
+                                    selectedIds.remove(member.userId)
+                                } else {
+                                    selectedIds.insert(member.userId)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    AsyncImageView(url: user.fullAvatarUrl, size: 36, cornerRadius: 18)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(user.displayName)
+                                            .font(.subheadline.weight(.medium))
+                                        Text(member.role.displayName)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: selectedIds.contains(member.userId) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selectedIds.contains(member.userId) ? .green : .secondary)
+                                        .font(.title2)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .navigationTitle("Add to Squad")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { onDismiss() }
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Add (\(selectedIds.count))") {
+                        save()
+                    }
+                    .disabled(selectedIds.isEmpty || isSaving)
+                }
+            }
+        }
+    }
+    
+    private func save() {
+        isSaving = true
+        Task {
+            for userId in selectedIds {
+                _ = await teamManager.addSquadMember(squadId: squadId, userId: userId, role: defaultRole)
             }
             isSaving = false
             onDismiss()

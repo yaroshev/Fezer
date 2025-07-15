@@ -54,3 +54,12 @@ db/
     ├── attachments.sql
     ├── blueprints.sql
     └── photos.sql
+
+# -------------------------------------------------
+# AFTER TEAM MANAGEMENT MIGRATION (v2)
+# API views exposed to the application layer
+# -------------------------------------------------
+api/
+├── teams (view)
+├── team_members (view)
+└── project_teams (view)

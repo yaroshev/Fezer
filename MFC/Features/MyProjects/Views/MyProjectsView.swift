@@ -130,7 +130,7 @@ struct MyProjectsView: View {
             } else {
                 List {
                     ForEach(projectManager.filteredProjects) { project in
-                        NavigationLink(destination: ProjectDetailView(project: project)) {
+                        NavigationLink(destination: ProjectDetailsView(project: project)) {
                             ProjectRowView(
                                 project: project,
                                 onTap: nil, // No tap action needed with NavigationLink

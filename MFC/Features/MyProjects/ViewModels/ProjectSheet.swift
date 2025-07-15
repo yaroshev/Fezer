@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 
 // MARK: - ProjectSheet
@@ -17,6 +18,9 @@ enum ProjectSheet: Identifiable {
     case editPhase(ProjectPhase)
     case taskFilters
     case editProject
+    case teams
+    case notes(Annotation)
+    case createReport
 
     var id: String {
         switch self {
@@ -32,6 +36,9 @@ enum ProjectSheet: Identifiable {
         case .editPhase(let phase): return "editPhase_\(phase.id)"
         case .taskFilters:      return "taskFilters"
         case .editProject:      return "editProject"
+        case .teams:            return "teams"
+        case .notes(let a): return "notes_\(a.id)"
+        case .createReport:    return "createReport"
         }
     }
 } 

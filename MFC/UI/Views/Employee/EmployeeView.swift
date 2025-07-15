@@ -37,6 +37,9 @@ struct EmployeeView: View {
                 }
                 .tag(3)
         }
+        .onAppear {
+            UITabBar.appearance().backgroundColor = UIColor.systemBackground
+        }
     }
 }
 

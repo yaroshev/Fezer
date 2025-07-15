@@ -8,6 +8,8 @@ class TeamManager: ObservableObject {
     @Published var teams: [Team] = []
     @Published var teamMembers: [UUID: [TeamMember]] = [:] // teamId -> members
     @Published var projectTeams: [UUID: [ProjectTeamAssignment]] = [:] // projectId -> team assignments
+    @Published var squads: [UUID: [Squad]] = [:] // teamId -> squads
+    @Published var squadMembers: [UUID: [SquadMember]] = [:] // squadId -> members
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showingError = false
@@ -32,12 +34,25 @@ class TeamManager: ObservableObject {
             let fetchedTeams = try await teamService.fetchTeams()
             print("✅ TeamManager: Successfully fetched \(fetchedTeams.count) teams")
             teams = fetchedTeams
+
+            // Kick off loading member counts for each team asynchronously
+            for team in teams {
+                Task {
+                    await self.loadTeamMembers(for: team.id)
+                }
+            }
         } catch {
-            print("❌ TeamManager: Error loading teams: \(error)")
-            print("❌ TeamManager: Error type: \(type(of: error))")
-            print("❌ TeamManager: Error description: \(error.localizedDescription)")
-            errorMessage = error.localizedDescription
-            showingError = true
+            // Treat network cancellation (-999) as a benign event
+            if let urlError = error as? URLError, urlError.code == .cancelled {
+                print("ℹ️ TeamManager: fetchTeams request was cancelled – ignoring")
+            } else {
+                print("❌ TeamManager: Error loading teams: \(error)")
+                print("❌ TeamManager: Error type: \(type(of: error))")
+                print("❌ TeamManager: Error description: \(error.localizedDescription)")
+
+                errorMessage = error.localizedDescription
+                showingError = true
+            }
         }
         
         isLoading = false
@@ -159,6 +174,10 @@ class TeamManager: ObservableObject {
         do {
             let members = try await teamService.fetchTeamMembers(for: teamId)
             teamMembers[teamId] = members
+            // Update memberCount in teams array
+            if let index = teams.firstIndex(where: { $0.id == teamId }) {
+                teams[index].memberCount = members.count
+            }
             print("✅ TeamManager: Loaded \(members.count) members for team: \(teamId)")
         } catch {
             print("❌ TeamManager: Error loading team members: \(error)")
@@ -423,6 +442,254 @@ class TeamManager: ObservableObject {
         } catch {
             print("❌ TeamManager: Error fetching all teams: \(error)")
             throw error
+        }
+    }
+    
+    // MARK: - Squad Management
+    
+    /// Load squads for a specific team
+    func loadSquads(for teamId: UUID) async {
+        print("🔍 TeamManager: Loading squads for team: \(teamId)")
+        
+        do {
+            let teamSquads = try await teamService.fetchSquads(for: teamId)
+            squads[teamId] = teamSquads
+            
+            // Load members for each squad
+            for squad in teamSquads {
+                Task {
+                    await loadSquadMembers(for: squad.id)
+                }
+            }
+            
+            print("✅ TeamManager: Loaded \(teamSquads.count) squads for team: \(teamId)")
+        } catch {
+            print("❌ TeamManager: Error loading squads: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+    
+    /// Create a new squad
+    func createSquad(teamId: UUID, name: String, leadId: UUID? = nil) async -> Bool {
+        guard let currentUser = authManager.currentUser else {
+            errorMessage = "User not authenticated"
+            showingError = true
+            return false
+        }
+        
+        print("🔍 TeamManager: Creating squad: \(name)")
+        
+        do {
+            let squad = Squad(
+                teamId: teamId,
+                name: name,
+                leadId: leadId,
+                createdBy: currentUser.id
+            )
+            
+            try await teamService.createSquad(squad)
+            
+            // If there's a lead, add them as a squad member
+            if let leadId = leadId {
+                let leadMember = SquadMember(
+                    squadId: squad.id,
+                    userId: leadId,
+                    role: .lead
+                )
+                try await teamService.addSquadMember(leadMember)
+            }
+            
+            // Refresh squads
+            await loadSquads(for: teamId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error creating squad: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    /// Update an existing squad
+    func updateSquad(_ squad: Squad) async -> Bool {
+        print("🔍 TeamManager: Updating squad: \(squad.name)")
+        
+        do {
+            try await teamService.updateSquad(squad)
+            
+            // Refresh squads
+            await loadSquads(for: squad.teamId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error updating squad: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    /// Delete a squad
+    func deleteSquad(id: UUID, teamId: UUID) async -> Bool {
+        print("🔍 TeamManager: Deleting squad: \(id)")
+        
+        do {
+            try await teamService.deleteSquad(id: id)
+            
+            // Refresh squads
+            await loadSquads(for: teamId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error deleting squad: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    // MARK: - Squad Member Management
+    
+    /// Load squad members for a specific squad
+    func loadSquadMembers(for squadId: UUID) async {
+        print("🔍 TeamManager: Loading members for squad: \(squadId)")
+        
+        do {
+            let members = try await teamService.fetchSquadMembers(for: squadId)
+            squadMembers[squadId] = members
+            
+            // Update member count in squads array
+            for teamId in squads.keys {
+                if let squadIndex = squads[teamId]?.firstIndex(where: { $0.id == squadId }) {
+                    squads[teamId]?[squadIndex].memberCount = members.count
+                }
+            }
+            
+            print("✅ TeamManager: Loaded \(members.count) members for squad: \(squadId)")
+        } catch {
+            print("❌ TeamManager: Error loading squad members: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+    
+    /// Add a user to a squad
+    func addSquadMember(squadId: UUID, userId: UUID, role: SquadRole = .member) async -> Bool {
+        print("🔍 TeamManager: Adding user \(userId) to squad \(squadId)")
+        
+        do {
+            let squadMember = SquadMember(
+                squadId: squadId,
+                userId: userId,
+                role: role
+            )
+            try await teamService.addSquadMember(squadMember)
+            
+            // Refresh squad members
+            await loadSquadMembers(for: squadId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error adding squad member: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    /// Remove a user from a squad
+    func removeSquadMember(squadId: UUID, userId: UUID) async -> Bool {
+        print("🔍 TeamManager: Removing user \(userId) from squad \(squadId)")
+        
+        do {
+            // Find the squad member to get the memberId
+            let members = squadMembers[squadId] ?? []
+            guard let member = members.first(where: { $0.userId == userId }) else {
+                errorMessage = "Squad member not found"
+                showingError = true
+                return false
+            }
+            
+            try await teamService.removeSquadMember(memberId: member.id)
+            
+            // Refresh squad members
+            await loadSquadMembers(for: squadId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error removing squad member: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    /// Update squad member role
+    func updateSquadMemberRole(squadId: UUID, userId: UUID, role: SquadRole) async -> Bool {
+        print("🔍 TeamManager: Updating user \(userId) role to \(role.rawValue)")
+        
+        do {
+            // Find the squad member to get the memberId
+            let members = squadMembers[squadId] ?? []
+            guard let member = members.first(where: { $0.userId == userId }) else {
+                errorMessage = "Squad member not found"
+                showingError = true
+                return false
+            }
+            
+            try await teamService.updateSquadMemberRole(memberId: member.id, newRole: role)
+            
+            // Refresh squad members
+            await loadSquadMembers(for: squadId)
+            
+            return true
+        } catch {
+            print("❌ TeamManager: Error updating squad member role: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
+    }
+    
+    /// Get squads for a specific team
+    func getSquads(for teamId: UUID) -> [Squad] {
+        return squads[teamId] ?? []
+    }
+    
+    /// Get squad members for a specific squad
+    func getSquadMembers(for squadId: UUID) -> [SquadMember] {
+        return squadMembers[squadId] ?? []
+    }
+    
+    /// Get squad by ID
+    func getSquad(by id: UUID) -> Squad? {
+        for squads in squads.values {
+            if let squad = squads.first(where: { $0.id == id }) {
+                return squad
+            }
+        }
+        return nil
+    }
+    
+    /// Check if current user is squad lead of a specific squad
+    func isSquadLead(of squadId: UUID) -> Bool {
+        guard let currentUser = authManager.currentUser else { return false }
+        
+        let members = getSquadMembers(for: squadId)
+        return members.contains { member in
+            member.userId == currentUser.id && member.role == .lead
+        }
+    }
+    
+    /// Check if current user is member of a specific squad
+    func isSquadMember(of squadId: UUID) -> Bool {
+        guard let currentUser = authManager.currentUser else { return false }
+        
+        let members = getSquadMembers(for: squadId)
+        return members.contains { member in
+            member.userId == currentUser.id
         }
     }
 } 

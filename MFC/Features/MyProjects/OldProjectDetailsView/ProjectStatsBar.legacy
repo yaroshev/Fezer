@@ -1,0 +1,67 @@
+import SwiftUI
+// Teams Overview
+import Combine
+
+struct ProjectStatsBar: View {
+    @ObservedObject var viewModel: ProjectDetailViewModel
+    @StateObject private var tasksOverview: ProjectTasksOverviewViewModel
+    @StateObject private var teamsOverview: ProjectTeamsOverviewViewModel
+    @StateObject private var attendanceOverview: ProjectAttendanceOverviewViewModel
+
+    init(viewModel: ProjectDetailViewModel) {
+        self.viewModel = viewModel
+        _tasksOverview = StateObject(wrappedValue: ProjectTasksOverviewViewModel(projectId: viewModel.project.id))
+        _teamsOverview = StateObject(wrappedValue: ProjectTeamsOverviewViewModel(projectId: viewModel.project.id))
+        _attendanceOverview = StateObject(wrappedValue: ProjectAttendanceOverviewViewModel(projectId: viewModel.project.id))
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            CompactStatCard(title: "ATTENDANCE", value: "\(attendanceOverview.presentCount)") {
+                viewModel.presentAttendance()
+            }
+            CompactStatCard(title: "TASKS", value: "\(tasksOverview.totalTaskCount)") {
+                viewModel.presentActiveTasks()
+            }
+            CompactStatCard(title: "TEAMS", value: "\(teamsOverview.activeTeamsCount)") {
+                viewModel.presentTeams()
+            }
+        }
+        .onAppear {
+            Task {
+                await tasksOverview.loadTasksData()
+                await teamsOverview.loadTeamsData()
+                await attendanceOverview.loadAttendanceData()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(.systemGray6))
+    }
+}
+
+struct CompactStatCard: View {
+    let title: String
+    let value: String
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(value)
+                    .font(.system(size: 18, weight: .bold))
+                .foregroundColor(.primary)
+                
+                Text(title)
+                    .font(.caption2)
+                    .fontWeight(.medium)
+                .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 45)
+            .background(Color(.systemBackground))
+            .cornerRadius(8)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+} 

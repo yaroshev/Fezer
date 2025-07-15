@@ -532,6 +532,20 @@ class TaskService: ObservableObject {
         )
     }
     
+    /// Get tasks for a specific user in a specific project
+    func getTasksForUser(userId: UUID, projectId: UUID) async throws -> [TaskDetailed] {
+        print("TaskService: Fetching tasks for user \(userId) in project \(projectId)")
+        
+        return try await fetchTasks(
+            projectId: projectId,
+            assignedTo: userId,
+            status: nil,
+            priority: nil,
+            categoryId: nil,
+            includeCompleted: true
+        )
+    }
+
     // MARK: - Task Checklist Items
     
     /// Fetch checklist items for a task

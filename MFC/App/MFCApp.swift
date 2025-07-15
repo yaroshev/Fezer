@@ -33,39 +33,17 @@ struct SessionRestorationView: View {
             Color(UIColor.systemBackground)
                 .edgesIgnoringSafeArea(.all)
             
-            VStack(spacing: 32) {
-                Spacer()
+            VStack(spacing: 0) {
+                Spacer(minLength: 60)
                 
-                // Logo and company name in horizontal layout (same as WelcomeView)
-                HStack(spacing: 16) {
-                    // Logo
-                    ZStack {
-                        // Black square frame
-                        Rectangle()
-                            .fill(colorScheme == .dark ? .white : .black)
-                            .frame(width: 80, height: 80)
-                        
-                        // White/Black background
-                        Rectangle()
-                            .fill(colorScheme == .dark ? .black : .white)
-                            .frame(width: 74, height: 74)
-                        
-                        // MFC text
-                        Text("MFC")
-                            .font(.system(size: 24, weight: .heavy, design: .default))
-                            .foregroundColor(colorScheme == .dark ? .white : .black)
-                            .kerning(1)
-                    }
-                    
-                    // Company name
-                    Text("MADNESS\nFORMING &\nCONSTRUCTION")
-                        .font(.system(size: 28, weight: .heavy, design: .default))
-                        .multilineTextAlignment(.leading)
-                        .foregroundColor(colorScheme == .dark ? .white : .black)
-                }
-                .padding(.horizontal, 24)
+                // Logo - Better sized and positioned
+                Image("Logo")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: UIScreen.main.bounds.width * 0.9)
+                    .padding(.horizontal, 20)
                 
-                Spacer()
+                Spacer(minLength: 80)
                 
                 // Loading indicator at bottom
                 VStack(spacing: 20) {
@@ -76,7 +54,7 @@ struct SessionRestorationView: View {
                         .font(.headline)
                         .foregroundColor(.secondary)
                 }
-                .padding(.bottom, 40)
+                .padding(.bottom, 60)
             }
         }
     }

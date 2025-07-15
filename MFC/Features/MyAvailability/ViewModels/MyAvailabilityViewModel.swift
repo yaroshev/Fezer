@@ -11,6 +11,16 @@ class MyAvailabilityViewModel: ObservableObject {
     private let user: User
     private let service = AvailabilityService.shared
     private static let calendar = Calendar.current
+    /// Returns the Monday of the week that contains the given date (at 00:00).
+    private static func startOfISOWeek(for date: Date) -> Date {
+        let cal = Calendar.current
+        // Start from midnight of the provided date to avoid time-component differences.
+        let midnight = cal.startOfDay(for: date)
+        let weekday = cal.component(.weekday, from: midnight) // Sunday = 1, Monday = 2, ...
+        // How many days have passed since Monday (0 for Monday, 6 for Sunday)
+        let daysFromMonday = (weekday + 5) % 7
+        return cal.date(byAdding: .day, value: -daysFromMonday, to: midnight) ?? midnight
+    }
     
     // MARK: Defaults
     @AppStorage("defaultAvailabilityStart") private var defaultStartSec: Double = 7 * 3600
@@ -31,8 +41,9 @@ class MyAvailabilityViewModel: ObservableObject {
     
     init(user: User) {
         self.user = user
-        // Build initial placeholder range so UI is never empty
-        let start = Self.calendar.startOfDay(for: Date())
+        // Build initial placeholder range so UI is never empty. We want the two-week view to
+        // always begin on a Monday so the grid aligns with the weekday header.
+        let start = Self.startOfISOWeek(for: Date())
         self.rangeStart = start
         self.days = Self.buildFullRange(start: start, userId: user.id, fetched: [])
         self.months = Self.buildMonths(start: start)
@@ -43,7 +54,7 @@ class MyAvailabilityViewModel: ObservableObject {
         loading = true
         defer { loading = false }
         do {
-            let start = Self.calendar.startOfDay(for: Date())
+            let start = Self.startOfISOWeek(for: Date())
             let end = Self.calendar.date(byAdding: .month, value: 5, to: start) ?? start
             let fetched = try await service.fetchAvailability(for: user.id, startDate: start, endDate: end)
             self.fetchedCache = fetched

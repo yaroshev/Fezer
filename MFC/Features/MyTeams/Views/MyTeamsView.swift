@@ -27,12 +27,17 @@ struct MyTeamsView: View {
                 }
             }
         }
-        .refreshable {
-            await teamManager.refreshTeams()
-        }
-        .task {
-            if teamManager.teams.isEmpty {
-                await teamManager.loadTeams()
+        // Removed refreshable here – it’s attached directly to the List so that
+        // iOS can recognize the pull-to-refresh gesture within the scroll view.
+        // Load teams the first time the view is shown and refresh every time it becomes
+        // active again. This prevents stale data without requiring a full app relaunch.
+        .onAppear {
+            Task {
+                if teamManager.teams.isEmpty {
+                    await teamManager.loadTeams()
+                } else {
+                    await teamManager.refreshTeams()
+                }
             }
         }
         .sheet(isPresented: $showingCreateTeam) {
@@ -147,6 +152,9 @@ struct MyTeamsView: View {
                     }
                 }
                 .listStyle(PlainListStyle())
+                .refreshable {
+                    await teamManager.refreshTeams()
+                }
             }
         }
     }

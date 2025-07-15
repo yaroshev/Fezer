@@ -1,4 +1,5 @@
 import SwiftUI
+import Supabase
 
 // Allow Int to be used with `.sheet(item:)` by making it Identifiable
 extension Int: Identifiable {
@@ -12,6 +13,8 @@ private struct Subteam: Identifiable, Hashable {
     var leadId: UUID? = nil
     var memberIds: Set<UUID> = []
 }
+
+// MARK: - API Models for Squad persistence
 
 struct CreateTeamView: View {
     @Environment(\.dismiss) private var dismiss
@@ -144,6 +147,10 @@ struct CreateTeamView: View {
             }
             .sheet(item: $editingSubteamIndex) { index in
                 subteamEditorSheet(for: index)
+            }
+            // Make sure no lingering error alert is left active when the sheet is dismissed
+            .onDisappear {
+                teamManager.clearError()
             }
             .task {
                 await loadData()
@@ -604,30 +611,109 @@ struct CreateTeamView: View {
         )
         
         let success = await teamManager.createTeam(team)
-        
+
         if success {
-            // Add team lead if chosen and not already the creator
-            if let leadId = teamLeadId {
+            let currentUserId = AuthManager.shared.currentUser?.id
+
+            // Add team lead if it is different from the creator (the creator is already inserted as leader by TeamManager)
+            if let leadId = teamLeadId, leadId != currentUserId {
                 let _ = await teamManager.addTeamMember(teamId: team.id, userId: leadId, role: .leader)
+                await MainActor.run { teamManager.clearError() }
             }
 
-            // Collect all member IDs (quick-select + squads)
+            // Collect all member IDs (quick-select + squads) and avoid duplicates
             var allMemberIds = selectedMemberIds
-            // Include squad leads and members
-            for squad in subteams {
+            for squad in subteams {                // include squad selections
                 if let lId = squad.leadId { allMemberIds.insert(lId) }
                 allMemberIds.formUnion(squad.memberIds)
             }
 
+            var processedIds: Set<UUID> = []
             for memberId in allMemberIds {
-                // Skip if same as lead
-                if memberId == teamLeadId { continue }
+                // Skip if creator or chosen lead or we already inserted this ID
+                if memberId == currentUserId || memberId == teamLeadId || processedIds.contains(memberId) { continue }
+
                 let _ = await teamManager.addTeamMember(teamId: team.id, userId: memberId, role: .member)
+                await MainActor.run { teamManager.clearError() }
+                processedIds.insert(memberId)
             }
-            
+
+            // Reset any error flags before we dismiss to prevent SwiftUI from trying to present an alert on a deallocated view hierarchy
+            await MainActor.run { teamManager.clearError() }
+
             // Assign team to selected projects
             for projectId in selectedProjects {
                 let _ = await teamManager.assignTeamToProject(teamId: team.id, projectId: projectId)
+                await MainActor.run { teamManager.clearError() }
+            }
+
+            // -------------------------------------------------
+            // Persist Squads and Squad Members
+            // -------------------------------------------------
+            do {
+                let supabase = SupabaseService.shared.supabaseClient
+                let isoFormatter = ISO8601DateFormatter()
+
+                for squad in subteams where !squad.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let squadId = UUID()
+
+                    let squadInsert = SquadInsert(
+                        id: squadId.uuidString,
+                        team_id: team.id.uuidString,
+                        name: squad.name,
+                        lead_id: squad.leadId?.uuidString,
+                        created_at: isoFormatter.string(from: Date()),
+                        created_by: currentUserId?.uuidString ?? "",
+                        updated_at: isoFormatter.string(from: Date())
+                    )
+
+                    // Insert squad row
+                    try await supabase.database
+                        .schema("api")
+                        .from("squads")
+                        .insert(squadInsert)
+                        .execute()
+
+                    // Insert lead as squad member if present
+                    if let leadId = squad.leadId {
+                        let leadMember = SquadMemberInsert(
+                            id: UUID().uuidString,
+                            squad_id: squadId.uuidString,
+                            user_id: leadId.uuidString,
+                            role: "lead",
+                            joined_at: isoFormatter.string(from: Date())
+                        )
+
+                        try await supabase.database
+                            .schema("api")
+                            .from("squad_members")
+                            .insert(leadMember)
+                            .execute()
+                    }
+
+                    // Insert other squad members
+                    for memberId in squad.memberIds where memberId != squad.leadId {
+                        let memberInsert = SquadMemberInsert(
+                            id: UUID().uuidString,
+                            squad_id: squadId.uuidString,
+                            user_id: memberId.uuidString,
+                            role: "member",
+                            joined_at: isoFormatter.string(from: Date())
+                        )
+
+                        try await supabase.database
+                            .schema("api")
+                            .from("squad_members")
+                            .insert(memberInsert)
+                            .execute()
+                    }
+                }
+            } catch {
+                print("❌ Failed to persist squads: \(error)")
+                await MainActor.run {
+                    teamManager.errorMessage = error.localizedDescription
+                    teamManager.showingError = true
+                }
             }
         }
         

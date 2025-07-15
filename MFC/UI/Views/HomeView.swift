@@ -41,8 +41,15 @@ struct HomeView: View {
                 )
                 .padding(.bottom, 20)
             }
-            .navigationTitle("Welcome, \(user.displayName)")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Madness")
+                        .font(.custom("aAsianNinja", size: 32))
+                        .foregroundColor(.primary)
+                }
+            }
             .sheet(isPresented: $clockInOutManager.showClockInFlow) {
                 ClockInFlowView(user: user)
             }
@@ -69,6 +76,76 @@ struct HomeView: View {
                 Task {
                     await clockInOutManager.refreshActiveSession()
                 }
+                
+                // ========== FONT DEBUGGING ==========
+                print("🔍 FONT DEBUG START")
+                
+                // 1. List ALL available font families
+                print("📝 Available font families:")
+                for family in UIFont.familyNames.sorted() {
+                    print("   Family: \(family)")
+                    let fonts = UIFont.fontNames(forFamilyName: family)
+                    for font in fonts {
+                        print("     ↳ \(font)")
+                        if font.lowercased().contains("ninja") || font.lowercased().contains("asian") {
+                            print("       *** NINJA FONT FOUND! ***")
+                        }
+                    }
+                }
+                
+                // 2. Try different font name variations
+                let testNames = ["aAsianNinja", "a Asian Ninja", "Asian Ninja", "AsianNinja"]
+                for name in testNames {
+                    let font = UIFont(name: name, size: 24)
+                    print("🧪 UIFont(name: \"\(name)\") → \(font != nil ? "✅ SUCCESS" : "❌ FAILED")")
+                    if let font = font {
+                        print("   Real name: \(font.fontName), Family: \(font.familyName)")
+                    }
+                }
+                
+                // 3. Check bundle resources
+                let bundle = Bundle.main
+                let fontPath = bundle.path(forResource: "aAsianNinja", ofType: "ttf")
+                print("📦 Font in bundle: \(fontPath != nil ? "✅ FOUND" : "❌ MISSING")")
+                if let path = fontPath {
+                    print("   Path: \(path)")
+                }
+                
+                // 4. List bundle resources containing "ninja"
+                let allPaths = bundle.paths(forResourcesOfType: nil, inDirectory: nil)
+                let ninjaPaths = allPaths.filter { $0.lowercased().contains("ninja") }
+                print("🥷 Ninja files in bundle: \(ninjaPaths)")
+                
+                // 5. ADVANCED: Try to register and discover the font name
+                if let fontPath = bundle.path(forResource: "aAsianNinja", ofType: "ttf"),
+                   let fontData = NSData(contentsOfFile: fontPath),
+                   let dataProvider = CGDataProvider(data: fontData),
+                   let cgFont = CGFont(dataProvider) {
+                    
+                    // Try to get the font name
+                    if let fontName = cgFont.postScriptName {
+                        print("🎯 DISCOVERED FONT NAME: \(fontName)")
+                        let discoveredFont = UIFont(name: String(fontName), size: 24)
+                        print("🧪 UIFont(name: \"\(fontName)\") → \(discoveredFont != nil ? "✅ SUCCESS" : "❌ FAILED")")
+                        
+                        // Try to register the font manually
+                        var error: Unmanaged<CFError>?
+                        if CTFontManagerRegisterGraphicsFont(cgFont, &error) {
+                            print("✅ Font registered successfully!")
+                        } else {
+                            if let error = error?.takeRetainedValue() {
+                                print("❌ Font registration failed: \(error)")
+                            }
+                        }
+                    } else {
+                        print("❌ Could not get PostScript name from font")
+                    }
+                } else {
+                    print("❌ Could not create CGFont from file")
+                }
+                
+                print("🔍 FONT DEBUG END")
+                // ========================================
             }
         }
     }

@@ -15,7 +15,8 @@ class PhoneNumberService: ObservableObject {
     func getUserPhoneNumber(userId: UUID) async throws -> PhoneNumber? {
         print("PhoneNumberService: Fetching phone number for user: \(userId)")
         
-        let response = try await supabase
+        let response = try await supabase.database
+            .schema("api")
             .from("users")
             .select("id, phone_number")
             .eq("id", value: userId.uuidString)
@@ -70,7 +71,8 @@ class PhoneNumberService: ObservableObject {
         
         let updateData = PhoneNumberUpdateRequest(phone_number: phoneNumber)
         
-        let _ = try await supabase
+        let _ = try await supabase.database
+            .schema("api")
             .from("users")
             .update(updateData)
             .eq("id", value: userId.uuidString)
@@ -107,7 +109,8 @@ class PhoneNumberService: ObservableObject {
         
         let updateData = PhoneNumberUpdateRequest(phone_number: phoneNumber)
         
-        let _ = try await supabase
+        let _ = try await supabase.database
+            .schema("api")
             .from("users")
             .update(updateData)
             .eq("id", value: userId.uuidString)
@@ -134,7 +137,8 @@ class PhoneNumberService: ObservableObject {
         
         let updateData = PhoneNumberUpdateRequest(phone_number: nil)
         
-        let _ = try await supabase
+        let _ = try await supabase.database
+            .schema("api")
             .from("users")
             .update(updateData)
             .eq("id", value: userId.uuidString)
