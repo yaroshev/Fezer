@@ -6,7 +6,10 @@ final class ViewfinderViewController: UIViewController {
     private var projectFile: ProjectFile
     private var renderer: ViewfinderRenderer?
     private var viewfinder: ScrollableViewfinder!
-
+    
+    // MARK: - State Management
+    private var isLoading = false
+    
     // MARK: - Init
     init(file: ProjectFile) {
         self.projectFile = file
@@ -25,48 +28,93 @@ final class ViewfinderViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.systemBackground
+        view.backgroundColor = .systemBackground
         configureRenderer()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        renderer?.cleanUp()
+        cleanupRenderer()
+    }
+    
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Ensure cleanup happens even if viewWillDisappear is not called
+        cleanupRenderer()
     }
 
-    // MARK: - Helpers
+    // MARK: - Renderer Management
     private func configureRenderer() {
-        switch projectFile.type {
-        case .image:
-            renderer = ImageRenderer()
-        case .document:
-            renderer = DocumentRenderer()
-        case .model3D:
-            renderer = Model3DRenderer()
-        case .unknown:
-            // Fallback: inspect URL string for common patterns
-            let lower = projectFile.url.lastPathComponent.lowercased()
-            if lower.hasSuffix(".pdf") {
-                renderer = DocumentRenderer()
-            } else if [".png", ".jpg", ".jpeg", ".heic", ".tiff", ".bmp", ".gif"].contains(where: { lower.hasSuffix($0) }) {
-                renderer = ImageRenderer()
-            } else {
-                // Default to ImageRenderer – it'll attempt to load whatever data it gets
-                renderer = ImageRenderer()
-            }
-        }
-
+        guard !isLoading else { return }
+        isLoading = true
+        
+        // Clean up existing renderer
+        cleanupRenderer()
+        
+        // Create new renderer using factory
+        renderer = RendererFactory.createRenderer(for: projectFile)
+        
         #if DEBUG
         print("[ViewfinderVC] Rendering file: \(projectFile.url.lastPathComponent) type: \(projectFile.type)")
         #endif
-        renderer?.render(in: viewfinder, with: projectFile)
+        
+        // Render with completion handling
+        renderer?.render(in: viewfinder, with: projectFile) { [weak self] state in
+            DispatchQueue.main.async {
+                self?.handleRendererStateChange(state)
+            }
+        }
+    }
+    
+    private func handleRendererStateChange(_ state: RendererState) {
+        isLoading = false
+        
+        switch state {
+        case .idle:
+            #if DEBUG
+            print("[ViewfinderVC] Renderer state: idle")
+            #endif
+            
+        case .loading:
+            #if DEBUG
+            print("[ViewfinderVC] Renderer state: loading")
+            #endif
+            
+        case .loaded:
+            #if DEBUG
+            print("[ViewfinderVC] Renderer state: loaded successfully")
+            #endif
+            
+        case .error(let message):
+            #if DEBUG
+            print("[ViewfinderVC] Renderer state: error - \(message)")
+            #endif
+            // Error UI is handled by the renderer itself
+        }
+    }
+    
+    private func cleanupRenderer() {
+        renderer?.cleanUp()
+        renderer = nil
+        isLoading = false
     }
 
-    // MARK: - Public
+    // MARK: - Public API
     func updateFile(_ newFile: ProjectFile) {
         guard newFile.url != projectFile.url else { return }
-        renderer?.cleanUp()
-        self.projectFile = newFile
+        
+        projectFile = newFile
+        configureRenderer()
+    }
+    
+    /// Get the current renderer state
+    var currentRendererState: RendererState {
+        return renderer?.state ?? .idle
+    }
+    
+    /// Reset the current renderer
+    func resetRenderer() {
+        renderer?.reset()
         configureRenderer()
     }
 }

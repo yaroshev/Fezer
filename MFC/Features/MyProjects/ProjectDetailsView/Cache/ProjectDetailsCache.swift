@@ -72,6 +72,33 @@ actor ProjectDetailsCache {
         return snapshot
     }
 
+    /// Forces a fresh sync with the backend, ignoring cache timestamps.
+    /// Use this when you want to ensure the latest data is fetched (e.g., after deletions).
+    @discardableResult
+    func forceSync(projectId: UUID) async throws -> CachedProjectDetails {
+        // 1. Fetch remote data using existing ports
+        let remotePhases = try await ProjectDetailsPort.IN.fetchPhases(projectId: projectId)
+        let remoteBlueprints = try await ProjectDetailsPort.IN.fetchBlueprints(
+            projectId: projectId,
+            phaseId: nil,
+            showUnassigned: false
+        )
+
+        let remoteLast = CachedProjectDetails.computeLastModified(phases: remotePhases, blueprints: remoteBlueprints)
+
+        // 2. Always update cache with new snapshot (force refresh)
+        let snapshot = CachedProjectDetails(projectId: projectId, phases: remotePhases, blueprints: remoteBlueprints, lastModified: remoteLast)
+        save(snapshot: snapshot)
+        return snapshot
+    }
+
+    /// Invalidates the cache for a specific project, forcing fresh data on next access.
+    func invalidate(projectId: UUID) {
+        inMemory.removeValue(forKey: projectId)
+        let url = fileURL(for: projectId)
+        try? fileManager.removeItem(at: url)
+    }
+
     /// Convenience helper to update cache when only blueprints are mutated locally (e.g. after add/delete).
     func updateSnapshot(projectId: UUID, phases: [ProjectPhase], blueprints: [Blueprint]) {
         let newLast = CachedProjectDetails.computeLastModified(phases: phases, blueprints: blueprints)

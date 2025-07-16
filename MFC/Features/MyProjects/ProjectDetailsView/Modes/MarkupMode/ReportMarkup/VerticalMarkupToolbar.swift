@@ -19,6 +19,7 @@ struct VerticalMarkupToolbar: View {
 
     // Drag gesture callback (provided by parent) so only handle triggers movement
     let onDragChanged: (DragGesture.Value) -> Void
+    let onDragEnded: () -> Void
 
     var body: some View {
         Group {
@@ -59,20 +60,28 @@ struct VerticalMarkupToolbar: View {
         let container = Group {
             if isVerticalLayout {
                 VStack(spacing: 0) {
+                    // Only the DragHandle should be draggable
                     DragHandle(isToolbarVertical: isVerticalLayout)
                         .gesture(
                             DragGesture()
                                 .onChanged(onDragChanged)
+                                .onEnded { _ in
+                                    onDragEnded()
+                                }
                         )
                     scrollWrappedButtons
                     toolbarControls
                 }
             } else {
                 HStack(spacing: 0) {
+                    // Only the DragHandle should be draggable
                     DragHandle(isToolbarVertical: isVerticalLayout)
                         .gesture(
                             DragGesture()
                                 .onChanged(onDragChanged)
+                                .onEnded { _ in
+                                    onDragEnded()
+                                }
                         )
                     scrollWrappedButtons
                     toolbarControls
@@ -266,7 +275,8 @@ struct VerticalMarkupToolbar: View {
             onUndo: {},
             onRedo: {},
             onClear: {},
-            onDragChanged: { _ in }
+            onDragChanged: { _ in },
+            onDragEnded: {}
         )
     }
 } 

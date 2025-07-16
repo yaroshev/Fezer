@@ -115,10 +115,18 @@ struct ProjectDrawingInsert: Codable {
 struct ProjectDrawingUpdate: Codable {
     let name: String?
     let description: String?
+    let phaseId: UUID?
     
     enum CodingKeys: String, CodingKey {
         case name
         case description
+        case phaseId = "phase_id"
+    }
+    
+    init(name: String? = nil, description: String? = nil, phaseId: UUID? = nil) {
+        self.name = name
+        self.description = description
+        self.phaseId = phaseId
     }
 }
 

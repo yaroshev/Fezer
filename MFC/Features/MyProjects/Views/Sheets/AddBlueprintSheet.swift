@@ -1,6 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import PDFKit
 import UIKit
+import PhotosUI
+import PDFKit
 
 // MARK: - Add Blueprint Sheet
 struct AddBlueprintSheet: View {
@@ -11,7 +14,7 @@ struct AddBlueprintSheet: View {
     @StateObject private var userManager = UserManagementService.shared
     @StateObject private var teamManager = TeamManager.shared
     
-    @State private var pendingBlueprints: [PendingBlueprint] = [PendingBlueprint()]
+    @State private var pendingBlueprints: [PendingBlueprint] = []
     @State private var availableManagers: [User] = []
     @State private var isLoading = false
     @State private var isUploading = false
@@ -20,8 +23,9 @@ struct AddBlueprintSheet: View {
     @State private var showingImagePicker = false
     @State private var showingCamera = false
     @State private var showingSourceActionSheet = false
-    @State private var currentEditingIndex: Int = 0
+    @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var imagePickerSourceType: UIImagePickerController.SourceType = .photoLibrary
+    @State private var showingPreview: PendingBlueprint?
     
     private let floorOptions = [
         "Basement", "Ground Floor", "1st Floor", "2nd Floor", 
@@ -42,14 +46,14 @@ struct AddBlueprintSheet: View {
                                 blueprint: $pendingBlueprints[index],
                                 index: index,
                                 availableManagers: availableManagers,
-                                canDelete: pendingBlueprints.count > 1,
+                                canDelete: true,
                                 onDelete: { deleteBlueprintAt(index) },
-                                onSelectFile: { showSourceOptionsFor(index) }
+                                onPreview: { showingPreview = pendingBlueprints[index] }
                             )
                         }
                         
-                        // Add Another Button
-                        addAnotherButton
+                        // Add Documents Button
+                        addDocumentsButton
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 20)
@@ -78,29 +82,42 @@ struct AddBlueprintSheet: View {
             handleFileSelection(result)
         }
         .sheet(isPresented: $showingImagePicker) {
-            ImagePicker(sourceType: imagePickerSourceType) { images in
+            MultiImagePicker(sourceType: imagePickerSourceType) { images in
                 handleImageSelection(images)
+            }
+        }
+        .photosPicker(
+            isPresented: $showingImagePicker,
+            selection: $selectedPhotos,
+            maxSelectionCount: 10,
+            matching: .images
+        )
+        .onChange(of: selectedPhotos) { newItems in
+            Task {
+                await handlePhotosPickerSelection(newItems)
             }
         }
         .actionSheet(isPresented: $showingSourceActionSheet) {
             ActionSheet(
                 title: Text("Select Source"),
-                message: Text("Choose where to get your blueprint"),
+                message: Text("Choose where to get your blueprints"),
                 buttons: [
                     .default(Text("Photo Library")) {
-                        imagePickerSourceType = .photoLibrary
                         showingImagePicker = true
                     },
                     .default(Text("Camera")) {
                         imagePickerSourceType = .camera
                         showingImagePicker = true
                     },
-                    .default(Text("Files")) {
+                    .default(Text("Documents")) {
                         showingFilePicker = true
                     },
                     .cancel()
                 ]
             )
+        }
+        .sheet(item: $showingPreview) { blueprint in
+            FilePreviewSheet(blueprint: blueprint)
         }
         .task {
             await loadManagers()
@@ -139,19 +156,6 @@ struct AddBlueprintSheet: View {
                 }
                 
                 Spacer()
-                
-                if !pendingBlueprints.isEmpty {
-                    Button(allSelected ? "Deselect All" : "Select Files") {
-                        if allSelected {
-                            clearAllFiles()
-                        } else {
-                            currentEditingIndex = -1 // Indicate bulk selection
-                            showSourceOptionsFor(-1)
-                        }
-                    }
-                    .font(.subheadline)
-                    .foregroundColor(.blue)
-                }
             }
             
             // Upload Summary
@@ -182,16 +186,16 @@ struct AddBlueprintSheet: View {
         .shadow(color: .black.opacity(0.05), radius: 1, x: 0, y: 1)
     }
     
-    private var addAnotherButton: some View {
+    private var addDocumentsButton: some View {
         Button {
-            addAnotherBlueprint()
+            showingSourceActionSheet = true
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
                 
-                Text("Add Another Blueprint")
+                Text("Add Documents")
                     .font(.headline)
                     .fontWeight(.medium)
                     .foregroundColor(.blue)
@@ -254,10 +258,6 @@ struct AddBlueprintSheet: View {
         !validBlueprints.isEmpty && !isUploading
     }
     
-    private var allSelected: Bool {
-        pendingBlueprints.allSatisfy { $0.fileData != nil }
-    }
-    
     // MARK: - Methods
     
     private func loadManagers() async {
@@ -276,64 +276,34 @@ struct AddBlueprintSheet: View {
         isLoading = false
     }
     
-    private func addAnotherBlueprint() {
-        withAnimation(.easeInOut(duration: 0.3)) {
-            pendingBlueprints.append(PendingBlueprint())
-        }
-    }
-    
     private func deleteBlueprintAt(_ index: Int) {
-        guard pendingBlueprints.count > 1 else { return }
-        
         withAnimation(.easeInOut(duration: 0.3)) {
             pendingBlueprints.remove(at: index)
         }
     }
     
-    private func showSourceOptionsFor(_ index: Int) {
-        currentEditingIndex = index
-        showingSourceActionSheet = true
-    }
-    
     private func handleImageSelection(_ images: [UIImage]) {
         guard !images.isEmpty else { return }
         
-        if currentEditingIndex == -1 {
-            // Bulk selection - distribute images across empty slots
-            handleBulkImageSelection(images)
-        } else {
-            // Single image selection
-            handleSingleImageSelection(images.first, for: currentEditingIndex)
+        for image in images {
+            addBlueprintFromImage(image)
         }
     }
     
-    private func handleBulkImageSelection(_ images: [UIImage]) {
-        var imageIndex = 0
-        
-        // First fill empty slots
-        for index in pendingBlueprints.indices {
-            guard imageIndex < images.count else { break }
-            
-            if pendingBlueprints[index].fileData == nil {
-                handleSingleImageSelection(images[imageIndex], for: index)
-                imageIndex += 1
+    private func handlePhotosPickerSelection(_ items: [PhotosPickerItem]) async {
+        for item in items {
+            if let data = try? await item.loadTransferable(type: Data.self),
+               let image = UIImage(data: data) {
+                await MainActor.run {
+                    addBlueprintFromImage(image)
+                }
             }
         }
-        
-        // Add new slots for remaining images
-        while imageIndex < images.count {
-            pendingBlueprints.append(PendingBlueprint())
-            let newIndex = pendingBlueprints.count - 1
-            handleSingleImageSelection(images[imageIndex], for: newIndex)
-            imageIndex += 1
-        }
     }
     
-    private func handleSingleImageSelection(_ image: UIImage?, for index: Int) {
-        guard let image = image, index < pendingBlueprints.count else { return }
-        
+    private func addBlueprintFromImage(_ image: UIImage) {
         Task {
-            let identifier = "blueprint_\(Date().timeIntervalSince1970)_\(index)"
+            let identifier = "blueprint_\(Date().timeIntervalSince1970)_\(pendingBlueprints.count)"
             
             // Use optimization service for large images (especially DNG from drone)
             if let optimizedImage = await ImageOptimizationService.shared.optimizeImage(image, identifier: identifier) {
@@ -348,14 +318,13 @@ struct AddBlueprintSheet: View {
                 let fileName = "Blueprint_\(Date().timeIntervalSince1970).jpg"
                 
                 await MainActor.run {
-                    pendingBlueprints[index].fileData = imageData
-                    pendingBlueprints[index].fileName = fileName
-                    pendingBlueprints[index].fileType = "image/jpeg"
-                    
-                    // Auto-fill name if empty
-                    if pendingBlueprints[index].name.isEmpty {
-                        pendingBlueprints[index].name = "Blueprint \(index + 1)"
-                    }
+                    let newBlueprint = PendingBlueprint(
+                        name: fileName.replacingOccurrences(of: ".jpg", with: ""),
+                        fileData: imageData,
+                        fileName: fileName,
+                        fileType: "image/jpeg"
+                    )
+                    pendingBlueprints.append(newBlueprint)
                 }
             } else {
                 // Fallback to original image processing
@@ -369,34 +338,23 @@ struct AddBlueprintSheet: View {
                 let fileName = "Blueprint_\(Date().timeIntervalSince1970).jpg"
                 
                 await MainActor.run {
-                    pendingBlueprints[index].fileData = imageData
-                    pendingBlueprints[index].fileName = fileName
-                    pendingBlueprints[index].fileType = "image/jpeg"
-                    
-                    // Auto-fill name if empty
-                    if pendingBlueprints[index].name.isEmpty {
-                        pendingBlueprints[index].name = "Blueprint \(index + 1)"
-                    }
+                    let newBlueprint = PendingBlueprint(
+                        name: fileName.replacingOccurrences(of: ".jpg", with: ""),
+                        fileData: imageData,
+                        fileName: fileName,
+                        fileType: "image/jpeg"
+                    )
+                    pendingBlueprints.append(newBlueprint)
                 }
             }
-        }
-    }
-    
-    private func clearAllFiles() {
-        for index in pendingBlueprints.indices {
-            pendingBlueprints[index].clearFile()
         }
     }
     
     private func handleFileSelection(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            if currentEditingIndex == -1 {
-                // Bulk selection - distribute files across empty slots
-                handleBulkFileSelection(urls)
-            } else {
-                // Single file selection
-                handleSingleFileSelection(urls.first, for: currentEditingIndex)
+            for url in urls {
+                addBlueprintFromFile(url)
             }
             
         case .failure(let error):
@@ -404,31 +362,7 @@ struct AddBlueprintSheet: View {
         }
     }
     
-    private func handleBulkFileSelection(_ urls: [URL]) {
-        var urlIndex = 0
-        
-        // First fill empty slots
-        for index in pendingBlueprints.indices {
-            guard urlIndex < urls.count else { break }
-            
-            if pendingBlueprints[index].fileData == nil {
-                handleSingleFileSelection(urls[urlIndex], for: index)
-                urlIndex += 1
-            }
-        }
-        
-        // Add new slots for remaining files
-        while urlIndex < urls.count {
-            pendingBlueprints.append(PendingBlueprint())
-            let newIndex = pendingBlueprints.count - 1
-            handleSingleFileSelection(urls[urlIndex], for: newIndex)
-            urlIndex += 1
-        }
-    }
-    
-    private func handleSingleFileSelection(_ url: URL?, for index: Int) {
-        guard let url = url, index < pendingBlueprints.count else { return }
-        
+    private func addBlueprintFromFile(_ url: URL) {
         // Start accessing security scoped resource
         let startedAccessing = url.startAccessingSecurityScopedResource()
         defer {
@@ -442,26 +376,30 @@ struct AddBlueprintSheet: View {
             let fileName = url.lastPathComponent
             let fileType = url.pathExtension.lowercased()
             
-            pendingBlueprints[index].fileData = fileData
-            pendingBlueprints[index].fileName = fileName
             // Determine proper MIME type
+            let mimeType: String
             switch fileType {
             case "pdf":
-                pendingBlueprints[index].fileType = "application/pdf"
+                mimeType = "application/pdf"
             case "jpg", "jpeg":
-                pendingBlueprints[index].fileType = "image/jpeg"
+                mimeType = "image/jpeg"
             case "png":
-                pendingBlueprints[index].fileType = "image/png"
+                mimeType = "image/png"
             case "webp":
-                pendingBlueprints[index].fileType = "image/webp"
+                mimeType = "image/webp"
             default:
-                pendingBlueprints[index].fileType = "application/octet-stream"
+                mimeType = "application/octet-stream"
             }
             
-            // Auto-fill name if empty
-            if pendingBlueprints[index].name.isEmpty {
-                pendingBlueprints[index].name = url.deletingPathExtension().lastPathComponent
-            }
+            let blueprintName = url.deletingPathExtension().lastPathComponent
+            
+            let newBlueprint = PendingBlueprint(
+                name: blueprintName,
+                fileData: fileData,
+                fileName: fileName,
+                fileType: mimeType
+            )
+            pendingBlueprints.append(newBlueprint)
             
         } catch {
             errorMessage = "Failed to load file: \(error.localizedDescription)"
@@ -526,7 +464,8 @@ struct AddBlueprintSheet: View {
 }
 
 // MARK: - Pending Blueprint Model
-struct PendingBlueprint {
+struct PendingBlueprint: Identifiable {
+    let id = UUID()
     var name: String = ""
     var description: String = ""
     var floorLevel: String = "Ground Floor"
@@ -535,8 +474,26 @@ struct PendingBlueprint {
     var fileName: String = ""
     var fileType: String = ""
     
+    init(name: String = "", description: String = "", floorLevel: String = "Ground Floor", assignedManager: User? = nil, fileData: Data? = nil, fileName: String = "", fileType: String = "") {
+        self.name = name
+        self.description = description
+        self.floorLevel = floorLevel
+        self.assignedManager = assignedManager
+        self.fileData = fileData
+        self.fileName = fileName
+        self.fileType = fileType
+    }
+    
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && fileData != nil
+    }
+    
+    var isPDF: Bool {
+        fileType == "application/pdf"
+    }
+    
+    var isImage: Bool {
+        fileType.hasPrefix("image/")
     }
     
     mutating func clearFile() {
@@ -571,6 +528,36 @@ struct PendingBlueprint {
         formatter.countStyle = .file
         return formatter.string(fromByteCount: Int64(data.count))
     }
+    
+    func generateThumbnail() -> UIImage? {
+        guard let data = fileData else { return nil }
+        
+        if isPDF {
+            return generatePDFThumbnail(from: data)
+        } else if isImage {
+            return UIImage(data: data)
+        }
+        
+        return nil
+    }
+    
+    private func generatePDFThumbnail(from data: Data) -> UIImage? {
+        guard let pdfDocument = PDFDocument(data: data),
+              let pdfPage = pdfDocument.page(at: 0) else { return nil }
+        
+        let pageRect = pdfPage.bounds(for: .mediaBox)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200 * pageRect.height / pageRect.width))
+        
+        return renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: renderer.format.bounds.size))
+            
+            context.cgContext.translateBy(x: 0, y: renderer.format.bounds.size.height)
+            context.cgContext.scaleBy(x: 1, y: -1)
+            
+            pdfPage.draw(with: .mediaBox, to: context.cgContext)
+        }
+    }
 }
 
 // MARK: - Blueprint Form Card
@@ -580,9 +567,10 @@ struct BlueprintFormCard: View {
     let availableManagers: [User]
     let canDelete: Bool
     let onDelete: () -> Void
-    let onSelectFile: () -> Void
+    let onPreview: () -> Void
     
     @State private var isExpanded = true
+    @State private var thumbnail: UIImage?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -597,17 +585,11 @@ struct BlueprintFormCard: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                     
-                    Text("Blueprint \(index + 1)")
+                    Text(blueprint.name.isEmpty ? "Blueprint \(index + 1)" : blueprint.name)
                         .font(.headline)
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
-                    
-                    if !blueprint.name.isEmpty {
-                        Text("• \(blueprint.name)")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    }
+                        .lineLimit(1)
                     
                     Spacer()
                     
@@ -642,44 +624,69 @@ struct BlueprintFormCard: View {
                         .textFieldStyle(RoundedBorderTextFieldStyle())
                 }
                 
-                // File Selection
+                // File Info with Thumbnail
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Blueprint File")
+                    Text("File")
                         .font(.subheadline)
                         .fontWeight(.medium)
                         .foregroundColor(.primary)
                     
-                    Button(action: onSelectFile) {
-                        HStack(spacing: 12) {
-                            Image(systemName: blueprint.fileData != nil ? "checkmark.circle.fill" : "doc.badge.plus")
-                                .font(.title2)
-                                .foregroundColor(blueprint.fileData != nil ? .green : .blue)
-                            
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(blueprint.fileData != nil ? blueprint.fileName : "Select File")
-                                    .fontWeight(.medium)
-                                    .foregroundColor(.primary)
-                                
-                                Text(blueprint.fileData != nil ? blueprint.formatFileSize() : "Camera, Photos, or Files")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
+                    HStack(spacing: 12) {
+                        // Thumbnail
+                        if let thumbnail = thumbnail {
+                            Button(action: onPreview) {
+                                Image(uiImage: thumbnail)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 60, height: 60)
+                                    .clipped()
+                                    .cornerRadius(8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                                    )
                             }
+                            .buttonStyle(PlainButtonStyle())
+                        } else {
+                            Button(action: onPreview) {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.gray.opacity(0.2))
+                                    .frame(width: 60, height: 60)
+                                    .overlay(
+                                        Image(systemName: blueprint.isPDF ? "doc.text" : "photo")
+                                            .font(.title2)
+                                            .foregroundColor(.gray)
+                                    )
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(blueprint.fileName)
+                                .fontWeight(.medium)
+                                .foregroundColor(.primary)
                             
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
+                            Text(blueprint.formatFileSize())
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        .padding(12)
-                        .background(Color(.secondarySystemGroupedBackground))
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(blueprint.fileData != nil ? Color.green : Color.blue, lineWidth: 1)
-                        )
+                        
+                        Spacer()
+                        
+                        Button(action: onPreview) {
+                            Image(systemName: "eye")
+                                .font(.subheadline)
+                                .foregroundColor(.blue)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
+                    .padding(12)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .cornerRadius(8)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.green, lineWidth: 1)
+                    )
                 }
                 
                 // Floor Level and Manager Row
@@ -749,13 +756,98 @@ struct BlueprintFormCard: View {
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        .onAppear {
+            generateThumbnail()
+        }
+        .onChange(of: blueprint.fileData) { _ in
+            generateThumbnail()
+        }
+    }
+    
+    private func generateThumbnail() {
+        Task {
+            if let thumbnail = blueprint.generateThumbnail() {
+                await MainActor.run {
+                    self.thumbnail = thumbnail
+                }
+            }
+        }
     }
 }
 
-// MARK: - Image Picker
-struct ImagePicker: UIViewControllerRepresentable {
+// MARK: - File Preview Sheet
+struct FilePreviewSheet: View {
+    let blueprint: PendingBlueprint
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            VStack {
+                if blueprint.isPDF {
+                    PDFPreviewView(data: blueprint.fileData ?? Data())
+                } else if blueprint.isImage {
+                    ImagePreviewView(data: blueprint.fileData ?? Data())
+                } else {
+                    VStack {
+                        Image(systemName: "doc")
+                            .font(.system(size: 60))
+                            .foregroundColor(.gray)
+                        Text("Preview not available")
+                            .font(.headline)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .navigationTitle(blueprint.fileName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - PDF Preview View
+struct PDFPreviewView: View {
+    let data: Data
+    
+    var body: some View {
+        StandardizedPDFPreview(data: data)
+    }
+}
+
+// MARK: - Image Preview View
+struct ImagePreviewView: View {
+    let data: Data
+    @State private var image: UIImage?
+    
+    var body: some View {
+        Group {
+            if let image = image {
+                ScrollView([.horizontal, .vertical]) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .onAppear {
+            image = UIImage(data: data)
+        }
+    }
+}
+
+// MARK: - Multi Image Picker
+struct MultiImagePicker: UIViewControllerRepresentable {
     let sourceType: UIImagePickerController.SourceType
-    let onImageSelected: ([UIImage]) -> Void
+    let onImagesSelected: ([UIImage]) -> Void
     
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
@@ -773,15 +865,15 @@ struct ImagePicker: UIViewControllerRepresentable {
     }
     
     class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: ImagePicker
+        let parent: MultiImagePicker
         
-        init(_ parent: ImagePicker) {
+        init(_ parent: MultiImagePicker) {
             self.parent = parent
         }
         
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             if let image = info[.originalImage] as? UIImage {
-                parent.onImageSelected([image])
+                parent.onImagesSelected([image])
             }
             picker.dismiss(animated: true)
         }

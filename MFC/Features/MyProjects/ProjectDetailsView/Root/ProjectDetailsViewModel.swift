@@ -13,8 +13,15 @@ final class ProjectDetailsViewModel: ObservableObject {
     @Published private(set) var phases: [ProjectPhase] = []
     @Published private(set) var blueprints: [Blueprint] = []
     @Published private(set) var currentBlueprint: Blueprint? = nil {
-        didSet { Task { await loadCurrentFile() } }
+        didSet { 
+            if let blueprint = currentBlueprint {
+                // Persist the selected file
+                FileSelectionManager.shared.setLastOpenedFile(blueprintId: blueprint.id, for: project.id)
+            }
+            Task { await loadCurrentFile() } 
+        }
     }
+    @Published var selectedPhase: ProjectPhase? = nil
 
     // The file to be previewed by Viewfinder
     @Published private(set) var currentFile: ProjectFile? = nil
@@ -22,6 +29,7 @@ final class ProjectDetailsViewModel: ObservableObject {
     // Loading / error state
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var errorMessage: String? = nil
+    @Published private(set) var infoMessage: String? = nil
 
     // Services / cancellables
     private let blueprintService = BlueprintService() // Used only for signed URLs
@@ -47,7 +55,8 @@ final class ProjectDetailsViewModel: ObservableObject {
         if let cached = await ProjectDetailsCache.shared.cachedSnapshot(for: project.id) {
             self.phases = cached.phases
             self.blueprints = cached.blueprints.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            self.currentBlueprint = self.blueprints.first
+            // Try to restore the last opened file
+            self.currentBlueprint = getPreferredBlueprint(from: self.blueprints)
         }
 
         // 2. Always attempt to sync with backend to ensure freshness
@@ -55,7 +64,8 @@ final class ProjectDetailsViewModel: ObservableObject {
             let snapshot = try await ProjectDetailsCache.shared.sync(projectId: project.id)
             self.phases = snapshot.phases
             self.blueprints = snapshot.blueprints.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            self.currentBlueprint = self.blueprints.first
+            // Try to restore the last opened file after fresh data
+            self.currentBlueprint = getPreferredBlueprint(from: self.blueprints)
             isLoading = false
         } catch {
             isLoading = false
@@ -67,16 +77,80 @@ final class ProjectDetailsViewModel: ObservableObject {
     func refreshBlueprints(phaseId: UUID?) async throws {
         let bps = try await ProjectDetailsPort.IN.fetchBlueprints(projectId: project.id, phaseId: phaseId, showUnassigned: phaseId == nil)
         self.blueprints = bps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        self.currentBlueprint = bps.first
+        
+        #if DEBUG
+        print("[ViewModel] Refreshed blueprints for phase \(phaseId?.uuidString ?? "nil"), found \(bps.count) blueprints")
+        #endif
+        
+        // Preserve current blueprint if it still exists, otherwise use preferred selection
+        if let current = currentBlueprint,
+           let stillExists = bps.first(where: { $0.id == current.id }) {
+            currentBlueprint = stillExists
+            #if DEBUG
+            print("[ViewModel] Preserved current blueprint: \(stillExists.displayName)")
+            #endif
+        } else {
+            currentBlueprint = getPreferredBlueprint(from: bps)
+            #if DEBUG
+            print("[ViewModel] Selected new blueprint: \(currentBlueprint?.displayName ?? "none")")
+            #endif
+        }
+        
         // Update cache after fetching fresh blueprints for a specific phase
         await ProjectDetailsCache.shared.updateSnapshot(projectId: project.id, phases: self.phases, blueprints: bps)
+    }
+    
+    @MainActor
+    func refreshBlueprintsForSelectedPhase() async throws {
+        try await refreshBlueprints(phaseId: selectedPhase?.id)
+    }
+
+    // MARK: - File Selection Logic
+    private func getPreferredBlueprint(from blueprints: [Blueprint]) -> Blueprint? {
+        guard !blueprints.isEmpty else { return nil }
+        
+        #if DEBUG
+        print("[ViewModel] Selecting preferred blueprint from \(blueprints.count) blueprints")
+        #endif
+        
+        // 1. Try to restore the last opened file for this project
+        if let lastOpenedId = FileSelectionManager.shared.getLastOpenedFileId(for: project.id),
+           let lastOpened = blueprints.first(where: { $0.id == lastOpenedId }) {
+            #if DEBUG
+            print("[ViewModel] Restored last opened file: \(lastOpened.displayName)")
+            #endif
+            return lastOpened
+        }
+        
+        // 2. Fallback to first blueprint
+        let firstBlueprint = blueprints.first
+        #if DEBUG
+        print("[ViewModel] Using fallback to first blueprint: \(firstBlueprint?.displayName ?? "none")")
+        #endif
+        return firstBlueprint
     }
 
     // MARK: - Layer switching
     @MainActor
     func switchToLayer(_ blueprint: Blueprint) {
         guard blueprint.id != currentBlueprint?.id else { return }
+        
+        #if DEBUG
+        print("[ViewModel] Switching to layer: \(blueprint.displayName)")
+        #endif
+        
         currentBlueprint = blueprint
+        
+        // If the blueprint is in a different phase than the currently selected phase,
+        // update the selected phase to match
+        if let blueprintPhaseId = blueprint.phaseId,
+           selectedPhase?.id != blueprintPhaseId,
+           let matchingPhase = phases.first(where: { $0.id == blueprintPhaseId }) {
+            selectedPhase = matchingPhase
+            #if DEBUG
+            print("[ViewModel] Updated selected phase to match blueprint: \(matchingPhase.name)")
+            #endif
+        }
     }
 
     // MARK: - File generation for Viewfinder
@@ -102,6 +176,77 @@ final class ProjectDetailsViewModel: ObservableObject {
             self.currentFile = ProjectFile(url: url)
         } catch {
             self.errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Comprehensive refresh
+    @MainActor
+    func refreshAllData() async {
+        isLoading = true
+        errorMessage = nil
+        infoMessage = nil
+        
+        // Store previous state for change detection
+        let previousBlueprintIds = Set(blueprints.map { $0.id })
+        let previousBlueprintCount = blueprints.count
+        
+        do {
+            // 1. Force refresh phases and blueprints from backend (ignores cache timestamps)
+            let snapshot = try await ProjectDetailsCache.shared.forceSync(projectId: project.id)
+            self.phases = snapshot.phases
+            self.blueprints = snapshot.blueprints.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            
+            // 2. Clean up orphaned cached files
+            let existingBlueprintIds = Set(self.blueprints.map { $0.id })
+            await ProjectAssetCache.shared.cleanupOrphanedFiles(existingBlueprintIds: existingBlueprintIds)
+            
+            // 3. Detect and report changes
+            let currentBlueprintIds = Set(self.blueprints.map { $0.id })
+            let deletedIds = previousBlueprintIds.subtracting(currentBlueprintIds)
+            let addedIds = currentBlueprintIds.subtracting(previousBlueprintIds)
+            
+            if !deletedIds.isEmpty || !addedIds.isEmpty {
+                var changeMessage = ""
+                if !deletedIds.isEmpty {
+                    changeMessage += "\(deletedIds.count) file\(deletedIds.count == 1 ? "" : "s") removed"
+                }
+                if !addedIds.isEmpty {
+                    if !changeMessage.isEmpty { changeMessage += ", " }
+                    changeMessage += "\(addedIds.count) file\(addedIds.count == 1 ? "" : "s") added"
+                }
+                changeMessage += " from database"
+                
+                // Show change notification briefly
+                infoMessage = changeMessage
+                // Clear the message after 3 seconds
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000) // 3 seconds
+                    await MainActor.run {
+                        if self.infoMessage == changeMessage {
+                            self.infoMessage = nil
+                        }
+                    }
+                }
+            }
+            
+            // 4. Set current blueprint (preserve current if still exists, otherwise use preferred selection)
+            if let current = currentBlueprint,
+               let stillExists = blueprints.first(where: { $0.id == current.id }) {
+                currentBlueprint = stillExists
+            } else {
+                currentBlueprint = getPreferredBlueprint(from: blueprints)
+            }
+            
+            // 5. Force reload the current file
+            if let blueprint = currentBlueprint {
+                let url = try await blueprintService.forceReloadFileURL(for: blueprint)
+                self.currentFile = ProjectFile(url: url)
+            }
+            
+            isLoading = false
+        } catch {
+            isLoading = false
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -149,8 +294,17 @@ final class ProjectDetailsViewModel: ObservableObject {
     @MainActor
     func deleteBlueprint(_ blueprint: Blueprint) async {
         do {
+            // Check if we're deleting the currently open file
+            let isDeletingCurrentFile = currentBlueprint?.id == blueprint.id
+            
             try await blueprintService.deleteBlueprint(id: blueprint.id)
             try await refreshBlueprints(phaseId: phases.first?.id)
+            
+            // If we deleted the current file, clear the persistence
+            if isDeletingCurrentFile {
+                FileSelectionManager.shared.clearLastOpenedFile(for: project.id)
+            }
+            
             // If deleting from gallery, update galleryBlueprints
             if isShowingGallery {
                 galleryBlueprints.removeAll { $0.id == blueprint.id }
@@ -158,6 +312,18 @@ final class ProjectDetailsViewModel: ObservableObject {
                     isShowingGallery = false
                 }
             }
+        } catch {
+            await MainActor.run { self.errorMessage = error.localizedDescription }
+        }
+    }
+    
+    // MARK: - Move blueprint to phase
+    @MainActor
+    func moveBlueprint(_ blueprint: Blueprint, to phaseId: UUID?) async {
+        do {
+            try await blueprintService.moveBlueprint(blueprint, to: phaseId)
+            // Refresh the current phase view to reflect the change
+            try await refreshBlueprintsForSelectedPhase()
         } catch {
             await MainActor.run { self.errorMessage = error.localizedDescription }
         }
@@ -172,5 +338,10 @@ final class ProjectDetailsViewModel: ObservableObject {
     @MainActor
     func clearError() {
         errorMessage = nil
+    }
+    
+    @MainActor
+    func clearInfo() {
+        infoMessage = nil
     }
 }

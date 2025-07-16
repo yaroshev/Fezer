@@ -12,6 +12,10 @@ struct PDFMarkupToolbar: View {
     @State private var isCollapsed: Bool = false
     @State private var showingColorPicker = false
     @State private var showingStrokeWidthPicker = false
+    
+    // Drag gesture callback (provided by parent) so only handle triggers movement
+    let onDragChanged: ((DragGesture.Value) -> Void)?
+    let onDragEnded: (() -> Void)?
 
     var body: some View {
         Group {
@@ -46,13 +50,33 @@ struct PDFMarkupToolbar: View {
         let container = Group {
             if isVerticalLayout {
                 VStack(spacing: 0) {
+                    // Only the DragHandle should be draggable
                     DragHandle(isToolbarVertical: isVerticalLayout)
+                        .gesture(
+                            DragGesture()
+                                .onChanged { value in
+                                    onDragChanged?(value)
+                                }
+                                .onEnded { _ in
+                                    onDragEnded?()
+                                }
+                        )
                     scrollWrappedButtons
                     toolbarControls
                 }
             } else {
                 HStack(spacing: 0) {
+                    // Only the DragHandle should be draggable
                     DragHandle(isToolbarVertical: isVerticalLayout)
+                        .gesture(
+                            DragGesture()
+                                .onChanged { value in
+                                    onDragChanged?(value)
+                                }
+                                .onEnded { _ in
+                                    onDragEnded?()
+                                }
+                        )
                     scrollWrappedButtons
                     toolbarControls
                 }
@@ -345,7 +369,9 @@ struct PDFMarkupToolbar: View {
             selectedColor: .constant(.blue),
             strokeWidth: .constant(2.0),
             isVerticalLayout: .constant(false),
-            maxWidth: nil
+            maxWidth: nil,
+            onDragChanged: nil,
+            onDragEnded: nil
         )
     }
     .background(Color(.systemGray6))

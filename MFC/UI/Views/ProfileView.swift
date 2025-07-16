@@ -970,19 +970,10 @@ struct DocumentPreviewSheet: View {
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
                                     .frame(maxHeight: 300)
-                            } else if isPDF, let pdfDoc = PDFDocument(data: fileData) {
-                                TabView {
-                                    ForEach(0..<pdfDoc.pageCount, id: \.self) { index in
-                                        if let page = pdfDoc.page(at: index) {
-                                            Image(uiImage: renderPDFPage(page))
-                                                .resizable()
-                                                .aspectRatio(contentMode: .fit)
-                                        }
-                                    }
-                                }
-                                .frame(height: 300)
-                                .tabViewStyle(.page)
-                                .indexViewStyle(.page(backgroundDisplayMode: .always))
+                            } else if isPDF {
+                                StandardizedPDFPreview(data: fileData, fileName: credential.fileName)
+                                    .frame(height: 300)
+                                    .clipped()
                             } else {
                                 HStack {
                                     Spacer()
@@ -1126,20 +1117,7 @@ struct DocumentPreviewSheet: View {
         }
     }
     
-    private func renderPDFPage(_ page: PDFPage) -> UIImage {
-        let pageRect = page.bounds(for: .mediaBox)
-        let renderer = UIGraphicsImageRenderer(size: pageRect.size)
-        
-        return renderer.image { context in
-            UIColor.white.setFill()
-            context.fill(pageRect)
-            
-            context.cgContext.translateBy(x: 0, y: pageRect.size.height)
-            context.cgContext.scaleBy(x: 1.0, y: -1.0)
-            
-            page.draw(with: .mediaBox, to: context.cgContext)
-        }
-    }
+
     
     private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()

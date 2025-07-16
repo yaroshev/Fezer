@@ -64,4 +64,27 @@ actor ProjectAssetCache {
             try? fileManager.removeItem(at: candidate)
         }
     }
+    
+    /// Removes cached files for blueprints that no longer exist in the database.
+    /// Call this after refreshing project data to clean up orphaned files.
+    func cleanupOrphanedFiles(existingBlueprintIds: Set<UUID>) {
+        guard let urls = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) else { return }
+        
+        for url in urls {
+            let filename = url.lastPathComponent
+            // Extract blueprint ID from filename (format: "uuid-timestamp.ext")
+            let components = filename.split(separator: "-")
+            guard components.count >= 2,
+                  let blueprintIdString = components.first,
+                  let blueprintId = UUID(uuidString: String(blueprintIdString)) else {
+                continue
+            }
+            
+            // If this blueprint ID is not in the existing set, remove the file
+            if !existingBlueprintIds.contains(blueprintId) {
+                try? fileManager.removeItem(at: url)
+                print("🗑️ ProjectAssetCache: Removed orphaned file for blueprint \(blueprintId)")
+            }
+        }
+    }
 } 

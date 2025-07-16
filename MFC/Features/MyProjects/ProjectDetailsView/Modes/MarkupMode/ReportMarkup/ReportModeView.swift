@@ -16,28 +16,7 @@ struct ReportModeView: View {
     @State private var bottomBarIsVertical: Bool = false
     @State private var verticalToolbarSize: CGSize = .zero
     @State private var bottomToolbarSize: CGSize = .zero
-    @State private var verticalDragTranslation: CGSize = .zero
-    @State private var bottomDragTranslation: CGSize = .zero
-    @State private var verticalBarPositioned = false
-    @State private var bottomBarPositioned = false
-
-    // Helper to clamp offsets inside screen bounds
-    private func clampedOffset(current: CGSize, translation: CGSize, in geometry: GeometryProxy, toolbarSize: CGSize, insets: EdgeInsets) -> CGSize {
-        let fullSize = geometry.size
-        let newX = current.width + translation.width
-        let newY = current.height + translation.height
-
-        let halfW = toolbarSize.width / 2
-        let halfH = toolbarSize.height / 2
-
-        let minX = -fullSize.width/2 + halfW + insets.leading
-        let maxX = fullSize.width/2 - halfW - insets.trailing
-        let minY = -fullSize.height/2 + halfH + insets.top
-        let maxY = fullSize.height/2 - halfH - insets.bottom
-
-        return CGSize(width: min(max(newX, minX), maxX), height: min(max(newY, minY), maxY))
-    }
-
+    
     // Annotation management
     @State private var reportAnnotations: [ReportAnnotation] = []
     @State private var pdfAnnotations: [MarkupAnnotation] = []
@@ -47,36 +26,42 @@ struct ReportModeView: View {
     @State private var undoStack: [AnnotationState] = []
     @State private var redoStack: [AnnotationState] = []
     
-    // Drawing state
-    @GestureState private var dragStart: CGPoint? = nil
-    @GestureState private var dragCurrent: CGPoint? = nil
+    // Drawing state - using separate gesture state to avoid conflicts
+    @State private var isDrawing: Bool = false
+    @State private var drawingStartPoint: CGPoint = .zero
+    @State private var drawingCurrentPoint: CGPoint = .zero
+    
+    // Toolbar interaction state
+    @State private var isDraggingToolbar: Bool = false
     
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                // Main content area
+                // Main drawing area - only active when not dragging toolbar
                 Color.clear
                     .contentShape(Rectangle())
+                    .allowsHitTesting(isDrawingEnabled && !isDraggingToolbar)
                     .gesture(
-                        isDrawingEnabled ? drawingGesture(in: geometry) : nil
+                        isDrawingEnabled && !isDraggingToolbar ? 
+                        drawingGesture(in: geometry) : nil
                     )
                 
                 // Render existing annotations
                 ForEach(reportAnnotations) { annotation in
                     annotationShape(annotation, in: geometry.size)
                         .onTapGesture {
-                            if !isDrawingEnabled {
+                            if !isDrawingEnabled && !isDraggingToolbar {
                                 selectedAnnotation = annotation
                             }
                         }
                 }
                 
                 // Preview while drawing
-                if let start = dragStart, let current = dragCurrent {
+                if isDrawing {
                     annotationPreview(
                         tool: selectedReportTool,
-                        start: start,
-                        end: current,
+                        start: drawingStartPoint,
+                        end: drawingCurrentPoint,
                         color: selectedColor,
                         strokeWidth: strokeWidth
                     )
@@ -93,39 +78,29 @@ struct ReportModeView: View {
                     onUndo: performUndo,
                     onRedo: performRedo,
                     onClear: clearAllAnnotations,
-                    onDragChanged: { _ in }
+                    onDragChanged: { value in
+                        isDraggingToolbar = true
+                        let safe = geometry.safeAreaInsets
+                        let insets = EdgeInsets(top: safe.top + 44, leading: 8, bottom: safe.bottom + 100, trailing: 8)
+                        verticalToolbarOffset = clampedOffset(
+                            current: verticalToolbarOffset,
+                            translation: value.translation,
+                            in: geometry,
+                            toolbarSize: verticalToolbarSize,
+                            insets: insets
+                        )
+                    },
+                    onDragEnded: {
+                        isDraggingToolbar = false
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, geometry.safeAreaInsets.trailing + 8)
-                .padding(.bottom, geometry.safeAreaInsets.bottom + 56 + 16) // FAB diameter + padding
-                .offset(x: verticalToolbarOffset.width + verticalDragTranslation.width,
-                        y: verticalToolbarOffset.height + verticalDragTranslation.height)
+                .padding(.bottom, geometry.safeAreaInsets.bottom + 56 + 16)
+                .offset(x: verticalToolbarOffset.width, y: verticalToolbarOffset.height)
                 .onPreferenceChange(ToolbarSizePreferenceKey.self) { size in
-                    // Keep size for clamping during drag but don't reposition automatically
                     verticalToolbarSize = size
                 }
-                .gesture(
-                    DragGesture()
-                        .onChanged { value in
-                            let safe = geometry.safeAreaInsets
-                            let insets = EdgeInsets(top: safe.top + 44, leading: 8, bottom: safe.bottom + 100, trailing: 8)
-                            verticalDragTranslation = clampedOffset(current: .zero,
-                                                                   translation: value.translation,
-                                                                   in: geometry,
-                                                                   toolbarSize: verticalToolbarSize,
-                                                                   insets: insets)
-                        }
-                        .onEnded { value in
-                            let safe = geometry.safeAreaInsets
-                            let insets = EdgeInsets(top: safe.top + 44, leading: 8, bottom: safe.bottom + 100, trailing: 8)
-                            verticalToolbarOffset = clampedOffset(current: verticalToolbarOffset,
-                                                                  translation: value.translation,
-                                                                  in: geometry,
-                                                                  toolbarSize: verticalToolbarSize,
-                                                                  insets: insets)
-                            verticalDragTranslation = .zero
-                        }
-                )
                 
                 // Horizontal PDF markup toolbar (bottom)
                 VStack {
@@ -133,51 +108,47 @@ struct ReportModeView: View {
                     
                     let fabDiameter: CGFloat = 56
                     let fabTrailing: CGFloat = 16
-                    // Shorten bar width by an extra 10 pt (total 20 pt reduction) and reserve full padding on both ends
                     let extraShortening: CGFloat = 20
                     let maxBarWidth = geometry.size.width - (geometry.safeAreaInsets.trailing + fabDiameter + fabTrailing + 8 + extraShortening)
+                    
                     PDFMarkupToolbar(
                         selectedTool: $selectedPDFTool,
                         selectedColor: $selectedColor,
                         strokeWidth: $strokeWidth,
                         isVerticalLayout: $bottomBarIsVertical,
-                        maxWidth: maxBarWidth
+                        maxWidth: maxBarWidth,
+                        onDragChanged: { value in
+                            isDraggingToolbar = true
+                            let safe = geometry.safeAreaInsets
+                            let insets = EdgeInsets(top: 8, leading: 8, bottom: safe.bottom + 8, trailing: safe.trailing + 100)
+                            bottomToolbarOffset = clampedOffset(
+                                current: bottomToolbarOffset,
+                                translation: value.translation,
+                                in: geometry,
+                                toolbarSize: bottomToolbarSize,
+                                insets: insets
+                            )
+                        },
+                        onDragEnded: {
+                            isDraggingToolbar = false
+                        }
                     )
-                    .offset(x: bottomToolbarOffset.width + bottomDragTranslation.width, y: bottomToolbarOffset.height + bottomDragTranslation.height)
-                    .onPreferenceChange(ToolbarSizePreferenceKey.self) { bottomToolbarSize = $0
-                        if !bottomBarPositioned {
+                    .offset(x: bottomToolbarOffset.width, y: bottomToolbarOffset.height)
+                    .onPreferenceChange(ToolbarSizePreferenceKey.self) { size in
+                        bottomToolbarSize = size
+                        if bottomToolbarOffset == .zero {
                             let fabDiameter: CGFloat = 56
                             let fabTrailing: CGFloat = 16
                             let leadingPadding: CGFloat = 8
-
-                            // Absolute X coordinates using top-left origin
+                            
                             let leftScreenEdge: CGFloat = geometry.safeAreaInsets.leading + leadingPadding
                             let fabLeftEdge: CGFloat = geometry.size.width - (geometry.safeAreaInsets.trailing + fabDiameter + fabTrailing)
-
-                            // Desired center X for the toolbar (top-left origin)
                             let desiredCenterX = (leftScreenEdge + fabLeftEdge) / 2
-
-                            // Convert to offset from geometry center (since ZStack places child at center by default)
                             let offsetX = desiredCenterX - geometry.size.width / 2
-
+                            
                             bottomToolbarOffset = CGSize(width: offsetX, height: 0)
-                            bottomBarPositioned = true
                         }
                     }
-                    .gesture(
-                        DragGesture()
-                            .onChanged { value in
-                                let safe = geometry.safeAreaInsets
-                                let insets = EdgeInsets(top: 8, leading: 8, bottom: safe.bottom + 8, trailing: safe.trailing + 100)
-                                bottomDragTranslation = clampedOffset(current: .zero, translation: value.translation, in: geometry, toolbarSize: bottomToolbarSize, insets: insets)
-                            }
-                            .onEnded { value in
-                                let safe = geometry.safeAreaInsets
-                                let insets = EdgeInsets(top: 8, leading: 8, bottom: safe.bottom + 8, trailing: safe.trailing + 100)
-                                bottomToolbarOffset = clampedOffset(current: bottomToolbarOffset, translation: value.translation, in: geometry, toolbarSize: bottomToolbarSize, insets: insets)
-                                bottomDragTranslation = .zero
-                            }
-                    )
                 }
             }
         }
@@ -185,49 +156,24 @@ struct ReportModeView: View {
         .onAppear {
             setupInitialState()
         }
-        // Ensure toolbars always stay inside the visible bounds when their layout changes
-        // (Temporarily removed due to scope issues)
-        /*
-        .onChange(of: verticalBarIsVertical) { _ in
-            let safe = geometry.safeAreaInsets
-            let insets = EdgeInsets(top: safe.top + 44, leading: 8, bottom: safe.bottom + 100, trailing: 8)
-            verticalToolbarOffset = clampedOffset(current: verticalToolbarOffset, translation: .zero, in: geometry, toolbarSize: verticalToolbarSize, insets: insets)
-        }
-        .onChange(of: verticalToolbarSize) { _ in
-            let safe = geometry.safeAreaInsets
-            let insets = EdgeInsets(top: safe.top + 44, leading: 8, bottom: safe.bottom + 100, trailing: 8)
-            verticalToolbarOffset = clampedOffset(current: verticalToolbarOffset, translation: .zero, in: geometry, toolbarSize: verticalToolbarSize, insets: insets)
-        }
-        .onChange(of: bottomBarIsVertical) { _ in
-            let safe = geometry.safeAreaInsets
-            let insets = EdgeInsets(top: 8, leading: 8, bottom: safe.bottom + 8, trailing: safe.trailing + 100)
-            bottomToolbarOffset = clampedOffset(current: bottomToolbarOffset, translation: .zero, in: geometry, toolbarSize: bottomToolbarSize, insets: insets)
-        }
-        .onChange(of: bottomToolbarSize) { _ in
-            let safe = geometry.safeAreaInsets
-            let insets = EdgeInsets(top: 8, leading: 8, bottom: safe.bottom + 8, trailing: safe.trailing + 100)
-            bottomToolbarOffset = clampedOffset(current: bottomToolbarOffset, translation: .zero, in: geometry, toolbarSize: bottomToolbarSize, insets: insets)
-        }
-        */
     }
     
     // MARK: - Drawing Gesture
     private func drawingGesture(in geometry: GeometryProxy) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .updating($dragStart) { value, state, _ in
-                if state == nil {
-                    state = value.startLocation
+            .onChanged { value in
+                if !isDrawing {
+                    isDrawing = true
+                    drawingStartPoint = value.startLocation
                 }
-            }
-            .updating($dragCurrent) { value, state, _ in
-                state = value.location
+                drawingCurrentPoint = value.location
             }
             .onEnded { value in
                 let startLocation = value.startLocation
                 let endLocation = value.location
                 let distance = hypot(endLocation.x - startLocation.x, endLocation.y - startLocation.y)
                 
-                // Normalize coordinates
+                // Normalize coordinates to 0-1 range
                 let startNormalized = CGPoint(
                     x: startLocation.x / geometry.size.width,
                     y: startLocation.y / geometry.size.height
@@ -244,6 +190,11 @@ struct ReportModeView: View {
                     end: endNormalized,
                     distance: distance
                 )
+                
+                // Reset drawing state
+                isDrawing = false
+                drawingStartPoint = .zero
+                drawingCurrentPoint = .zero
             }
     }
     
@@ -561,6 +512,23 @@ struct ReportModeView: View {
         let unitY = dx / length
         
         return CGVector(dx: unitX * distance, dy: unitY * distance)
+    }
+    
+    // Helper to clamp offsets inside screen bounds
+    private func clampedOffset(current: CGSize, translation: CGSize, in geometry: GeometryProxy, toolbarSize: CGSize, insets: EdgeInsets) -> CGSize {
+        let fullSize = geometry.size
+        let newX = current.width + translation.width
+        let newY = current.height + translation.height
+
+        let halfW = toolbarSize.width / 2
+        let halfH = toolbarSize.height / 2
+
+        let minX = -fullSize.width/2 + halfW + insets.leading
+        let maxX = fullSize.width/2 - halfW + insets.trailing
+        let minY = -fullSize.height/2 + halfH + insets.top
+        let maxY = fullSize.height/2 - halfH + insets.bottom
+
+        return CGSize(width: min(max(newX, minX), maxX), height: min(max(newY, minY), maxY))
     }
     
     // MARK: - Undo/Redo Management

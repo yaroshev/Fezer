@@ -225,4 +225,29 @@ class BlueprintService: ObservableObject {
         await ProjectAssetCache.shared.removeAll(for: blueprint.id)
         return try await getCachedFileURL(for: blueprint)
     }
+    
+    // MARK: - Move Blueprint to Phase
+    /// Move a blueprint to a different phase by updating its phaseId
+    func moveBlueprint(_ blueprint: Blueprint, to phaseId: UUID?) async throws {
+        let update = ProjectDrawingUpdate(phaseId: phaseId)
+        let updatedDrawing = try await projectDrawingService.updateDrawing(id: blueprint.id, update: update)
+        
+        // Update local state if needed
+        await MainActor.run {
+            if case .loaded(let blueprints) = blueprintState {
+                let updated = blueprints.map { bp in
+                    if bp.id == blueprint.id {
+                        return Blueprint(from: updatedDrawing)
+                    }
+                    return bp
+                }
+                blueprintState = .loaded(updated)
+                
+                // Update current blueprint if it was the one moved
+                if currentBlueprint?.id == blueprint.id {
+                    currentBlueprint = Blueprint(from: updatedDrawing)
+                }
+            }
+        }
+    }
 } 

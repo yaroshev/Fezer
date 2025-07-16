@@ -24,8 +24,8 @@ struct ProjectDetailsView: View {
     var body: some View {
         ZStack(alignment: .top) {
             // Header: Animate slide up in clear mode
-            ProjectDetailsHeader(title: viewModel.project.name) {
-                Task { await viewModel.forceReloadCurrentLayer() }
+            ProjectDetailsHeader(title: viewModel.project.name, isLoading: viewModel.isLoading) {
+                Task { await viewModel.refreshAllData() }
             }
                 .offset(y: viewModel.modeManager.activeMode == .clear ? -60 : 0)
                 .opacity(viewModel.modeManager.activeMode == .clear ? 0 : 1)
@@ -80,10 +80,13 @@ struct ProjectDetailsView: View {
             }
 
             // Pages sidebar overlay when in Pages mode
-            if viewModel.modeManager.activeMode == .pages {
-                PagesModeView()
-                    .environmentObject(viewModel)
-                    .transition(.opacity)
+            Group {
+                if viewModel.modeManager.activeMode == .pages {
+                    PagesModeView()
+                        .environmentObject(viewModel)
+                        .transition(.move(edge: .trailing))
+                        .zIndex(1000)
+                }
             }
 
             // PM mode no longer uses a full-screen overlay – components inserted via safeAreaInset
@@ -109,8 +112,10 @@ struct ProjectDetailsView: View {
             }
 
             // Mode toggle FAB – always visible if there are blueprints
-            if !viewModel.blueprints.isEmpty && viewModel.modeManager.activeMode != .pages {
+            if !viewModel.blueprints.isEmpty {
                 ModeToggleButton(activeMode: $viewModel.modeManager.activeMode, isExpanded: $isModeMenuExpanded)
+                    .opacity(viewModel.modeManager.activeMode == .pages ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.2), value: viewModel.modeManager.activeMode)
             }
 
             // Inline error banner (appears at the very top)
@@ -126,6 +131,35 @@ struct ProjectDetailsView: View {
                         Spacer()
                         Button(role: .cancel) {
                             withAnimation { viewModel.clearError() }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(12)
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(200)
+            }
+            
+            // Inline info banner (appears at the very top)
+            if let info = viewModel.infoMessage {
+                VStack {
+                    HStack(spacing: 8) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(.blue)
+                        Text(info)
+                            .font(.subheadline)
+                            .foregroundColor(.primary)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Button(role: .cancel) {
+                            withAnimation { viewModel.clearInfo() }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundColor(.secondary)
@@ -200,6 +234,7 @@ struct ProjectDetailsView: View {
 private struct ProjectDetailsHeader: View {
     @Environment(\.presentationMode) private var presentationMode
     let title: String
+    let isLoading: Bool
     let onReload: () -> Void
 
     var body: some View {
@@ -216,10 +251,18 @@ private struct ProjectDetailsHeader: View {
                 Spacer()
 
                 Button(action: onReload) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.accentColor)
+                    if isLoading {
+                        ProgressView()
+                            .progressViewStyle(.circular)
+                            .scaleEffect(0.8)
+                            .tint(.accentColor)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundColor(.accentColor)
+                    }
                 }
+                .disabled(isLoading)
             }
 
             HStack {

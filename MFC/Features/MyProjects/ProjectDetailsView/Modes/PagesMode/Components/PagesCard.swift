@@ -7,6 +7,7 @@ struct PagesCard: View {
     let cardWidth: CGFloat
     let action: () -> Void
     var longPressAction: (() -> Void)? = nil
+    var onMove: (() -> Void)? = nil
 
     @State private var thumbnail: Image? = nil
     @State private var isLoading = false
@@ -69,16 +70,19 @@ struct PagesCard: View {
             .shadow(color: .black.opacity(0.08), radius: 3, x: 0, y: 2)
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
-                showEditCue = true
-                longPressAction?()
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
-                    withAnimation { showEditCue = false }
-                }
+        .contextMenu {
+            Button(action: {
+                onMove?()
+            }) {
+                Label("Move to Phase", systemImage: "arrow.up.arrow.down")
             }
-        )
+            
+            Button(action: {
+                longPressAction?()
+            }) {
+                Label("View Revisions", systemImage: "square.stack.3d.up")
+            }
+        }
         .task { await loadThumbnail() }
     }
 

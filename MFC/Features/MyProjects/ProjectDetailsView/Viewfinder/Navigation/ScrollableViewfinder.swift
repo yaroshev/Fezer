@@ -27,7 +27,6 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
     private let contentContainer = UIView() // Hosts the renderer's view
 
     // MARK: - State
-    private var rotationAngle: CGFloat = 0 // Radians
     private var needsInitialFit = false
 
     // MARK: - Init
@@ -67,8 +66,8 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         doubleTap.numberOfTapsRequired = 2
         scrollView.addGestureRecognizer(doubleTap)
 
-        let rotationGesture = UIRotationGestureRecognizer(target: self, action: #selector(handleRotation(_:)))
-        addGestureRecognizer(rotationGesture)
+        // Note: Rotation gesture removed to prevent conflicts with PDF viewing
+        // Users can still rotate the device for landscape viewing
 
         // Accessibility
         isAccessibilityElement = true
@@ -82,8 +81,6 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
     func displayContent(_ view: UIView) {
         // Clean slate
         contentContainer.subviews.forEach { $0.removeFromSuperview() }
-        rotationAngle = 0
-        contentContainer.transform = .identity
 
         // Attach new content
         view.frame = contentContainer.bounds
@@ -106,10 +103,8 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         setNeedsLayout()
     }
 
-    /// Programmatically resets zoom & rotation to the initial “fit” state.
+    /// Programmatically resets zoom to the initial "fit" state.
     func resetView(animated: Bool = true) {
-        rotationAngle = 0
-        contentContainer.transform = .identity
         recalculateFitZoom()
         if animated {
             UIView.animate(withDuration: 0.25) { self.centerContentIfNeeded() }
@@ -130,10 +125,10 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
 
     // MARK: - Gestures
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-        // Toggle between fit and 3× zoom.
+        // Toggle between fit and 2× zoom for better UX
         let targetZoom: CGFloat
         if abs(scrollView.zoomScale - scrollView.minimumZoomScale) < 0.01 {
-            targetZoom = min(scrollView.maximumZoomScale, scrollView.minimumZoomScale * 3)
+            targetZoom = min(scrollView.maximumZoomScale, scrollView.minimumZoomScale * 2)
         } else {
             targetZoom = scrollView.minimumZoomScale
         }
@@ -142,32 +137,7 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    @objc private func handleRotation(_ gesture: UIRotationGestureRecognizer) {
-        switch gesture.state {
-        case .began:
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case .changed:
-            rotationAngle += gesture.rotation
-            gesture.rotation = 0
-            contentContainer.transform = CGAffineTransform(rotationAngle: rotationAngle)
-            adjustContentSizeAfterRotation()
-        case .ended, .cancelled:
-            // Optionally snap to 90-degree increments for nicer docs/images.
-            let snap = CGFloat.pi / 2
-            let remainder = rotationAngle.truncatingRemainder(dividingBy: snap)
-            if abs(remainder) > snap / 4 {
-                rotationAngle += (rotationAngle > 0 ? snap - remainder : -snap - remainder)
-            } else {
-                rotationAngle -= remainder
-            }
-            UIView.animate(withDuration: 0.2) {
-                self.contentContainer.transform = CGAffineTransform(rotationAngle: self.rotationAngle)
-                self.adjustContentSizeAfterRotation()
-            }
-        default: break
-        }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    }
+
 
     // MARK: - UIScrollViewDelegate
     public func viewForZooming(in scrollView: UIScrollView) -> UIView? { contentContainer }
@@ -179,13 +149,15 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
+    
+
 
     // MARK: - Helpers
     private func recalculateFitZoom() {
-        // Guard against cases where the view hasn’t been laid out yet – bounds may
+        // Guard against cases where the view hasn't been laid out yet – bounds may
         // still be .zero during the initial load cycle which would make scale
         // calculations blow up (division by zero → NaN → crash when setting
-        // contentOffset). We’ll retry on the next layout pass once bounds are set.
+        // contentOffset). We'll retry on the next layout pass once bounds are set.
         guard contentContainer.bounds.size != .zero,
               bounds.width > 0, bounds.height > 0 else { return }
         let widthScale = bounds.width / contentContainer.bounds.width
@@ -197,15 +169,13 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         case .contain:
             fitScale = min(widthScale, heightScale, 1.0)
         case .coverHeight:
-            // Allow scaling up if content is shorter than viewport
+            // Fill height while preserving aspect ratio
             fitScale = min(heightScale, scrollView.maximumZoomScale)
         case .coverWidth:
             fitScale = min(widthScale, scrollView.maximumZoomScale)
         }
-        // Determine how far the user can zoom out. For coverHeight/coverWidth we
-        // allow zoom-out to the smaller dimension (so they can see the full
-        // width or height respectively).
-        let naturalMinScale = min(widthScale, heightScale, 1.0)
+        // Allow zoom out to see full content in both dimensions
+        let naturalMinScale = min(widthScale, heightScale, 0.1)
 
         // Prevent pathological values – UIScrollView will crash if we pass 0/NaN.
         let clampedFitScale = max(fitScale, 0.01)
@@ -215,7 +185,7 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         scrollView.setZoomScale(clampedFitScale, animated: false)
 
         // After applying the fit zoom we want to show the centre of the content
-        // rather than the top-left corner so that users see the page “framed”
+        // rather than the top-left corner so that users see the page "framed"
         // instead of an arbitrary edge. We calculate the visible region size in
         // un-scaled (content) coordinates and offset to its midpoint.
         let visibleWidth = bounds.width / clampedFitScale
@@ -250,26 +220,22 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
         scrollView.zoom(to: rect, animated: animated)
     }
 
-    private func adjustContentSizeAfterRotation() {
-        // After rotation the bounding box size changes → update scrollView contentSize.
-        let rotatedBounds = contentContainer.bounds.applying(contentContainer.transform)
-        scrollView.contentSize = CGSize(width: abs(rotatedBounds.size.width),
-                                        height: abs(rotatedBounds.size.height))
-        centerContentIfNeeded()
-    }
+
+    
+
 
     // MARK: - Dynamic content updates
-    /// Call this when the underlying content’s dimensions become known *after* the
+    /// Call this when the underlying content's dimensions become known *after* the
     /// initial display (e.g. after an image or PDF finishes loading). The view will
     /// resize the container, update the scroll-view content size, and recompute the
-    /// fit-to-screen zoom if the user hasn’t interacted yet.
+    /// fit-to-screen zoom if the user hasn't interacted yet.
     public func updateContentSize(to newSize: CGSize) {
         guard newSize != .zero, newSize != contentContainer.bounds.size else { return }
 
         contentContainer.frame.size = newSize
         scrollView.contentSize = newSize
 
-        // If the user hasn’t zoomed yet (we’re still at min scale), update fit zoom.
+        // If the user hasn't zoomed yet (we're still at min scale), update fit zoom.
         if abs(scrollView.zoomScale - scrollView.minimumZoomScale) < 0.01 {
             recalculateFitZoom()
         }
@@ -280,4 +246,4 @@ public final class ScrollableViewfinder: UIView, UIScrollViewDelegate {
     /// Exposes the underlying scroll view for unit testing purposes.
     var _testScrollView: UIScrollView { scrollView }
 #endif
-} 
+}
