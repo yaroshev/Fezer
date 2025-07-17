@@ -40,12 +40,12 @@ struct PagesGrid: View {
                     ) {
                         ForEach(items) { display in
                             PagesCard(model: display, cardWidth: cardWidth) {
-                                // Switch to the selected file and activate markup mode
+                                // Switch to the selected file and clear the mode
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                     viewModel.switchToLayer(display.blueprint)
                                 }
-                                // Switch to markup mode to show the file
-                                withAnimation { viewModel.modeManager.activeMode = .markup }
+                                // Set mode to none after selecting a page
+                                withAnimation { viewModel.modeManager.activeMode = .none }
                             } longPressAction: {
                                 viewModel.presentRevisionGallery(for: display.blueprint)
                             } onMove: {

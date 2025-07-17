@@ -14,7 +14,11 @@ struct PagesModeView: View {
                 Rectangle()
                     .fill(.thinMaterial)
                     .opacity(0.6)
-                    .onTapGesture { close() }
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                            close()
+                        }
+                    }
                     .transition(.opacity)
                 
                 // Content area - no overlay
@@ -167,6 +171,8 @@ struct PagesModeView: View {
     }
 
     private func close() {
-        viewModel.modeManager.activeMode = .none
+        withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+            viewModel.modeManager.activeMode = .none
+        }
     }
 } 

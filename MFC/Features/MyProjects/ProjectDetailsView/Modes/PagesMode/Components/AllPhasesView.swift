@@ -87,7 +87,8 @@ struct AllPhasesView: View {
                             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                 viewModel.switchToLayer(blueprint)
                             }
-                            withAnimation { viewModel.modeManager.activeMode = .markup }
+                            // Set mode to none after selecting a page
+                            withAnimation { viewModel.modeManager.activeMode = .none }
                         },
                         onPageLongPress: { blueprint in
                             viewModel.presentRevisionGallery(for: blueprint)
@@ -116,7 +117,8 @@ struct AllPhasesView: View {
                                 withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                                     viewModel.switchToLayer(blueprint)
                                 }
-                                withAnimation { viewModel.modeManager.activeMode = .markup }
+                                // Set mode to none after selecting a page
+                                withAnimation { viewModel.modeManager.activeMode = .none }
                             },
                             onPageLongPress: { blueprint in
                                 viewModel.presentRevisionGallery(for: blueprint)

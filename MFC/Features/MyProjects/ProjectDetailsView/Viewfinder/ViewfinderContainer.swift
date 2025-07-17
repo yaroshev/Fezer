@@ -9,11 +9,12 @@ public struct ViewfinderContainer: UIViewControllerRepresentable {
     }
 
     public func makeUIViewController(context: Context) -> UIViewController {
-        return ViewfinderViewController(file: file)
+        return FileViewerViewController(file: file)
     }
 
     public func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
-        guard let vc = uiViewController as? ViewfinderViewController else { return }
-        vc.updateFile(file)
+        if let viewer = uiViewController as? FileViewerViewController {
+            viewer.updateFile(file)
+        }
     }
 } 

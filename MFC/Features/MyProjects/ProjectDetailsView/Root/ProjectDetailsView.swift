@@ -27,6 +27,7 @@ struct ProjectDetailsView: View {
             ProjectDetailsHeader(title: viewModel.project.name, isLoading: viewModel.isLoading) {
                 Task { await viewModel.refreshAllData() }
             }
+                .environmentObject(viewModel)
                 .offset(y: viewModel.modeManager.activeMode == .clear ? -60 : 0)
                 .opacity(viewModel.modeManager.activeMode == .clear ? 0 : 1)
                 .animation(.spring(response: 0.45, dampingFraction: 0.85), value: viewModel.modeManager.activeMode)
@@ -84,7 +85,10 @@ struct ProjectDetailsView: View {
                 if viewModel.modeManager.activeMode == .pages {
                     PagesModeView()
                         .environmentObject(viewModel)
-                        .transition(.move(edge: .trailing))
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .trailing),
+                            removal: .move(edge: .trailing)
+                        ))
                         .zIndex(1000)
                 }
             }
@@ -114,6 +118,7 @@ struct ProjectDetailsView: View {
             // Mode toggle FAB – always visible if there are blueprints
             if !viewModel.blueprints.isEmpty {
                 ModeToggleButton(activeMode: $viewModel.modeManager.activeMode, isExpanded: $isModeMenuExpanded)
+                    .environmentObject(viewModel)
                     .opacity(viewModel.modeManager.activeMode == .pages ? 0 : 1)
                     .animation(.easeInOut(duration: 0.2), value: viewModel.modeManager.activeMode)
             }
@@ -233,6 +238,9 @@ struct ProjectDetailsView: View {
 
 private struct ProjectDetailsHeader: View {
     @Environment(\.presentationMode) private var presentationMode
+    @EnvironmentObject var viewModel: ProjectDetailsViewModel
+    // Access the global list of projects so we can present them in a menu
+    @ObservedObject private var projectManager = ProjectManager.shared
     let title: String
     let isLoading: Bool
     let onReload: () -> Void
@@ -240,7 +248,16 @@ private struct ProjectDetailsHeader: View {
     var body: some View {
         ZStack {
             HStack {
-                Button(action: { presentationMode.wrappedValue.dismiss() }) {
+                Button(action: {
+                    // If in Pages mode, exit Pages mode instead of dismissing
+                    if viewModel.modeManager.activeMode == .pages {
+                        withAnimation {
+                            viewModel.modeManager.activeMode = .none
+                        }
+                    } else {
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundColor(.accentColor)
@@ -267,11 +284,32 @@ private struct ProjectDetailsHeader: View {
 
             HStack {
                 Spacer()
-                Text(title)
-                    .font(.system(size: 18, weight: .semibold))
+                // Centre title with dropdown menu for project switching
+                Menu {
+                    // List all projects – the current project will be shown disabled
+                    ForEach(projectManager.projects) { project in
+                        Button {
+                            viewModel.switchProject(to: project)
+                        } label: {
+                            if project.id == viewModel.project.id {
+                                Label(project.name, systemImage: "checkmark")
+                            } else {
+                                Text(project.name)
+                            }
+                        }
+                        .disabled(project.id == viewModel.project.id)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(title)
+                            .font(.system(size: 18, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
                     .foregroundColor(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                }
                 Spacer()
             }
         }
@@ -280,6 +318,11 @@ private struct ProjectDetailsHeader: View {
         .background(Color(.systemBackground))
         .overlay(Divider(), alignment: .bottom)
         .zIndex(100)
+        .task {
+            if projectManager.projects.isEmpty {
+                await projectManager.loadProjects()
+            }
+        }
     }
 }
 

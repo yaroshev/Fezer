@@ -32,11 +32,18 @@ struct ReportAnnotationOverlay: View {
                 // Render existing annotations
                 ForEach(annotations) { annotation in
                     annotationView(annotation, in: geometry.size)
+                        .gesture(
+                            DragGesture()
+                                .onEnded { value in
+                                    // Allow dragging the whole annotation when not currently drawing
+                                    if !isDrawingEnabled {
+                                        moveAnnotation(id: annotation.id, translation: value.translation, in: geometry.size)
+                                    }
+                                }
+                        )
                         .onTapGesture {
-                            if !isDrawingEnabled {
-                                selectedAnnotation = annotation
-                                onAnnotationTapped(annotation)
-                            }
+                            selectedAnnotation = annotation
+                            onAnnotationTapped(annotation)
                         }
                 }
                 
@@ -551,6 +558,34 @@ struct ReportAnnotationOverlay: View {
         
         annotations[index] = updatedAnnotation
         onAnnotationUpdated(updatedAnnotation)
+    }
+
+    // NEW: Moves the entire annotation by an offset produced from a drag gesture
+    private func moveAnnotation(id: UUID, translation: CGSize, in size: CGSize) {
+        guard let index = annotations.firstIndex(where: { $0.id == id }) else { return }
+
+        // Convert pixel translation into normalised (0-1) offset
+        let dx = translation.width / size.width
+        let dy = translation.height / size.height
+
+        var updated = annotations[index]
+        updated.startPoint.x = max(0, min(1, updated.startPoint.x + dx))
+        updated.startPoint.y = max(0, min(1, updated.startPoint.y + dy))
+
+        if var end = updated.endPoint {
+            end.x = max(0, min(1, end.x + dx))
+            end.y = max(0, min(1, end.y + dy))
+            updated.endPoint = end
+        }
+
+        if !updated.points.isEmpty {
+            updated.points = updated.points.map { pt in
+                CGPoint(x: max(0, min(1, pt.x + dx)), y: max(0, min(1, pt.y + dy)))
+            }
+        }
+
+        annotations[index] = updated
+        onAnnotationUpdated(updated)
     }
 }
 

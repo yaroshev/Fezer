@@ -42,6 +42,15 @@ final class ProjectDetailsViewModel: ObservableObject {
     init(project: Project, modeManager: ModeManager) {
         self.project = project
         self.modeManager = modeManager
+        
+        // Forward mode manager changes to this view model so views update when the active mode changes
+        modeManager.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
+
         Task { await loadInitialData() }
         // Listen for global events / errors here later
     }
@@ -343,5 +352,27 @@ final class ProjectDetailsViewModel: ObservableObject {
     @MainActor
     func clearInfo() {
         infoMessage = nil
+    }
+
+    // MARK: - Project switching
+    /// Switches the view model to display a different project and reloads all related data.
+    /// - Parameter newProject: The project the user selected to switch to.
+    @MainActor
+    func switchProject(to newProject: Project) {
+        // If the user selected the same project we are already on, do nothing.
+        guard newProject.id != project.id else { return }
+
+        // Reset state before loading the new project
+        project = newProject
+        phases = []
+        blueprints = []
+        currentBlueprint = nil
+        selectedPhase = nil
+        currentFile = nil
+        errorMessage = nil
+        infoMessage = nil
+
+        // Kick off a fresh load for the newly-selected project
+        Task { await loadInitialData() }
     }
 }

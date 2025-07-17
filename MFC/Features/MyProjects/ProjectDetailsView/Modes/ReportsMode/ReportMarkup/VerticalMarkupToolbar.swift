@@ -36,17 +36,10 @@ struct VerticalMarkupToolbar: View {
     // NEW: Extracted full toolbar content from existing implementation
     private var fullToolbar: some View {
         let buttons: some View = VStackOrHStack(vertical: isVerticalLayout, spacing: 16) {
-            ForEach(ReportMarkupTool.allCases) { tool in
+            ForEach([ReportMarkupTool.pin, .line, .square, .circle, .arrow, .freehand, .text, .measure]) { tool in
                 toolButton(for: tool)
             }
-            Divider().frame(maxWidth: isVerticalLayout ? 40 : 1, maxHeight: isVerticalLayout ? 1 : 40).background(Color.primary.opacity(0.2))
-            drawingModeButton
-            Divider().frame(maxWidth: isVerticalLayout ? 40 : 1, maxHeight: isVerticalLayout ? 1 : 40).background(Color.primary.opacity(0.2))
-            VStackOrHStack(vertical: isVerticalLayout, spacing: 16) {
-                actionButton(systemImage: "arrow.uturn.backward", color: .blue, action: onUndo)
-                actionButton(systemImage: "arrow.uturn.forward", color: .blue, action: onRedo)
-                actionButton(systemImage: "trash", color: .red, action: onClear)
-            }
+            // Removed drawingModeButton and action buttons per new design – those live in TopReportToolbar now.
         }
 
         let scrollWrappedButtons: some View = {
@@ -179,6 +172,9 @@ struct VerticalMarkupToolbar: View {
     private func toolButton(for tool: ReportMarkupTool) -> some View {
         Button {
             selectedTool = tool
+            // Reset drawing parameters to tool defaults to ensure visibility
+            strokeWidth = tool.strokeWidth
+            selectedColor = tool.defaultColor
             isDrawingEnabled = true
         } label: {
             VStack(spacing: 4) {
@@ -210,53 +206,10 @@ struct VerticalMarkupToolbar: View {
     }
     
     // MARK: - Drawing Mode Button
-    @ViewBuilder
-    private var drawingModeButton: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                isDrawingEnabled.toggle()
-            }
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(isDrawingEnabled ? Color.blue : Color.green)
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                    )
-                    .shadow(color: (isDrawingEnabled ? Color.blue : Color.green).opacity(0.3), radius: 4, x: 0, y: 2)
-                
-                Image(systemName: isDrawingEnabled ? "hand.draw" : "hand.point.up.left")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(.white)
-            }
-        }
-        .buttonStyle(.plain)
-        .help(isDrawingEnabled ? "Switch to Selection Mode" : "Switch to Drawing Mode")
-    }
+    // (Removed – now part of TopReportToolbar)
     
     // MARK: - Action Button
-    @ViewBuilder
-    private func actionButton(systemImage: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.systemBackground).opacity(0.9))
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(color.opacity(0.2), lineWidth: 1)
-                    )
-                    .shadow(color: color.opacity(0.2), radius: 3, x: 0, y: 1)
-                
-                Image(systemName: systemImage)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(color)
-            }
-        }
-        .buttonStyle(.plain)
-    }
+    // (Removed – undo/redo/clear now part of TopReportToolbar)
 }
 
 // MARK: - Preview

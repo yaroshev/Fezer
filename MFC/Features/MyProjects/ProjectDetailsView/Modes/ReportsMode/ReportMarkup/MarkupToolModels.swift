@@ -193,13 +193,24 @@ struct ReportAnnotation: Identifiable, Hashable {
     var beforeImage: UIImage?
     var afterImage: UIImage?
     var progress: Double = 0.0
+
+    // NEW: Additional metadata for comprehensive reporting
+    var attachments: [URL] = []            // Associated supporting documents
+    var startDate: Date? = nil             // Planned/actual start date
+    var finishDate: Date? = nil            // Actual finish date
+    var expectedFinishDate: Date? = nil    // Expected finish, if delayed
+    var delayReason: String = ""           // Explanation for delays
+
+    var blueprintId: UUID? = nil // NEW – indicates which blueprint the annotation belongs to
     let createdAt = Date()
     
-    init(tool: ReportMarkupTool, startPoint: CGPoint, color: Color? = nil, strokeWidth: CGFloat? = nil) {
+    // Updated initializer with optional blueprintId argument (defaults to nil for backward compatibility)
+    init(tool: ReportMarkupTool, startPoint: CGPoint, color: Color? = nil, strokeWidth: CGFloat? = nil, blueprintId: UUID? = nil) {
         self.tool = tool
         self.startPoint = startPoint
         self.color = color ?? tool.defaultColor
         self.strokeWidth = strokeWidth ?? tool.strokeWidth
+        self.blueprintId = blueprintId
     }
 }
 
