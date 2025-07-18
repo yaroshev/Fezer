@@ -70,21 +70,35 @@ struct ReportDraftReviewSheet: View {
     }
     
     // MARK: - Blueprint header thumbnail placeholder
+    @EnvironmentObject private var detailsViewModel: ProjectDetailsViewModel
+
     @ViewBuilder
     private func headerView(for blueprintId: UUID?) -> some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.secondary.opacity(0.08))
-                .frame(width: 60, height: 40)
-                .overlay(
-                    Image(systemName: "doc.richtext")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                )
-
-            Text("Blueprint \(blueprintId?.uuidString.prefix(8) ?? "Unknown")")
-                .font(.headline)
+        // Attempt to resolve blueprint metadata from the current project context.
+        if let id = blueprintId,
+           let blueprint = detailsViewModel.blueprints.first(where: { $0.id == id }) {
+            HStack(alignment: .center, spacing: 12) {
+                BlueprintThumbnailView(blueprint: blueprint)
+                    .environmentObject(detailsViewModel)
+                Text(blueprint.displayName)
+                    .font(.headline)
+            }
+            .padding(.vertical, 4)
+        } else {
+            // Fallback when blueprint metadata is unavailable
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.secondary.opacity(0.08))
+                    .frame(width: 60, height: 40)
+                    .overlay(
+                        Image(systemName: "questionmark")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundColor(.secondary)
+                    )
+                Text("Unknown Blueprint")
+                    .font(.headline)
+            }
+            .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
     }
 }

@@ -34,7 +34,11 @@ final class FileViewerViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let scroll = scrollView, let imgView = imageView, !hasCalculatedFit else { return }
+        guard let scroll = scrollView, let imgView = imageView, !hasCalculatedFit else {
+            // Still propagate viewport updates on layout
+            notifyViewportChanged()
+            return
+        }
         calculateFitZoom(for: scroll, imageView: imgView)
         hasCalculatedFit = true
 
@@ -43,6 +47,9 @@ final class FileViewerViewController: UIViewController {
             pdf.minScaleFactor = pdf.scaleFactor * 0.5 // allow zoom-out to half the fit size
             hasSetPDFMin = true
         }
+
+        // Initial viewport broadcast after first layout
+        notifyViewportChanged()
     }
 
     // MARK: - Public
@@ -133,6 +140,11 @@ extension FileViewerViewController: UIScrollViewDelegate {
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerImage(in: scrollView)
+        notifyViewportChanged()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        notifyViewportChanged()
     }
 }
 
@@ -170,5 +182,20 @@ private extension FileViewerViewController {
         let size = CGSize(width: scroll.bounds.width / newScale, height: scroll.bounds.height / newScale)
         let origin = CGPoint(x: tapPoint.x - size.width/2, y: tapPoint.y - size.height/2)
         scroll.zoom(to: CGRect(origin: origin, size: size), animated: true)
+    }
+
+    // MARK: – Viewport Notification
+    private func notifyViewportChanged() {
+        var contentFrame: CGRect = .zero
+        if let imgView = imageView {
+            contentFrame = imgView.convert(imgView.bounds, to: nil)
+        } else if let pdf = pdfViewRef {
+            contentFrame = pdf.convert(pdf.bounds, to: nil)
+        }
+        NotificationCenter.default.post(
+            name: NotificationNames.blueprintViewportChanged,
+            object: nil,
+            userInfo: ["contentFrame": contentFrame]
+        )
     }
 } 

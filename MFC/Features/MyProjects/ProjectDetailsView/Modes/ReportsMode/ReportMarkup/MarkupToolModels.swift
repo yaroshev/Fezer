@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Foundation
 
 // MARK: - PDF Markup Tool Models
 
@@ -190,9 +191,17 @@ struct ReportAnnotation: Identifiable, Hashable {
     var text: String = ""
     var title: String = ""
     var notes: String = ""
-    var beforeImage: UIImage?
-    var afterImage: UIImage?
+
+    // Support multiple before / after photos
+    var beforeImages: [UIImage] = []
+    var afterImages: [UIImage] = []
+
+    // Status & progress
+    var status: AnnotationStatus = .scheduled
     var progress: Double = 0.0
+
+    // NEW: Optional fill color – when non-nil the shape will be rendered filled using this color.
+    var fillColor: Color? = nil
 
     // NEW: Additional metadata for comprehensive reporting
     var attachments: [URL] = []            // Associated supporting documents
@@ -205,12 +214,24 @@ struct ReportAnnotation: Identifiable, Hashable {
     let createdAt = Date()
     
     // Updated initializer with optional blueprintId argument (defaults to nil for backward compatibility)
-    init(tool: ReportMarkupTool, startPoint: CGPoint, color: Color? = nil, strokeWidth: CGFloat? = nil, blueprintId: UUID? = nil) {
+    init(tool: ReportMarkupTool, startPoint: CGPoint, color: Color? = nil, strokeWidth: CGFloat? = nil, blueprintId: UUID? = nil, fillColor: Color? = nil) {
         self.tool = tool
         self.startPoint = startPoint
         self.color = color ?? tool.defaultColor
         self.strokeWidth = strokeWidth ?? tool.strokeWidth
         self.blueprintId = blueprintId
+        self.fillColor = fillColor
+    }
+}
+
+// MARK: - Hashable Conformance
+extension ReportAnnotation {
+    static func == (lhs: ReportAnnotation, rhs: ReportAnnotation) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 }
 
@@ -253,6 +274,20 @@ struct MarkupStrokeWidth {
         case 8.0: return "Heavy"
         case 12.0: return "Ultra Heavy"
         default: return "\(Int(width))pt"
+        }
+    }
+} 
+
+enum AnnotationStatus: String, CaseIterable, Codable, Hashable {
+    case scheduled
+    case inProgress
+    case complete
+    
+    var displayName: String {
+        switch self {
+        case .scheduled: return "Scheduled"
+        case .inProgress: return "In Progress"
+        case .complete: return "Complete"
         }
     }
 } 

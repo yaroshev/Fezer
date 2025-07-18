@@ -28,7 +28,7 @@ final class ProjectDetailsViewModel: ObservableObject {
 
     // Loading / error state
     @Published private(set) var isLoading: Bool = false
-    @Published private(set) var errorMessage: String? = nil
+    @Published var errorMessage: String? = nil
     @Published private(set) var infoMessage: String? = nil
 
     // Services / cancellables
