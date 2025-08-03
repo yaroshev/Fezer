@@ -5,9 +5,9 @@ import UIKit
 /// Represents the high-level interaction modes available on the Project Details screen.
 public enum ProjectInteractionMode: String, CaseIterable, Identifiable {
     case none
-    case markup
+    case reports // Reports mode
     case pages
-    case manager // Project Manager (PM) mode
+    case manager
     case align
     case clear
 
@@ -17,7 +17,7 @@ public enum ProjectInteractionMode: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .none:     return "None"
-        case .markup:   return "Report"
+        case .reports:  return "Reports"
         case .pages:    return "Pages"
         case .manager:  return "PM"
         case .align:    return "Align"
@@ -29,7 +29,7 @@ public enum ProjectInteractionMode: String, CaseIterable, Identifiable {
     var iconName: String {
         switch self {
         case .none:     return "circle"
-        case .markup:   return "doc.text"
+        case .reports:  return "doc.on.doc"
         case .pages:    return "square.3.stack.3d"
         case .manager:  return "person.3"
         case .align:    return "mappin.and.ellipse"
@@ -41,7 +41,7 @@ public enum ProjectInteractionMode: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .none:     return .gray
-        case .markup:   return .green
+        case .reports:  return .teal
         case .pages:    return .blue
         case .manager:  return .purple
         case .align:    return .orange
@@ -397,7 +397,7 @@ private struct ActionMenuButton: View {
 // MARK: - Preview
 struct ModeToggleButton_Previews: PreviewProvider {
     struct Demo: View {
-        @State private var mode: ProjectInteractionMode = .markup
+        @State private var mode: ProjectInteractionMode = .reports
         @State private var expanded: Bool = false
         var body: some View {
             ZStack {

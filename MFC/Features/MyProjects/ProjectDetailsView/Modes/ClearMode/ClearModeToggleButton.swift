@@ -96,7 +96,7 @@ public struct ClearModeToggleButton: View {
         guard isEnabled else { return }
         withAnimation {
             if isClearMode {
-                activeMode = previousMode ?? .markup
+                activeMode = previousMode ?? .reports
             } else {
                 previousMode = activeMode
                 activeMode = .clear
@@ -108,7 +108,7 @@ public struct ClearModeToggleButton: View {
 #if DEBUG
 #Preview {
     struct Demo: View {
-        @State private var mode: ProjectInteractionMode = .markup
+        @State private var mode: ProjectInteractionMode = .reports
         @State private var enabled: Bool = true
         var body: some View {
             VStack(spacing: 24) {

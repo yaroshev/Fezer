@@ -19,7 +19,6 @@ enum ProjectSheet: Identifiable {
     case taskFilters
     case editProject
     case teams
-    case notes(Annotation)
     case createReport
 
     var id: String {
@@ -37,7 +36,6 @@ enum ProjectSheet: Identifiable {
         case .taskFilters:      return "taskFilters"
         case .editProject:      return "editProject"
         case .teams:            return "teams"
-        case .notes(let a): return "notes_\(a.id)"
         case .createReport:    return "createReport"
         }
     }

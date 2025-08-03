@@ -11,11 +11,6 @@ protocol ProjectDetailsPortOUT {
     func updateTaskPin(_ pin: TaskPin) async throws
     func deleteTaskPin(taskId: UUID) async throws
 
-    // Annotations
-    func createAnnotation(_ annotation: Annotation) async throws
-    func updateAnnotation(_ annotation: Annotation) async throws
-    func deleteAnnotation(id: UUID) async throws
-
     // Alignment Pins
     func saveAlignmentPins(_ pins: [AlignmentPin], layerId: UUID) async throws
 }
@@ -27,7 +22,6 @@ final class SupabaseProjectDetailsPortOUT: ProjectDetailsPortOUT {
 
     private let blueprintService = BlueprintService()
     private let taskService = ProjectTaskService.shared
-    // TODO: Annotation service to be implemented in new architecture
     private let alignmentPinManager = AlignmentPinManager.shared
 
     private init() {}
@@ -46,18 +40,6 @@ final class SupabaseProjectDetailsPortOUT: ProjectDetailsPortOUT {
 
     func deleteTaskPin(taskId: UUID) async throws {
         try await taskService.deleteTask(id: taskId)
-    }
-
-    func createAnnotation(_ annotation: Annotation) async throws {
-        throw UnimplementedError()
-    }
-
-    func updateAnnotation(_ annotation: Annotation) async throws {
-        throw UnimplementedError()
-    }
-
-    func deleteAnnotation(id: UUID) async throws {
-        throw UnimplementedError()
     }
 
     func saveAlignmentPins(_ pins: [AlignmentPin], layerId: UUID) async throws {

@@ -8,9 +8,21 @@ public struct AlignModeView: View {
     @EnvironmentObject private var detailsViewModel: ProjectDetailsViewModel
     @StateObject private var pinManager = AlignmentPinManager.shared
 
+    // MARK: - Workflow Phase
+    private enum AlignPhase: String {
+        case edit  // user placing / moving pins
+        case view  // preview alignment without editing
+    }
+
+    @State private var phase: AlignPhase = .edit
+
     // MARK: - Rename alert state
     @State private var pinBeingRenamed: AlignmentPin? = nil
     @State private var newPinName: String = ""
+
+    // Page selection
+    @State private var isSelectingPages: Bool = false
+    // Alignment scope is stored in view model
 
     public init() {}
 
@@ -21,35 +33,67 @@ public struct AlignModeView: View {
                 Color.clear
                     .contentShape(Rectangle()) // ensures the full area can receive gestures
                     .ignoresSafeArea()
+                    .allowsHitTesting(phase == .edit)
 
-                // Draggable pins
-                ForEach(pinManager.alignmentPins, id: \.id) { pin in
-                    AlignmentDraggablePinView(
-                        pin: pin,
-                        containerSize: proxy.size,
-                        onMove: { newPoint in
-                            guard let layerId = detailsViewModel.currentBlueprint?.id else { return }
-                            pinManager.updatePin(id: pin.id, point: newPoint, layerId: layerId)
-                        },
-                        onRenameRequest: {
-                            pinBeingRenamed = pin
-                            newPinName = pin.name
+                // Draggable pins (only interactive in Edit phase)
+                if phase == .edit {
+                    ForEach(pinManager.alignmentPins, id: \.id) { pin in
+                        AlignmentDraggablePinView(
+                            pin: pin,
+                            containerSize: proxy.size,
+                            onMove: { newPoint in
+                                guard let layerId = detailsViewModel.currentBlueprint?.id else { return }
+                                pinManager.updatePin(id: pin.id, point: newPoint, layerId: layerId)
+                            },
+                            onRenameRequest: {
+                                pinBeingRenamed = pin
+                                newPinName = pin.name
+                            }
+                        )
+                    }
+                } 
+
+                // Phase Control Button (bottom-right)
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button(action: handlePhaseAction) {
+                            Text(phase == .edit ? "Preview Alignment" : "Approve")
+                                .fontWeight(.semibold)
+                                .padding(.horizontal, 24)
+                                .padding(.vertical, 14)
+                                .background(Color.accentColor, in: Capsule())
+                                .foregroundColor(.white)
+                                .shadow(radius: 4)
                         }
-                    )
+                        .padding(.bottom, 30)
+                        .padding(.trailing, 24)
+                    }
                 }
 
-                // Done button – exits Align mode
-                Button(action: exitAlignMode) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundColor(.white)
-                        .padding(12)
-                        .background(.thinMaterial, in: Circle())
-                        .shadow(radius: 4)
+                // Top controls: phase banner + page selector
+                HStack {
+                    Text(phase == .edit ? "Edit Pins" : "Preview")
+                        .font(.headline)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                    Spacer()
+                    Button(action: { isSelectingPages = true }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "square.on.square")
+                            Text("Pages")
+                        }
+                        .font(.subheadline)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.thinMaterial, in: Capsule())
+                    }
                 }
                 .padding(.top, 50)
-                .padding(.trailing, 20)
+                .padding(.horizontal, 20)
+                Spacer()
             }
             .onAppear { switchToCurrentLayer() }
             .onChange(of: detailsViewModel.currentBlueprint?.id) { _ in
@@ -66,6 +110,9 @@ public struct AlignModeView: View {
                 Text("Enter a descriptive name for this alignment pin.")
             }
         }
+        .sheet(isPresented: $isSelectingPages) {
+            PageSelectionSheet(selected: $detailsViewModel.alignmentScope)
+        }
     }
 
     // MARK: - Helpers
@@ -75,9 +122,20 @@ public struct AlignModeView: View {
         }
     }
 
-    private func exitAlignMode() {
-        withAnimation {
-            detailsViewModel.modeManager.activeMode = .markup
+    private func handlePhaseAction() {
+        switch phase {
+        case .edit:
+            withAnimation { phase = .view }
+        case .view:
+            // Approve alignment for current layer, then exit Align mode
+            if let layerId = detailsViewModel.currentBlueprint?.id {
+                // Approval could be stored; for now, we'll interpret as having good alignment quality
+                // Future: write a dedicated approval flag
+                _ = pinManager.getAlignmentQuality(for: layerId) // triggers evaluation
+            }
+            withAnimation {
+                detailsViewModel.modeManager.activeMode = .none
+            }
         }
     }
 

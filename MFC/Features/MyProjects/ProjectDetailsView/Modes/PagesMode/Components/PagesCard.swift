@@ -13,6 +13,7 @@ struct PagesCard: View {
     @State private var isLoading = false
     @State private var showEditCue = false
     private let blueprintService = BlueprintService()
+    @StateObject private var pinManager = AlignmentPinManager.shared
 
     var body: some View {
         Button(action: {
@@ -65,6 +66,20 @@ struct PagesCard: View {
                     }
                     .padding(8)
                 }
+
+                // Alignment status dot (top-left)
+                VStack {
+                    HStack {
+                        // Small circle representing alignment quality
+                        Circle()
+                            .fill(pinManager.getAlignmentQuality(for: model.blueprint.id).color)
+                            .frame(width: 10, height: 10)
+                            .shadow(radius: 1)
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(8)
             }
             .frame(width: cardWidth, height: 80)
             .shadow(color: .black.opacity(0.08), radius: 3, x: 0, y: 2)

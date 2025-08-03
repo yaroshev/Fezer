@@ -24,6 +24,7 @@ final class FileViewerViewController: UIViewController {
     init(file: ProjectFile) {
         self.file = file
         super.init(nibName: nil, bundle: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleMarkupActive(_:)), name: NotificationNames.markupInteractionActive, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     
@@ -65,6 +66,25 @@ final class FileViewerViewController: UIViewController {
         file = newFile
         view = buildView(for: newFile)
         view.setNeedsLayout()
+    }
+
+    // MARK: – Markup interaction toggle
+    @objc private func handleMarkupActive(_ note: Foundation.Notification) {
+        guard let active = note.userInfo?["active"] as? Bool else { return }
+        if let scroll = scrollView {
+            scroll.isScrollEnabled = !active // pinch still works
+        }
+        if let pdf = pdfViewRef {
+            pdf.isUserInteractionEnabled = !active // disables pan & selection
+            // Re-enable pinch-to-zoom when locked by adding dummy recognizer
+            if active {
+                let pinch = UIPinchGestureRecognizer()
+                pdf.addGestureRecognizer(pinch)
+            } else {
+                // Clean up – keep only PDFKit gestures
+                pdf.gestureRecognizers?.removeAll(where: { $0 is UIPinchGestureRecognizer && $0.view === pdf })
+            }
+        }
     }
 }
 

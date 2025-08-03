@@ -58,7 +58,13 @@ struct ProjectDetailsView: View {
 
             // Main canvas – either the actual viewfinder or a loading placeholder
             Group {
-                if let file = viewModel.currentFile {
+                let pinManager = AlignmentPinManager.shared
+                if viewModel.alignmentScope.count >= 2,
+                   let firstId = viewModel.alignmentScope.first,
+                   let secondId = viewModel.alignmentScope.dropFirst().first,
+                   pinManager.hasAlignment(between: firstId, and: secondId) {
+                    
+                } else if let file = viewModel.currentFile {
                     ViewfinderContainer(file: file)
                         .ignoresSafeArea()
                 } else if viewModel.isLoading {
@@ -102,16 +108,16 @@ struct ProjectDetailsView: View {
                     .transition(.opacity)
             }
 
-            // Markup overlay when in Markup mode (default)
-            if viewModel.modeManager.activeMode == .markup {
-                MarkupModeView()
-                    .environmentObject(viewModel)
-                    .transition(.opacity)
-            }
-
             // Clear overlay (renders nothing but keeps blueprint view)
             if viewModel.modeManager.activeMode == .clear {
                 ClearModeView()
+                    .transition(.opacity)
+            }
+
+            // Reports overlay when in Reports mode
+            if viewModel.modeManager.activeMode == .reports {
+                ReportsModeView()
+                    .environmentObject(viewModel)
                     .transition(.opacity)
             }
 

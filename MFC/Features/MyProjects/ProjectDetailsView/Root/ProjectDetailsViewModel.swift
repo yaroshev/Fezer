@@ -23,6 +23,10 @@ final class ProjectDetailsViewModel: ObservableObject {
     }
     @Published var selectedPhase: ProjectPhase? = nil
 
+    /// IDs of blueprints/pages that participate in the unified alignment canvas.
+    /// Defaults to all available blueprints once they are fetched.
+    @Published var alignmentScope: Set<UUID> = []
+
     // The file to be previewed by Viewfinder
     @Published private(set) var currentFile: ProjectFile? = nil
 
@@ -86,6 +90,11 @@ final class ProjectDetailsViewModel: ObservableObject {
     func refreshBlueprints(phaseId: UUID?) async throws {
         let bps = try await ProjectDetailsPort.IN.fetchBlueprints(projectId: project.id, phaseId: phaseId, showUnassigned: phaseId == nil)
         self.blueprints = bps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        if alignmentScope.isEmpty {
+            alignmentScope = Set(blueprints.map { $0.id })
+        } else {
+            alignmentScope = alignmentScope.intersection(Set(blueprints.map { $0.id }))
+        }
         
         #if DEBUG
         print("[ViewModel] Refreshed blueprints for phase \(phaseId?.uuidString ?? "nil"), found \(bps.count) blueprints")
@@ -204,6 +213,10 @@ final class ProjectDetailsViewModel: ObservableObject {
             let snapshot = try await ProjectDetailsCache.shared.forceSync(projectId: project.id)
             self.phases = snapshot.phases
             self.blueprints = snapshot.blueprints.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            // Update alignment scope if empty (first launch) to include all blueprints
+            if self.alignmentScope.isEmpty {
+                self.alignmentScope = Set(self.blueprints.map { $0.id })
+            }
             
             // 2. Clean up orphaned cached files
             let existingBlueprintIds = Set(self.blueprints.map { $0.id })
