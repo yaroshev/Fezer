@@ -56,7 +56,7 @@ struct ReportsListSheet: View {
                                     draft: draft,
                                     firstPage: firstBP,
                                     pagesCount: draft.pageIds.count,
-                                    annotationsCount: 0,
+                                    annotationsCount: draft.annotations.count,
                                     onTap: {
                                         viewModel.draftInReview = draft
                                     }

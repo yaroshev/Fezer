@@ -1,3 +1,4 @@
+
 import SwiftUI
 
 /// Sheet that behaves in dual mode:

@@ -12,4 +12,5 @@ struct NotificationNames {
     static let openAnnotation = NSNotification.Name("openAnnotation")
     static let draftReloaded = NSNotification.Name("draftReloaded")
     static let shapeRemoved = NSNotification.Name("shapeRemoved")
+    static let pinRemoved = NSNotification.Name("pinRemoved")
 } 

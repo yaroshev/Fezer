@@ -38,7 +38,11 @@ final class ShapeDrawingManager: NSObject {
     }
 
     @objc private func handlePan(_ gr: UIPanGestureRecognizer) {
-        guard let cv = canvas, let vm = viewModel, let tool = vm.selectedShapeTool else { return }
+        guard
+            let cv = canvas,
+            let vm = viewModel,
+            case .drawing(let tool) = vm.mode
+        else { return }
         let point = gr.location(in: cv)
         switch gr.state {
         case .began:

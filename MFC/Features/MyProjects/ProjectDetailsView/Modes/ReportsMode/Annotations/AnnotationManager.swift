@@ -26,14 +26,21 @@ final class AnnotationManager {
         DraftManager.shared.add(annotation: annotation)
     }
 
-    /// Update annotation text and persist.
-    func update(annotationId: UUID, text: String) {
+    /// Replace entire annotation record with provided value and persist.
+    func update(annotation: AnnotationModel) {
         guard var draft = DraftManager.shared.currentDraft,
-              let idx = draft.annotations.firstIndex(where: { $0.id == annotationId }) else { return }
-        draft.annotations[idx].text = text
+              let idx = draft.annotations.firstIndex(where: { $0.id == annotation.id }) else { return }
+        draft.annotations[idx] = annotation
         draft.annotations[idx].updatedAt = Date()
         DraftManager.shared.currentDraft = draft
         try? LocalDraftStore.shared.save(draft)
+    }
+
+    /// Text-only convenience for legacy callers.
+    func update(annotationId: UUID, text: String) {
+        guard var a = annotation(id: annotationId) else { return }
+        a.text = text
+        update(annotation: a)
     }
 
     /// Delete annotation from draft.

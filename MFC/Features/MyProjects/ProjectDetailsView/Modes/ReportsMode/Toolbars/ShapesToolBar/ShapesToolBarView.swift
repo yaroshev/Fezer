@@ -23,7 +23,7 @@ struct ShapesToolBarView: View {
     }
     
     private let tools: [ShapeTool] = [
-        .init(type: .pin,        systemName: "pin",             color: .red),
+        .init(type: .pin,        systemName: "doc.fill",        color: .blue),
         .init(type: .line,       systemName: "minus",           color: .blue),
         .init(type: .equal,      systemName: "equal",           color: .orange),
         .init(type: .square,     systemName: "square",          color: .green),

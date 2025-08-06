@@ -21,11 +21,13 @@ public struct ReportDraft: Identifiable, Codable, Equatable {
     // New – persisted markup data
     public var shapes: [ShapeModel] = []
     public var annotations: [AnnotationModel] = []
+    /// Stand-alone pins for arbitrary annotations
+    public var annotationPins: [AnnotationPin] = []
 
     public var createdAt: Date
     public var updatedAt: Date
 
-    public init(id: UUID = UUID(), projectId: UUID, title: String, description: String? = nil, type: ReportType, pageIds: [UUID], shapes: [ShapeModel] = [], annotations: [AnnotationModel] = [], createdAt: Date = Date(), updatedAt: Date = Date()) {
+    public init(id: UUID = UUID(), projectId: UUID, title: String, description: String? = nil, type: ReportType, pageIds: [UUID], shapes: [ShapeModel] = [], annotations: [AnnotationModel] = [], annotationPins: [AnnotationPin] = [], createdAt: Date = Date(), updatedAt: Date = Date()) {
         self.id = id
         self.projectId = projectId
         self.title = title
@@ -34,13 +36,14 @@ public struct ReportDraft: Identifiable, Codable, Equatable {
         self.pageIds = pageIds
         self.shapes = shapes
         self.annotations = annotations
+        self.annotationPins = annotationPins
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     // Custom Codable to allow backward compatibility when shapes/annotations keys are absent
     enum CodingKeys: String, CodingKey {
-        case id, projectId, title, description, type, pageIds, shapes, annotations, createdAt, updatedAt
+        case id, projectId, title, description, type, pageIds, shapes, annotations, annotationPins, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -53,6 +56,7 @@ public struct ReportDraft: Identifiable, Codable, Equatable {
         pageIds = try container.decode([UUID].self, forKey: .pageIds)
         shapes = try container.decodeIfPresent([ShapeModel].self, forKey: .shapes) ?? []
         annotations = try container.decodeIfPresent([AnnotationModel].self, forKey: .annotations) ?? []
+        annotationPins = try container.decodeIfPresent([AnnotationPin].self, forKey: .annotationPins) ?? []
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
@@ -67,6 +71,7 @@ public struct ReportDraft: Identifiable, Codable, Equatable {
         try container.encode(pageIds, forKey: .pageIds)
         try container.encode(shapes, forKey: .shapes)
         try container.encode(annotations, forKey: .annotations)
+        try container.encode(annotationPins, forKey: .annotationPins)
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
     }

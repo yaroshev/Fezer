@@ -55,6 +55,13 @@ final class ProjectDetailsViewModel: ObservableObject {
             }
             .store(in: &cancellables)
 
+        NotificationCenter.default.addObserver(forName: NotificationNames.blueprintPageChanged, object: nil, queue: .main) { [weak self] note in
+            guard let self = self,
+                  let pid = (note.userInfo?["pageId"] as? UUID),
+                  let bp = self.blueprints.first(where: { $0.id == pid }) else { return }
+            self.switchToLayer(bp)
+        }
+
         Task { await loadInitialData() }
         // Listen for global events / errors here later
     }

@@ -16,7 +16,18 @@ public final class ReportsModeViewModel: ObservableObject {
         }
     }
     
-    // MARK: - Mark Up Mode
+    // MARK: - Interaction Mode
+    /// Centralised interaction state controlling gesture routing and PK canvas lifecycle.
+    enum InteractionMode {
+        case idle
+        case drawing(ShapeToolType)
+        case editing
+        case freehand
+    }
+
+    @Published var mode: InteractionMode = .idle
+
+    // MARK: - Mark Up Mode (legacy flag – still drives overlay visibility)
     /// Indicates whether the Mark-Up (annotation) mode is currently active.
     @Published var isMarkUpModeActive: Bool = false
 
@@ -43,6 +54,11 @@ public final class ReportsModeViewModel: ObservableObject {
     func toggleMarkUpMode() {
         withAnimation {
             isMarkUpModeActive.toggle()
+            if !isMarkUpModeActive {
+                // When markup is turned off we reset interaction state
+                mode = .idle
+                selectedShapeTool = nil
+            }
         }
     }
 
@@ -68,16 +84,17 @@ public final class ReportsModeViewModel: ObservableObject {
     /// Selects / toggles a shape tool. Activates Mark-Up mode and auto-creates draft if needed.
     func select(shapeTool: ShapeToolType, projectId: UUID) {
         if selectedShapeTool == shapeTool {
-            // Toggle off if the same tool tapped again
+            // Toggle off → go idle
             selectedShapeTool = nil
-            NotificationCenter.default.post(name: NotificationNames.markupInteractionActive, object: nil, userInfo: ["active": false])
+            mode = .idle
             return
         }
         selectedShapeTool = shapeTool
-        NotificationCenter.default.post(name: NotificationNames.markupInteractionActive, object: nil, userInfo: ["active": true])
         // Ensure Mark-Up mode is on
         if !isMarkUpModeActive { toggleMarkUpMode() }
-        // Ensure a draft exists – delegated to DraftManager (implementation TBD)
+        // Switch interaction mode
+        mode = (shapeTool == .freehand) ? .freehand : .drawing(shapeTool)
+        // Ensure a draft exists – delegated to DraftManager
         DraftManager.shared.ensureDraftExists(for: projectId)
     }
 

@@ -10,7 +10,7 @@
 import Foundation
 import Combine
 
-final class DraftManager {
+final class DraftManager: ObservableObject {
     static let shared = DraftManager()
     private init() {}
 
@@ -22,9 +22,12 @@ final class DraftManager {
     // In-memory store for shapes/annotations until LocalDraftStore schema updated
     private var shapesByDraft: [UUID: [ShapeModel]] = [:]
     private var annotationsByDraft: [UUID: [AnnotationModel]] = [:]
+    private var annotationPinsByDraft: [UUID: [AnnotationPin]] = [:]
 
     // Publisher for newly added shapes to let canvas subscribe
     let shapeAdded = PassthroughSubject<ShapeModel, Never>()
+    let pinAdded = PassthroughSubject<AnnotationPin, Never>()
+    let pinRemoved = PassthroughSubject<UUID, Never>()
 
     private func snapshot() { UndoRedoManager.shared.pushCurrentState() }
 
@@ -63,10 +66,11 @@ final class DraftManager {
             // Preload caches
             shapesByDraft[first.id] = first.shapes
             annotationsByDraft[first.id] = first.annotations
+            annotationPinsByDraft[first.id] = first.annotationPins
             return
         }
         // Create minimal draft placeholder
-        let newDraft = ReportDraft(projectId: projectId, title: "Untitled", description: nil, type: .progress, pageIds: [], shapes: [], annotations: [])
+        let newDraft = ReportDraft(projectId: projectId, title: "Untitled", description: nil, type: .progress, pageIds: [], shapes: [], annotations: [], annotationPins: [])
         try? repository.save(newDraft)
         currentDraft = newDraft
     }
@@ -79,5 +83,46 @@ final class DraftManager {
         currentDraft = draft
         try? repository.save(draft)
         NotificationCenter.default.post(name: NotificationNames.shapeRemoved, object: nil, userInfo: ["id": id])
+    }
+
+    // MARK: - Annotation Pins
+    func add(pin: AnnotationPin) {
+        guard var draft = currentDraft else { return }
+        snapshot()
+        annotationPinsByDraft[draft.id, default: []].append(pin)
+        draft.annotationPins.append(pin)
+        currentDraft = draft
+        try? repository.save(draft)
+        pinAdded.send(pin)
+    }
+
+
+
+    func update(pinId: UUID, x: Double, y: Double) {
+        guard var draft = currentDraft else { return }
+        guard let idx = draft.annotationPins.firstIndex(where: { $0.id == pinId }) else { return }
+        snapshot()
+        draft.annotationPins[idx].x = x
+        draft.annotationPins[idx].y = y
+        draft.annotationPins[idx].updatedAt = Date()
+        currentDraft = draft
+        annotationPinsByDraft[draft.id] = draft.annotationPins
+        try? repository.save(draft)
+    }
+
+    func annotationPins(for draftId: UUID) -> [AnnotationPin] {
+        annotationPinsByDraft[draftId] ?? []
+    }
+
+    // Remove pin
+    func removePin(id: UUID) {
+        guard var draft = currentDraft else { return }
+        snapshot()
+        draft.annotationPins.removeAll { $0.id == id }
+        annotationPinsByDraft[draft.id] = draft.annotationPins
+        currentDraft = draft
+        try? repository.save(draft)
+        pinRemoved.send(id)
+        NotificationCenter.default.post(name: NotificationNames.pinRemoved, object: nil, userInfo: ["id": id])
     }
 } 

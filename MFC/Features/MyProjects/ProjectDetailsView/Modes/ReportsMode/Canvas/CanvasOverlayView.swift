@@ -14,16 +14,25 @@
 import UIKit
 import Combine
 import PencilKit
+import PDFKit
 
-public final class CanvasOverlayView: UIView {
+public final class CanvasOverlayView: UIView, PKCanvasViewDelegate {
     private weak var viewModel: ReportsModeViewModel?
-    private var projectId: UUID?
+    private var projectId: UUID
     private var drawingManager: ShapeDrawingManager!
     private var cancellable: AnyCancellable?
     private var shapeSub: AnyCancellable?
+    private var pinSub: AnyCancellable?
+    private var pinRemovedSub: AnyCancellable?
+    // Pan recogniser responsible for moving selected shape
+    private var movePanRecognizer: UIPanGestureRecognizer!
+    // Navigation bridge recognisers
+    private var pinchBridgeRecognizer: UIPinchGestureRecognizer!
+    private var twoFingerPanBridgeRecognizer: UIPanGestureRecognizer!
 
     // Map shape id to its ShapeView wrapper
     private var shapeViews: [UUID: ShapeView] = [:]
+    private var pinViews: [UUID: AnnotationPinView] = [:]
     private var selectedShapeId: UUID? {
         didSet {
             updateSelectionVisuals()
@@ -33,15 +42,49 @@ public final class CanvasOverlayView: UIView {
     }
 
     private var shapeEditor: ShapeEditor!
+    
+    // MARK: - Attachment to document view
+    /// Ensures the overlay lives inside the underlying document view (UIImageView / PDFView) so that
+    /// it inherits all zoom & pan transforms automatically. Call after the view is inserted in the
+    /// hierarchy or whenever the hierarchy might change.
+    /// Attempts to locate the underlying `UIImageView` (inside a `UIScrollView`) or `PDFView`
+    /// that displays the current document and re-parents the overlay into it so it inherits all
+    /// zoom/pan transforms automatically.
+    private func attachToDocumentView() {
+        guard let docView = findDocumentView(in: self.window) else { return }
+        // Skip if already inside
+        if self.superview === docView { return }
+        // Enable interaction for UIImageView (disabled by default) so overlay can receive touches.
+        if let img = docView as? UIImageView, img.isUserInteractionEnabled == false {
+            img.isUserInteractionEnabled = true
+        }
+        self.removeFromSuperview()
+        docView.addSubview(self)
+        self.frame = docView.bounds
+        self.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    }
+
+    // Recursively search the view tree for the first matching document view.
+    private func findDocumentView(in root: UIView?) -> UIView? {
+        guard let root = root else { return nil }
+        if root is PDFView { return root }
+        if let imgView = root as? UIImageView, imgView.image != nil { return imgView }
+        for sub in root.subviews {
+            if let found = findDocumentView(in: sub) { return found }
+        }
+        return nil
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Re-attach once the view is in the window hierarchy – at this point underlying document
+        // views are guaranteed to exist.
+        attachToDocumentView()
+    }
 
     // For move gesture
     private var moveStartPoint: CGPoint = .zero
     private var originalLayerPosition: CGPoint = .zero
-
-    // Track viewport for stickiness
-    private var contentFrame: CGRect = .zero {
-        didSet { self.frame = contentFrame }
-    }
 
     // Freehand drawing canvas (PencilKit) – lazily created when needed
     private var pkCanvas: PKCanvasView?
@@ -53,7 +96,9 @@ public final class CanvasOverlayView: UIView {
         }
     }()
 
-    private var toolSub: AnyCancellable?
+    private var modeSub: AnyCancellable?
+    // Track how many strokes already persisted for the current PK session
+    private var committedStrokeCount: Int = 0
 
     // MARK: - Init
     public init(viewModel: ReportsModeViewModel, projectId: UUID) {
@@ -68,6 +113,9 @@ public final class CanvasOverlayView: UIView {
     func updateWith(viewModel: ReportsModeViewModel) {
         self.viewModel = viewModel
         drawingManager.updateViewModel(viewModel)
+        // Re-subscribe to mode updates for new view model
+        modeSub?.cancel()
+        observeInteractionMode()
     }
 
     private func commonInit() {
@@ -75,17 +123,29 @@ public final class CanvasOverlayView: UIView {
         drawingManager = ShapeDrawingManager(canvas: self, viewModel: viewModel)
         shapeEditor = ShapeEditor(canvas: self)
         renderExistingShapes()
+        renderExistingPins()
         shapeSub = DraftManager.shared.shapeAdded.sink { [weak self] shape in
             self?.render(shape: shape)
         }
-        // Observe viewport changes
-        NotificationCenter.default.addObserver(self, selector: #selector(handleViewport(_:)), name: NotificationNames.blueprintViewportChanged, object: nil)
+        pinSub = DraftManager.shared.pinAdded.sink { [weak self] pin in
+            self?.render(pin: pin)
+        }
+        pinRemovedSub = DraftManager.shared.pinRemoved.sink { [weak self] id in
+            guard let self = self, let pv = self.pinViews[id] else { return }
+            pv.removeFromSuperview()
+            self.pinViews.removeValue(forKey: id)
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(handleStyleUpdated(_:)), name: NotificationNames.shapeStyleUpdated, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleDraftReload), name: NotificationNames.draftReloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleShapeRemoved(_:)), name: NotificationNames.shapeRemoved, object: nil)
-        attachTap()
         attachMovePan()
-        observeSelectedTool()
+        attachNavigationBridges()
+        observeInteractionMode()
+        
+        // Ensure overlay attaches to underlying document view once hierarchy is ready.
+        DispatchQueue.main.async { [weak self] in
+            self?.attachToDocumentView()
+        }
     }
 
     private func handleEditorAttachment() {
@@ -94,24 +154,32 @@ public final class CanvasOverlayView: UIView {
         shapeEditor.attach(to: sv, shapeId: sid)
     }
 
-    @objc private func handleViewport(_ note: Foundation.Notification) {
-        if let frame = note.userInfo?["contentFrame"] as? CGRect {
-            contentFrame = frame
-        }
-    }
-
     private func renderExistingShapes() {
         guard let draft = DraftManager.shared.currentDraft else { return }
         for shape in draft.shapes { render(shape: shape) }
     }
 
+    private func renderExistingPins() {
+        guard let draft = DraftManager.shared.currentDraft else { return }
+        for pin in draft.annotationPins { render(pin: pin) }
+    }
+
     private func render(shape: ShapeModel) {
         guard shape.points.count >= 2 else { return }
-        let p1 = shape.points[0]
-        let p2 = shape.points[1]
-        let path = drawingManager.path(for: ReportsModeViewModel.ShapeToolType(rawValue: shape.kind) ?? .line, from: p1, to: p2)
+        let toolType = ReportsModeViewModel.ShapeToolType(rawValue: shape.kind) ?? .line
+        var path: UIBezierPath
+        if toolType == .square && shape.points.count >= 4 {
+            path = UIBezierPath()
+            path.move(to: shape.points[0])
+            for idx in 1..<4 { path.addLine(to: shape.points[idx]) }
+            path.close()
+        } else {
+            let p1 = shape.points[0]
+            let p2 = shape.points[1]
+            path = drawingManager.path(for: toolType, from: p1, to: p2)
+        }
         // Create ShapeView wrapper
-        let sv = ShapeView(shape: shape, path: path)
+        let sv = ShapeView(shape: shape, path: path, projectId: projectId)
         // Position ShapeView at correct location in canvas coordinate space
         sv.frame = path.bounds
         sv.frame.origin = path.bounds.origin // already set, but ensure
@@ -119,39 +187,75 @@ public final class CanvasOverlayView: UIView {
         shapeViews[shape.id] = sv
     }
 
-    // MARK: - Selection
-    private func attachTap() {
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        addGestureRecognizer(tap)
+    private func render(pin: AnnotationPin) {
+        let pv = AnnotationPinView(pin: pin)
+        pv.center = CGPoint(x: pin.x, y: pin.y)
+        // Set callbacks
+        pv.onMoved = { [weak self] newCenter in
+            guard let self = self else { return }
+            DraftManager.shared.update(pinId: pin.id, x: Double(newCenter.x), y: Double(newCenter.y))
+        }
+        pv.onTapped = { [weak self] in
+            guard let self = self else { return }
+            // Create or fetch annotation linked to this pin
+            let annotation = AnnotationModel(shapeId: pin.id, pageId: pin.pageId, text: "")
+            DraftManager.shared.add(annotation: annotation)
+            NotificationCenter.default.post(name: NotificationNames.openAnnotation, object: nil, userInfo: ["annotation": annotation])
+        }
+        addSubview(pv)
+        pinViews[pin.id] = pv
     }
 
-    @objc private func handleTap(_ gr: UITapGestureRecognizer) {
-        let pt = gr.location(in: self)
-        // Iterate layers in reverse order (top-most first)
+    // MARK: - Selection via touches
+    public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        guard touches.count == 1, let touch = touches.first else { return }
+        let pt = touch.location(in: self)
+
+        // If Pin tool is active → create pin
+        if let vm = viewModel {
+            if case .drawing(let tool) = vm.mode, tool == .pin {
+                let pageId = FileSelectionManager.shared.getLastOpenedFileId(for: projectId)
+                let pin = AnnotationPin(pageId: pageId, x: Double(pt.x), y: Double(pt.y))
+                DraftManager.shared.add(pin: pin)
+                // Pin created
+                return
+            }
+        }
+
+        // Ignore touches on resize handles
+        if let hit = hitTest(pt, with: event), hit is ResizeHandleView { return }
+
         for view in subviews.reversed() {
             guard let sv = view as? ShapeView else { continue }
             let local = sv.convert(pt, from: self)
             if let cgPath = sv.pathLayer.path, UIBezierPath(cgPath: cgPath).contains(local) {
                 // Enter edit mode – deselect any active drawing tool so new shapes aren’t created while moving existing ones
-                viewModel?.selectedShapeTool = nil
-                NotificationCenter.default.post(name: NotificationNames.markupInteractionActive, object: nil, userInfo: ["active": false])
+                if let vm = viewModel {
+                    vm.selectedShapeTool = nil
+                    vm.mode = .editing
+                }
                 selectedShapeId = sv.shapeId
                 return
             }
         }
-        // Tap on empty space clears selection
         selectedShapeId = nil
     }
 
     private func updateSelectionVisuals() {
         for (id, sv) in shapeViews {
-            if id == selectedShapeId {
+            let isSelected = (id == selectedShapeId)
+
+            // Visual highlight
+            if isSelected {
                 sv.layer.shadowColor = UIColor.systemBlue.cgColor
                 sv.layer.shadowRadius = 4
                 sv.layer.shadowOpacity = 0.8
             } else {
                 sv.layer.shadowOpacity = 0
             }
+
+
         }
     }
 
@@ -163,12 +267,15 @@ public final class CanvasOverlayView: UIView {
     }
 
     @objc private func handleDraftReload() {
-        // Remove all existing shape views
+        // Remove all existing shape & pin views
         for sv in shapeViews.values { sv.removeFromSuperview() }
         shapeViews.removeAll()
+        for pv in pinViews.values { pv.removeFromSuperview() }
+        pinViews.removeAll()
         // Clear selection and re-render
         selectedShapeId = nil
         renderExistingShapes()
+        renderExistingPins()
     }
 
     @objc private func handleShapeRemoved(_ note: Foundation.Notification) {
@@ -181,9 +288,91 @@ public final class CanvasOverlayView: UIView {
 
     // MARK: - Move
     private func attachMovePan() {
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleMovePan(_:)))
-        addGestureRecognizer(pan)
-        pan.delegate = self
+        movePanRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handleMovePan(_:)))
+        movePanRecognizer.maximumNumberOfTouches = 1 // ensure multi-touch gestures remain free for navigation
+        addGestureRecognizer(movePanRecognizer)
+        movePanRecognizer.delegate = self
+    }
+
+    // MARK: - Navigation (pinch / two-finger pan) bridging
+    private func attachNavigationBridges() {
+        // Pinch → zoom underlying scroll/PDF view
+        pinchBridgeRecognizer = UIPinchGestureRecognizer(target: self, action: #selector(handlePinchBridge(_:)))
+        pinchBridgeRecognizer.delegate = self
+        addGestureRecognizer(pinchBridgeRecognizer)
+
+        // Two-finger pan → scroll underlying scroll view
+        twoFingerPanBridgeRecognizer = UIPanGestureRecognizer(target: self, action: #selector(handleTwoFingerPanBridge(_:)))
+        twoFingerPanBridgeRecognizer.minimumNumberOfTouches = 2
+        twoFingerPanBridgeRecognizer.maximumNumberOfTouches = 2
+        twoFingerPanBridgeRecognizer.delegate = self
+        addGestureRecognizer(twoFingerPanBridgeRecognizer)
+    }
+
+    // Locate nearest UIScrollView or PDFView inside the view hierarchy (excluding self)
+    private func nearestScrollView() -> UIScrollView? {
+        func search(_ view: UIView) -> UIScrollView? {
+            if let s = view as? UIScrollView { return s }
+            for sub in view.subviews {
+                if let found = search(sub) { return found }
+            }
+            return nil
+        }
+        var v: UIView? = self.superview
+        while let current = v {
+            if let found = search(current) { return found }
+            v = current.superview
+        }
+        return nil
+    }
+
+    private func nearestPDFView() -> PDFView? {
+        func search(_ view: UIView) -> PDFView? {
+            if let p = view as? PDFView { return p }
+            for sub in view.subviews {
+                if let found = search(sub) { return found }
+            }
+            return nil
+        }
+        var v: UIView? = self.superview
+        while let current = v {
+            if let found = search(current) { return found }
+            v = current.superview
+        }
+        return nil
+    }
+
+    @objc private func handlePinchBridge(_ gr: UIPinchGestureRecognizer) {
+        // Forward zoom factor to underlying viewer
+        if let scroll = nearestScrollView() {
+            let proposedScale = scroll.zoomScale * gr.scale
+            let clamped = min(max(proposedScale, scroll.minimumZoomScale), scroll.maximumZoomScale)
+            scroll.setZoomScale(clamped, animated: false)
+            gr.scale = 1.0
+            if gr.state == .ended || gr.state == .cancelled { notifyViewportUpdate(from: scroll) }
+        } else if let pdf = nearestPDFView() {
+            pdf.scaleFactor = max(pdf.minScaleFactor, min(pdf.maxScaleFactor, pdf.scaleFactor * gr.scale))
+            gr.scale = 1.0
+            // No explicit viewport update needed – PDFView will post internally via KVO, but we mirror for consistency
+            notifyViewportUpdate(from: pdf)
+        }
+    }
+
+    @objc private func handleTwoFingerPanBridge(_ gr: UIPanGestureRecognizer) {
+        guard let scroll = nearestScrollView() else { return }
+        let translation = gr.translation(in: scroll)
+        var newOffset = CGPoint(x: scroll.contentOffset.x - translation.x, y: scroll.contentOffset.y - translation.y)
+        // Clamp within content bounds
+        newOffset.x = max(0, min(newOffset.x, scroll.contentSize.width  - scroll.bounds.width))
+        newOffset.y = max(0, min(newOffset.y, scroll.contentSize.height - scroll.bounds.height))
+        scroll.setContentOffset(newOffset, animated: false)
+        gr.setTranslation(.zero, in: scroll)
+        if gr.state == .ended || gr.state == .cancelled { notifyViewportUpdate(from: scroll) }
+    }
+
+    private func notifyViewportUpdate(from view: UIView) {
+        let frame = view.convert(view.bounds, to: nil)
+        NotificationCenter.default.post(name: NotificationNames.blueprintViewportChanged, object: nil, userInfo: ["contentFrame": frame])
     }
 
     @objc private func handleMovePan(_ gr: UIPanGestureRecognizer) {
@@ -191,6 +380,7 @@ public final class CanvasOverlayView: UIView {
         let translation = gr.translation(in: self)
         switch gr.state {
         case .began:
+            UndoRedoManager.shared.pushCurrentState()
             originalLayerPosition = sv.center
         case .changed:
             let newCenter = CGPoint(x: originalLayerPosition.x + translation.x, y: originalLayerPosition.y + translation.y)
@@ -209,12 +399,23 @@ public final class CanvasOverlayView: UIView {
         }
     }
 
-    private func observeSelectedTool() {
-        toolSub = viewModel?.$selectedShapeTool.sink { [weak self] tool in
+    private func observeInteractionMode() {
+        modeSub = viewModel?.$mode.sink { [weak self] newMode in
             guard let self = self else { return }
-            if tool == .freehand {
+            // Propagate interaction lock to disable underlying scroll when needed
+            let active: Bool
+            switch newMode {
+            case .drawing(_), .editing, .freehand:
+                active = true
+            default:
+                active = false
+            }
+            NotificationCenter.default.post(name: NotificationNames.markupInteractionActive, object: nil, userInfo: ["active": active])
+            
+            switch newMode {
+            case .freehand:
                 self.showFreehandCanvas()
-            } else {
+            default:
                 self.hideFreehandCanvas()
             }
         }
@@ -226,7 +427,9 @@ public final class CanvasOverlayView: UIView {
         canvas.backgroundColor = .clear
         canvas.isOpaque = false
         canvas.drawingPolicy = .anyInput
+        canvas.delegate = self
         addSubview(canvas)
+        committedStrokeCount = 0
         pkCanvas = canvas
         if let picker = pkToolPicker {
             picker.setVisible(true, forFirstResponder: canvas)
@@ -237,6 +440,9 @@ public final class CanvasOverlayView: UIView {
 
     private func hideFreehandCanvas() {
         guard let canvas = pkCanvas else { return }
+        // Persist strokes before removal
+        commitFreehandStrokes(from: canvas)
+
         if let picker = pkToolPicker {
             picker.setVisible(false, forFirstResponder: canvas)
             picker.removeObserver(canvas)
@@ -244,10 +450,57 @@ public final class CanvasOverlayView: UIView {
         canvas.removeFromSuperview()
         pkCanvas = nil
     }
+
+    // MARK: – Freehand persistence
+    private func commitFreehandStrokes(from canvas: PKCanvasView) {
+        let strokes = canvas.drawing.strokes
+        guard committedStrokeCount < strokes.count else { return }
+        let newStrokes = strokes[committedStrokeCount...]
+        committedStrokeCount = strokes.count
+        for stroke in newStrokes {
+            var pts: [CGPoint] = []
+            // Sample the stroke path at regular intervals (every 5%)
+            let step: CGFloat = 0.05
+            var t: CGFloat = 0.0
+            while t <= 1.0 {
+                pts.append(stroke.path.interpolatedLocation(at: t))
+                t += step
+            }
+            // Fallback: ensure at least start and end points exist
+            if pts.count < 2 {
+                pts = [stroke.path.interpolatedLocation(at: 0), stroke.path.interpolatedLocation(at: 1)]
+            }
+            let shape = ShapeModel(kind: ReportsModeViewModel.ShapeToolType.freehand.rawValue, points: pts, style: ShapeStyle())
+            DraftManager.shared.add(shape: shape)
+        }
+        // Clear drawing after commit to avoid duplicate persistence on next open
+        canvas.drawing = PKDrawing()
+    }
+
+    // PKCanvasViewDelegate – flush strokes continuously to DraftManager
+    public func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+        commitFreehandStrokes(from: canvasView)
+    }
+
+
 }
 
 extension CanvasOverlayView: UIGestureRecognizerDelegate {
     public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        // Prevent simultaneous pans when a resize handle is involved to eliminate jitter
+        if (gestureRecognizer.view is ResizeHandleView) || (otherGestureRecognizer.view is ResizeHandleView) {
+            return false
+        }
+        return true
+    }
+
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Block move-pan recogniser if the touch begins on a resize handle
+        if gestureRecognizer === movePanRecognizer {
+            if let target = touch.view, target is ResizeHandleView {
+                return false
+            }
+        }
         return true
     }
 } 

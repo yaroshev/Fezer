@@ -87,6 +87,11 @@ struct CreateNewReportSheet: View {
                             pageIds: Array(selectedPageIds)
                         )
                         try? repository.save(draft)
+                        DraftManager.shared.currentDraft = draft
+                        NotificationCenter.default.post(name: NotificationNames.draftReloaded, object: nil)
+                        if let first = draft.pageIds.first {
+                            NotificationCenter.default.post(name: NotificationNames.blueprintPageChanged, object: nil, userInfo: ["pageId": first])
+                        }
                         onComplete(draft)
                         dismiss()
                     }

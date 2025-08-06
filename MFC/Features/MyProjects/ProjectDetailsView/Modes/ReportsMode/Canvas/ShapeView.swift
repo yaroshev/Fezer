@@ -11,9 +11,16 @@ public final class ShapeView: UIView {
     public let shapeId: UUID
     public let pathLayer: CAShapeLayer = CAShapeLayer()
 
+    /// Raw `kind` value from `ShapeModel` (e.g. "line", "square") so that we can
+    /// tweak the UI per–shape-type (positioning, etc.).
+    private let shapeKind: String
+    private let projectId: UUID
+
     // MARK: - Init
-    public init(shape: ShapeModel, path: UIBezierPath) {
+    public init(shape: ShapeModel, path: UIBezierPath, projectId: UUID) {
         self.shapeId = shape.id
+        self.projectId = projectId
+        self.shapeKind = shape.kind
         super.init(frame: path.bounds)
         commonInit(shape: shape, path: path)
     }
@@ -22,7 +29,25 @@ public final class ShapeView: UIView {
 
     // MARK: - Private
     private lazy var annotationButton: UIButton = {
-        let btn = UIButton(type: .detailDisclosure)
+        let btn = UIButton(type: .system)
+
+        // Configure symbol image – filled doc symbol tinted blue
+        var config = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        let image = UIImage(systemName: "doc.fill", withConfiguration: config)
+        btn.setImage(image, for: .normal)
+        btn.tintColor = .systemBlue
+
+        // White circular background
+        btn.backgroundColor = .white
+        btn.layer.cornerRadius = 16 // will be updated in layout
+        btn.layer.masksToBounds = false
+
+        // Shadow for better visibility against busy backgrounds
+        btn.layer.shadowColor = UIColor.black.cgColor
+        btn.layer.shadowOpacity = 0.2
+        btn.layer.shadowRadius = 2
+        btn.layer.shadowOffset = CGSize(width: 0, height: 1)
+
         btn.addTarget(self, action: #selector(handleAnnotate), for: .touchUpInside)
         return btn
     }()
@@ -35,7 +60,6 @@ public final class ShapeView: UIView {
         pathLayer.path = translated.cgPath
         applyStyle(shape.style)
         layer.addSublayer(pathLayer)
-        addSubview(annotationButton)
     }
 
     public func applyStyle(_ style: ShapeStyle) {
@@ -80,15 +104,20 @@ public final class ShapeView: UIView {
     // MARK: - Layout
     public override func layoutSubviews() {
         super.layoutSubviews()
-        // Place button at top-right inside bounds
-        let size: CGFloat = 20
-        annotationButton.frame = CGRect(x: bounds.maxX - size, y: 0, width: size, height: size)
     }
 
     // MARK: - Annotation
     @objc private func handleAnnotate() {
-        let annotation = AnnotationModel(shapeId: shapeId, text: "")
+        // Resolve current blueprint (page) id via FileSelectionManager to link annotation correctly
+        let pageId = FileSelectionManager.shared.getLastOpenedFileId(for: projectId)
+        let annotation = AnnotationModel(shapeId: shapeId, pageId: pageId, text: "")
         DraftManager.shared.add(annotation: annotation)
         NotificationCenter.default.post(name: NotificationNames.openAnnotation, object: nil, userInfo: ["annotation": annotation])
+    }
+
+    // MARK: - Editing state
+    /// Hide or show the annotation button when the associated shape enters/leaves edit mode.
+    public func setAnnotationHidden(_ hidden: Bool) {
+        annotationButton.isHidden = hidden
     }
 } 

@@ -1,10 +1,13 @@
 import SwiftUI
+import PDFKit
 
 /// Primary overlay for Reports interaction mode. Currently contains placeholder UI components that will be fleshed out in subsequent iterations.
 public struct ReportsModeView: View {
     // Project context – used by sheets and child views
     @EnvironmentObject private var detailsViewModel: ProjectDetailsViewModel
     @StateObject private var viewModel = ReportsModeViewModel()
+    @ObservedObject private var draftManager = DraftManager.shared
+    @State private var showPageThumbnails: Bool = false
 
     public init() {}
 
@@ -23,6 +26,7 @@ public struct ReportsModeView: View {
                     // Semitransparent dynamic container
                     HStack(spacing: 16) {
                         // MARK: - Mark-Up Toggle Button
+                        
                         Button(action: viewModel.handleMarkUpTapped) {
                             Image(systemName: "pencil")
                                 .font(.system(size: 16, weight: .bold))
@@ -32,9 +36,7 @@ public struct ReportsModeView: View {
                                 .shadow(radius: 4)
                         }
                         if viewModel.isMarkUpModeActive {
-                            Button(action: {
-                                viewModel.handlePageDraftSwitcherTapped(projectId: detailsViewModel.project.id)
-                            }) {
+                            Button(action: { showPageThumbnails.toggle() }) {
                                 Image(systemName: "square.on.square")
                                     .font(.system(size: 16, weight: .bold))
                                     .foregroundColor(.white)
@@ -87,6 +89,8 @@ public struct ReportsModeView: View {
                             .shadow(radius: 4)
                     }
                     .offset(x: 12) // overlap the right tail
+
+
                 }
                 .padding(.top, 56)
                 .padding(.trailing, 16)
@@ -119,6 +123,52 @@ public struct ReportsModeView: View {
             .sheet(item: $viewModel.activeAnnotation) { annotation in
                 AnnotationSheet(annotation: annotation)
             }
+            // Page thumbnails drop-down
+            .overlay(alignment: .topTrailing) {
+                if showPageThumbnails,
+                   let draft = draftManager.currentDraft {
+                    VStack(spacing: 8) {
+                            Divider().opacity(0)
+                            ForEach(draft.pageIds, id: \.self) { pid in
+                                if let bp = detailsViewModel.blueprints.first(where: { $0.id == pid }) {
+                                    PageThumbnailMini(blueprint: bp)
+                                        .onTapGesture {
+                                            NotificationCenter.default.post(name: NotificationNames.blueprintPageChanged, object: nil, userInfo: ["pageId": pid])
+                                            showPageThumbnails = false
+                                        }
+                                }
+                            }
+                        }
+                    .padding(4)
+                    .offset(x: -16, y: 80) // positions under the button
+                }
+            }
+
+            // Draft badge menu (left edge)
+            .overlay(alignment: .topLeading) {
+                if viewModel.isMarkUpModeActive, let current = draftManager.currentDraft {
+                    Menu {
+                        ForEach(LocalDraftStore.shared.drafts(for: detailsViewModel.project.id)) { draft in
+                            Button("\(draft.title) (\(draft.type.displayName))") {
+                                DraftManager.shared.currentDraft = draft
+                                NotificationCenter.default.post(name: NotificationNames.draftReloaded, object: nil)
+                                if let first = draft.pageIds.first {
+                                    NotificationCenter.default.post(name: NotificationNames.blueprintPageChanged, object: nil, userInfo: ["pageId": first])
+                                }
+                            }
+                        }
+                    } label: {
+                        Text("\(current.title) (\(current.type.displayName))")
+                            .font(.caption2)
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.accentColor.opacity(0.8), in: Capsule())
+                    }
+                    .padding(.leading, 16)
+                    .padding(.top, 56)
+                }
+            }
 
             // Drawers – shapes tool bar & controls
             .overlay(alignment: .leading) {
@@ -142,4 +192,70 @@ public struct ReportsModeView: View {
             }
         }
     }
-} 
+}
+
+// Mini page thumbnail used in drop-down menu
+private struct PageThumbnailMini: View {
+    let blueprint: Blueprint
+    @State private var thumbnail: Image? = nil
+    @State private var isLoading = false
+    private let blueprintService = BlueprintService()
+
+    var body: some View {
+        VStack(spacing: 4) {
+            thumbnailView
+                .frame(width: 72, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(blueprint.name)
+                .font(.caption2)
+                .foregroundColor(.primary)
+                .lineLimit(1)
+                .multilineTextAlignment(.center)
+        }
+        .frame(width: 80)
+        .padding(6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 1, x: 0, y: 1)
+        .task { await loadThumbnail() }
+    }
+
+    @ViewBuilder
+    private var thumbnailView: some View {
+        if let img = thumbnail {
+            img.resizable().scaledToFill()
+        } else if isLoading {
+            ZStack {
+                Color(.secondarySystemBackground)
+                ProgressView().scaleEffect(0.6)
+            }
+        } else {
+            Color(.secondarySystemBackground)
+        }
+    }
+
+    private func loadThumbnail() async {
+        guard thumbnail == nil, !isLoading else { return }
+        isLoading = true
+        do {
+            let url = try await blueprintService.getCachedFileURL(for: blueprint)
+            if blueprint.isPDF {
+                if let doc = PDFDocument(url: url), let page = doc.page(at: 0) {
+                    let img = page.thumbnail(of: CGSize(width: 256, height: 256), for: .cropBox)
+                    await MainActor.run { thumbnail = Image(uiImage: img) }
+                }
+            } else {
+                let data: Data
+                if url.isFileURL {
+                    data = try Data(contentsOf: url)
+                } else {
+                    let (remoteData, _) = try await URLSession.shared.data(from: url)
+                    data = remoteData
+                }
+                if let ui = UIImage(data: data) {
+                    await MainActor.run { thumbnail = Image(uiImage: ui) }
+                }
+            }
+        } catch {}
+        isLoading = false
+    }
+}

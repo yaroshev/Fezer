@@ -31,9 +31,9 @@ final class UndoRedoManager {
     }
 
     func redo() {
-        guard let snap = redoStack.popLast() else { return }
-        // Push current state to undo stack
-        pushCurrentState()
+        guard let draft = DraftManager.shared.currentDraft, let snap = redoStack.popLast() else { return }
+        let curr = Snapshot(shapes: draft.shapes, annotations: draft.annotations)
+        undoStack.append(curr)
         apply(snapshot: snap)
     }
 

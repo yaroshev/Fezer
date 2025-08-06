@@ -6,6 +6,9 @@ struct ReportDraftReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var detailsViewModel: ProjectDetailsViewModel
 
+    // Annotation detail presentation
+    @State private var activeAnnotation: AnnotationModel? = nil
+
     private var pages: [Blueprint] {
         draft.pageIds.compactMap { id in
             detailsViewModel.blueprints.first(where: { $0.id == id })
@@ -27,26 +30,40 @@ struct ReportDraftReviewSheet: View {
                             try? LocalDraftStore.shared.delete(id: draft.id, projectId: draft.projectId)
                             dismiss()
                         } label: {
-                            Label("Delete Draft", systemImage: "trash")
+                            Label("Delete", systemImage: "trash")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
 
                         Button {
-                            // Placeholder submit logic – replace with real upload later
+                            // Place-holder submit logic – replace with real upload later
                             print("Submit draft")
                             dismiss()
                         } label: {
-                            Label("Submit Draft", systemImage: "paperplane")
+                            Label("Submit", systemImage: "paperplane")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
+
+                        Button {
+                            // Set current draft and reload canvas, then close this sheet
+                            DraftManager.shared.currentDraft = draft
+                            NotificationCenter.default.post(name: NotificationNames.draftReloaded, object: nil)
+                            dismiss()
+                        } label: {
+                            Label("Edit", systemImage: "pencil")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
                 .padding(20)
             }
             .navigationTitle("Review Draft")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .sheet(item: $activeAnnotation) { annotation in
+                AnnotationSheet(annotation: annotation)
+            }
         }
     }
 
@@ -64,7 +81,40 @@ struct ReportDraftReviewSheet: View {
             PageReviewThumbnail(blueprint: page)
                 .frame(height: 120)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-            // TODO: annotations list
+
+            // Annotation list
+            let annotations = draft.annotations.filter { $0.pageId == page.id || $0.pageId == nil }
+            if annotations.isEmpty {
+                Text("No annotations")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(annotations, id: \.id) { annotation in
+                    Button {
+                        activeAnnotation = annotation
+                    } label: {
+                        HStack {
+                            Image(systemName: "doc.text")
+                            VStack(alignment: .leading) {
+                                Text(annotation.title ?? "Annotation")
+                                    .font(.subheadline)
+                                if let desc = annotation.description, !desc.isEmpty {
+                                    Text(desc)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(8)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 }

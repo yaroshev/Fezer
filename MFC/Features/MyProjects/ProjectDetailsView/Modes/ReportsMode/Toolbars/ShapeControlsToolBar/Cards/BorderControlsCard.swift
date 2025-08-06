@@ -29,7 +29,7 @@ struct BorderControlsCard: View {
                         }), in: 0.5...10, step: 0.5)
                             .frame(width: 120)
                     }
-                    .offset(x: 180) // push further right of drawer
+                    .offset(x: 160) // push further right of drawer
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
