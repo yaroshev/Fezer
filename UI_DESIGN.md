@@ -299,13 +299,13 @@ This document outlines the visual design, user experience, and interface compone
 
 To ensure consistency and reusability, we'll create a component library with the following elements:
 
-1. **MFCButton**: Customizable button with various styles
-2. **MFCCard**: Card container with consistent styling
-3. **MFCToolCard**: Specialized card for tool display
-4. **MFCTextField**: Text input field with consistent styling
-5. **MFCStatusBadge**: Visual indicator for tool/checkout status
-6. **MFCQRCodeView**: QR code display with options to share/print
-7. **MFCEmptyStateView**: Consistent empty state display
-8. **MFCLoadingIndicator**: Activity indicators with consistent styling
+1. **FezerButton**: Customizable button with various styles
+2. **FezerCard**: Card container with consistent styling
+3. **FezerToolCard**: Specialized card for tool display
+4. **FezerTextField**: Text input field with consistent styling
+5. **FezerStatusBadge**: Visual indicator for tool/checkout status
+6. **FezerQRCodeView**: QR code display with options to share/print
+7. **FezerEmptyStateView**: Consistent empty state display
+8. **FezerLoadingIndicator**: Activity indicators with consistent styling
 
 Each component will support both light and dark mode, accessibility features, and consistent behavior across the app. 

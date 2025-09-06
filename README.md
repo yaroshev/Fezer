@@ -1,10 +1,10 @@
-# MFC (Madness Field Construction) - Workforce Management System
+# Fezer (Madness Field Construction) - Workforce Management System
 
 A comprehensive workforce management system designed for construction and field work companies, featuring project management, time tracking, tools/supplies management, and team coordination across multiple platforms.
 
 ## 🏗️ Project Overview
 
-MFC is a multi-platform workforce management system that enables construction companies to efficiently manage their projects, teams, tools, and time tracking. The system consists of a native iOS app, React Native components, web-based email flows, and a Supabase backend.
+Fezer is a multi-platform workforce management system that enables construction companies to efficiently manage their projects, teams, tools, and time tracking. The system consists of a native iOS app, React Native components, web-based email flows, and a Supabase backend.
 
 ## 🚀 Key Features
 
@@ -47,10 +47,10 @@ The project follows Model-View-ViewModel architecture:
 ## 📁 Project Structure
 
 ```
-MFC/
-├── MFC/                              # iOS SwiftUI App
+Fezer/
+├── Fezer/                              # iOS SwiftUI App
 │   ├── App/                          # App entry point
-│   │   └── MFCApp.swift
+│   │   └── FezerApp.swift
 │   ├── Features/                     # Feature modules
 │   │   ├── Login/                    # Authentication system
 │   │   ├── MyProjects/               # Project management
@@ -85,8 +85,8 @@ MFC/
 │   ├── functions/                   # Edge functions
 │   ├── migrations/                  # Database schema
 │   └── templates/                   # Email templates
-├── MFCTests/                        # iOS unit tests
-└── MFCUITests/                      # iOS UI tests
+├── FezerTests/                        # iOS unit tests
+└── FezerUITests/                      # iOS UI tests
 ```
 
 ## 👥 User Roles
@@ -182,7 +182,7 @@ Admin Action → Supabase Function → Email Template → User Email → Web Fro
 ### iOS Development
 ```bash
 # Open the iOS project
-open MFC.xcodeproj
+open Fezer.xcodeproj
 
 # Configure Supabase credentials
 # Update SupabaseService.swift with your credentials

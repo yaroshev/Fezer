@@ -1,0 +1,10 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Compose-first, NoActionBar theme -->
+    <style name="Theme.Fezer" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Let Compose handle colors via MaterialTheme -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
