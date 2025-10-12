@@ -1,0 +1,20 @@
+name: Fezer
+targets:
+  Fezer:
+    type: application
+    platform: iOS
+    sources:
+      - path: .
+        excludes:
+          - UI/Views/**
+          - UI/Components/**
+          - build/**
+          - Fezer.xcodeproj/**
+          - Fezer.xcodeproj/Fezer.xcodeproj/**
+          - project.yml
+          - project_min.yml
+          - "**/*.yml"
+          - "**/*.yaml"
+          - "**/*.md"
+          - "**/*.p8"
+

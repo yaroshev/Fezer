@@ -1,0 +1,1 @@
+// This file previously contained AnnotationDetailSheet and related extensions, but the Annotation type has been deleted. The file is now intentionally left empty. 

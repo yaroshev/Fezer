@@ -120,3 +120,10 @@ supabase/functions/**/node_modules
 
 # VS Code
 .vscode/ 
+ 
+# Root Node projects
+node_modules/
+
+# iOS build logs and secrets
+Fezer iOS/build-ios.log
+Fezer iOS/*.p8
