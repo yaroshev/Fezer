@@ -1,0 +1,43 @@
+import SwiftUI
+
+struct ZoomableRemoteImage: View {
+    let url: URL?
+    @State private var image: UIImage?
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    
+    var body: some View {
+        GeometryReader { geo in
+            ScrollView([.horizontal, .vertical]) {
+                if let image = image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .scaleEffect(scale)
+                        .gesture(MagnificationGesture().onChanged { value in
+                            scale = lastScale * value
+                        }.onEnded { _ in
+                            lastScale = max(1.0, min(scale, 4.0))
+                            scale = lastScale
+                        })
+                        .frame(maxWidth: geo.size.width)
+                } else {
+                    ProgressView()
+                        .task(id: url?.absoluteString) { await load() }
+                }
+            }
+        }
+    }
+    
+    private func load() async {
+        guard let url = url else { return }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            if let img = UIImage(data: data) { image = img }
+        } catch {
+            print("ZoomableRemoteImage: failed to load: \(error)")
+        }
+    }
+}
+
+

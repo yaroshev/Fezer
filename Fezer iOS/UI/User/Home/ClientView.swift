@@ -75,7 +75,7 @@ struct ClientView_Previews: PreviewProvider {
             email: "client@example.com",
             firstName: "Jane",
             lastName: "Smith",
-            role: .client
+            role: .user
         ))
     }
 } 
