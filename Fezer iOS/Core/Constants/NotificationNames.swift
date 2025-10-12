@@ -13,4 +13,5 @@ struct NotificationNames {
     static let draftReloaded = NSNotification.Name("draftReloaded")
     static let shapeRemoved = NSNotification.Name("shapeRemoved")
     static let pinRemoved = NSNotification.Name("pinRemoved")
+    static let startWelcomeTour = NSNotification.Name("startWelcomeTour")
 } 
