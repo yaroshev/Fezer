@@ -319,15 +319,6 @@ class EmailService: ObservableObject {
     
     private func getRoleFeatures(for role: User.UserRole) -> String {
         switch role {
-        case .admin:
-            return """
-            <li>Full system administration</li>
-            <li>User management and access control</li>
-            <li>Project oversight and reporting</li>
-            <li>Tool and equipment management</li>
-            <li>Financial tracking and budgets</li>
-            <li>System settings and configuration</li>
-            """
         case .developer:
             return """
             <li>Full admin-level access for configuration</li>
@@ -337,7 +328,7 @@ class EmailService: ObservableObject {
             <li>Test data seeding tools</li>
             <li>Internal dashboards and performance metrics</li>
             """
-        case .employee:
+        case .user:
             return """
             <li>Time tracking and attendance</li>
             <li>Tool checkout and management</li>
@@ -345,14 +336,6 @@ class EmailService: ObservableObject {
             <li>Progress reporting</li>
             <li>Team communication</li>
             <li>Document access and sharing</li>
-            """
-        case .client:
-            return """
-            <li>Project progress viewing</li>
-            <li>Document and report access</li>
-            <li>Communication with project team</li>
-            <li>Invoice and billing information</li>
-            <li>Project timeline updates</li>
             """
         }
     }

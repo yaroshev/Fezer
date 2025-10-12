@@ -50,7 +50,7 @@ struct EmployeeView_Previews: PreviewProvider {
             email: "employee@example.com",
             firstName: "John",
             lastName: "Doe",
-            role: .employee
+            role: .user
         ))
     }
 } 

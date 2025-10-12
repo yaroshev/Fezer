@@ -3,6 +3,8 @@ options:
   minimumXcodeGenVersion: 2.38.0
   groupSortPosition: top
   createIntermediateGroups: true
+  fileGroups:
+    - .
 configs:
   Debug: debug
   Release: release
