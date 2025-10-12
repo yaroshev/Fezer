@@ -1,0 +1,112 @@
+name: Fezer
+options:
+  minimumXcodeGenVersion: 2.38.0
+  groupSortPosition: top
+  createIntermediateGroups: true
+  fileGroups:
+    - .
+configs:
+  Debug: debug
+  Release: release
+packages:
+  supabase-swift:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.5.1
+targets:
+  Fezer:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: .
+        excludes:
+          - UI/Components/**
+          - UI/Views/**
+          - FezerTests/**
+          - FezerUITests/**
+          - "**/*.xcodeproj/**"
+          - project.yml
+      # Additional explicit resource paths not required; included via '.'
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: Me.Fezer
+        DEVELOPMENT_TEAM: HKJ66KH489
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Fezer.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: 5.0
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: Fezer.Debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS: Fezer.entitlements
+    info:
+      path: Fezer-Info.plist
+      properties:
+        UIApplicationSupportsIndirectInputEvents: YES
+        UISupportedInterfaceOrientations_iPhone:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations_iPad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UILaunchScreen: {}
+        LSSupportsOpeningDocumentsInPlace: YES
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: FezerAuth
+            CFBundleURLSchemes:
+              - me.fezer
+        FEZER_PUBLIC_BASE_URL: https://fezer.app
+        FEZER_PUBLIC_TASK_BASE_URL: https://fezer.app/tasks
+    dependencies:
+      - package: supabase-swift
+        product: Auth
+      - package: supabase-swift
+        product: Functions
+      - package: supabase-swift
+        product: PostgREST
+      - package: supabase-swift
+        product: Realtime
+      - package: supabase-swift
+        product: Storage
+      - package: supabase-swift
+        product: Supabase
+  FezerTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: FezerTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: Me.FezerTests
+        DEVELOPMENT_TEAM: HKJ66KH489
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: Fezer
+  FezerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: FezerUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: Me.FezerUITests
+        DEVELOPMENT_TEAM: HKJ66KH489
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: 5.0
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: Fezer
+

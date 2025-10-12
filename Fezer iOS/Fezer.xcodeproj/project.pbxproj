@@ -7,103 +7,611 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		5B36B0F32DF4E334008ADEB1 /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F22DF4E334008ADEB1 /* Auth */; };
-		5B36B0F52DF4E334008ADEB1 /* Functions in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F42DF4E334008ADEB1 /* Functions */; };
-		5B36B0F72DF4E334008ADEB1 /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F62DF4E334008ADEB1 /* PostgREST */; };
-		5B36B0F92DF4E334008ADEB1 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F82DF4E334008ADEB1 /* Realtime */; };
-		5B36B0FB2DF4E334008ADEB1 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0FA2DF4E334008ADEB1 /* Storage */; };
-		5B36B0FD2DF4E38F008ADEB1 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0FC2DF4E38F008ADEB1 /* Supabase */; };
+		03CD18B4690781309411435B /* Fezer.LinkFileList in Resources */ = {isa = PBXBuildFile; fileRef = 765272979674027225407E06 /* Fezer.LinkFileList */; };
+		0BEDC38F8650CDA1086B2193 /* CredentialsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4461290BD03F1ED83DA9B42 /* CredentialsService.swift */; };
+		0D722045E5E75AAE005C6DD1 /* Fezer-project-headers.hmap in Resources */ = {isa = PBXBuildFile; fileRef = CC798DEC517D9609F6A5C52B /* Fezer-project-headers.hmap */; };
+		114D7FAB42722DF959DE3072 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0EC2A310E5FAF2BEC635D096 /* Preview Assets.xcassets */; };
+		20BBCCF0C7BDA54DBA9BDFD3 /* build.db in Resources */ = {isa = PBXBuildFile; fileRef = 806E61FCFE20496CEA2F9D0F /* build.db */; };
+		22A7084F62F63D72F667B6CB /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7BF1FB0370E1AF77FA60E3 /* NotificationService.swift */; };
+		2665BB20AA08D99A28B2B504 /* Fezer-all-target-headers.hmap in Resources */ = {isa = PBXBuildFile; fileRef = 85991163C0EC4D7DFCC294E4 /* Fezer-all-target-headers.hmap */; };
+		28694A816236D643379284CB /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = B3FF55438B8645EC7FC6A1DF /* Entitlements.plist */; };
+		2A233DDDA612DD836AF25B46 /* SwapRequestService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15C12D2034D533B0334CD2FB /* SwapRequestService.swift */; };
+		32BB36705746C93859B4BB7B /* FezerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A191B6C29436D0AFA0057C /* FezerTests.swift */; };
+		379CF83F71F204C30A0DAAE6 /* Notification.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF11F4F15556B11A40AF03FD /* Notification.swift */; };
+		3D4340BF9EAE51464275E2E9 /* AuthKey_J8TLZ2L54U.p8 in Resources */ = {isa = PBXBuildFile; fileRef = "TEMP_9B6CDBA5-74DC-485E-BD11-04BE4B1A5D81" /* AuthKey_J8TLZ2L54U.p8 */; };
+		3F68415BAACCA4CCBACA7CFD /* FezerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E100E61948B6E2CB43919843 /* FezerApp.swift */; };
+		42990A09EED7F3B8BF3A073E /* ToolTrackingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA924A8FE87BEEA76A90BF3 /* ToolTrackingService.swift */; };
+		43871D6716125EBBBE68A654 /* Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = D754186DAF978CDEC0BDD071 /* Tool.swift */; };
+		465711B573C8902083B1C481 /* SwapRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1965D79905DB4A225FB4A1F /* SwapRequest.swift */; };
+		4D85DBC50A4923A8FB742266 /* String+Trim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B7764A578B7B9AE04F5DB2C /* String+Trim.swift */; };
+		4EFF07942B1E6A0E4B972F1F /* Fezer.DependencyStaticMetadataFileList in Resources */ = {isa = PBXBuildFile; fileRef = 2BB38B03204E60E195457DB4 /* Fezer.DependencyStaticMetadataFileList */; };
+		4F10321CE0EEF79BFDFD17E7 /* NotificationNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38AA68E113CA4D5DA6217801 /* NotificationNames.swift */; };
+		54885EC91077708FA5F3BCE4 /* PhoneNumber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 223E062F1A4A3B5AF2D21672 /* PhoneNumber.swift */; };
+		5E6044AC3EFB15DC7EBA898B /* Fezer_const_extract_protocols.json in Resources */ = {isa = PBXBuildFile; fileRef = FF3CF8229CEECB3AE3501492 /* Fezer_const_extract_protocols.json */; };
+		67D852C4C05439E0B7E85EDD /* SupplyTrackingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC812C37951B2D469D056F82 /* SupplyTrackingService.swift */; };
+		67F0FB055E13D51880B5DD13 /* target-graph.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6443C0BEEB1F265D7653A61A /* target-graph.txt */; };
+		6B2680E3A4861A3046C040E6 /* SupplyLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D932A5DB8E77D4BB12DE30BA /* SupplyLog.swift */; };
+		6EC5B03C1E97FD80D43341BE /* ToolLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 862476962A2A42BA6B809D9A /* ToolLog.swift */; };
+		6F56327F59B22CF28E46716D /* Fezer.SwiftConstValuesFileList in Resources */ = {isa = PBXBuildFile; fileRef = 0DB161038E76FE5D60EC1B81 /* Fezer.SwiftConstValuesFileList */; };
+		733496AEB313353C6C7945B6 /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 7BA49FA02637AF25508D3E27 /* PostgREST */; };
+		745BF918580343EC23B5100B /* Array+Tool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 024B27509C50EDF288B8CE08 /* Array+Tool.swift */; };
+		74BE5678076B0BE3FC3EADF1 /* FezerUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55F5A9A2531AE8D9A98C5874 /* FezerUITestsLaunchTests.swift */; };
+		7BE0D04F740C8FDE8FB95570 /* task-store.msgpack in Resources */ = {isa = PBXBuildFile; fileRef = 789BEFF8F181FC715F1B16A2 /* task-store.msgpack */; };
+		7CA0DC9EEA9777D7F8B70647 /* PhoneNumberService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03A0043FF065A7A5D5EA8BD7 /* PhoneNumberService.swift */; };
+		7F7F2B3A762F11C2413284D9 /* Fezer-generated-files.hmap in Resources */ = {isa = PBXBuildFile; fileRef = E3A84436405DD520FDA07B0C /* Fezer-generated-files.hmap */; };
+		845F739F1B4608BF643F560C /* build-ios.log in Resources */ = {isa = PBXBuildFile; fileRef = "TEMP_753D79D9-ADBB-4A45-B0E1-1D4E13102BB3" /* build-ios.log */; };
+		8936AA0E14621DF2288D1D2D /* Fezer.hmap in Resources */ = {isa = PBXBuildFile; fileRef = 7FADCABA99040D3876688AAC /* Fezer.hmap */; };
+		89AB1D851EB2F6C6A9A0808E /* EmployeeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D106B794A5A02C823549D6 /* EmployeeView.swift */; };
+		9197588B36E93DA30070DD1F /* Info1.plist in Resources */ = {isa = PBXBuildFile; fileRef = 2D642C7B11455ED27FBED27E /* Info1.plist */; };
+		9BD508F9041C7F1A513BEBA6 /* FezerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82E1E53DF8E65F35CAFEA9C4 /* FezerUITests.swift */; };
+		A5BB10EB093D3A7719FFBE31 /* Fezer.DependencyMetadataFileList in Resources */ = {isa = PBXBuildFile; fileRef = 79E111F6F4CF3C4616E51046 /* Fezer.DependencyMetadataFileList */; };
+		A8917A7AFB8462B525EA1AB0 /* build-request.json in Resources */ = {isa = PBXBuildFile; fileRef = 003AA69B515F714F5CDE005F /* build-request.json */; };
+		ADA11B60BA8DCF97C860460A /* Functions in Frameworks */ = {isa = PBXBuildFile; productRef = 82D4BF39DC8A48FC5A76A070 /* Functions */; };
+		B891B33CB8C5DBE9B11A2C76 /* Fezer.SwiftFileList in Resources */ = {isa = PBXBuildFile; fileRef = 7199E74B50F1DC4300FEE750 /* Fezer.SwiftFileList */; };
+		C545563EE117B1CE1BFA85EA /* Fezer-OutputFileMap.json in Resources */ = {isa = PBXBuildFile; fileRef = 914E54876A7957C5E3C8C5F1 /* Fezer-OutputFileMap.json */; };
+		C8713AC6BB178ECD8DA1727B /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 1A8A2E087C962E71548C1B90 /* manifest.json */; };
+		C8F182586B118163E37FFFDA /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6B879CE461A1CCFF0BF1C7F1 /* Supabase */; };
+		CABFB180381D5C2EC42A1DF9 /* Fezer-all-non-framework-target-headers.hmap in Resources */ = {isa = PBXBuildFile; fileRef = 6DCA594C4A98799199216601 /* Fezer-all-non-framework-target-headers.hmap */; };
+		CC0AED58488AF8EAF3B90B00 /* description.msgpack in Resources */ = {isa = PBXBuildFile; fileRef = 3CCACD00A6C6668A0153D8BA /* description.msgpack */; };
+		CC7D3A7FB3D39F451D3D2ED2 /* Credential.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4428FAD28D7071E833EABE16 /* Credential.swift */; };
+		CD7DE89D9E2E914EE08ABBFC /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 006F97354407B68A8668C578 /* Storage */; };
+		DB84FDEE059079115B5E269A /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 8884DFF97A374507533CBC6E /* Auth */; };
+		DE6A9ACFF238E18233FEBE90 /* EmailService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EAA48D83A50FAE09167EC2A /* EmailService.swift */; };
+		E124AA67047DD930A741964C /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = EFD515EC97F24718CA1D0901 /* Realtime */; };
+		E264EEE7F01A4917FF32253C /* ClientView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9024C23399CD20C0D30163 /* ClientView.swift */; };
+		E4186D167252E523D49FFA94 /* Supply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DE626A578D3B37F2E07ECBF /* Supply.swift */; };
+		ED27518B12A8F6565A5A8353 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = "TEMP_52E92BF8-9518-474F-8939-008C6475C2C9" /* Assets.xcassets */; };
+		F3432BCFE035EED3B556ED76 /* Fezer-own-target-headers.hmap in Resources */ = {isa = PBXBuildFile; fileRef = FD9C0F6E017B45245130F899 /* Fezer-own-target-headers.hmap */; };
+		FA3389F38D4B9BB44252170C /* all-product-headers.yaml in Resources */ = {isa = PBXBuildFile; fileRef = D0E78E8AAAB202E06E4228F4 /* all-product-headers.yaml */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		5BA6FCF82DC66E7A00A16859 /* PBXContainerItemProxy */ = {
+		840FEA277CAD3A3C5DFEC6C0 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5BA6FCDF2DC66E7400A16859 /* Project object */;
+			containerPortal = 56F38050027F8E8CD60F0DCF /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 5BA6FCE62DC66E7400A16859;
+			remoteGlobalIDString = 74853920B696B1B352D0637F;
 			remoteInfo = Fezer;
 		};
-		5BA6FD022DC66E7A00A16859 /* PBXContainerItemProxy */ = {
+		CCEA5BE0CE3B9564DEDAEA54 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 5BA6FCDF2DC66E7400A16859 /* Project object */;
+			containerPortal = 56F38050027F8E8CD60F0DCF /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 5BA6FCE62DC66E7400A16859;
+			remoteGlobalIDString = 74853920B696B1B352D0637F;
 			remoteInfo = Fezer;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		5BA6FCE72DC66E7400A16859 /* Fezer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fezer.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		5BA6FCF72DC66E7A00A16859 /* FezerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FezerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		5BA6FD012DC66E7A00A16859 /* FezerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FezerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		003AA69B515F714F5CDE005F /* build-request.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "build-request.json"; sourceTree = "<group>"; };
+		00C1489EC3CD74D423A31601 /* 8a0acfe66ccad825423741fe900aa17a */ = {isa = PBXFileReference; path = 8a0acfe66ccad825423741fe900aa17a; sourceTree = "<group>"; };
+		00C2AC3C22685F28156DE2AB /* 67000d6ffb93f75080453f3b52ae4942 */ = {isa = PBXFileReference; path = 67000d6ffb93f75080453f3b52ae4942; sourceTree = "<group>"; };
+		020C9000BE7DBA08DB2F3DE7 /* d41d8cd98f00b204e9800998ecf8427e */ = {isa = PBXFileReference; path = d41d8cd98f00b204e9800998ecf8427e; sourceTree = "<group>"; };
+		024B27509C50EDF288B8CE08 /* Array+Tool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Array+Tool.swift"; sourceTree = "<group>"; };
+		03A0043FF065A7A5D5EA8BD7 /* PhoneNumberService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNumberService.swift; sourceTree = "<group>"; };
+		0DB161038E76FE5D60EC1B81 /* Fezer.SwiftConstValuesFileList */ = {isa = PBXFileReference; path = Fezer.SwiftConstValuesFileList; sourceTree = "<group>"; };
+		0EC2A310E5FAF2BEC635D096 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		0F56492E8D2B4EE29438A10A /* FezerTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FezerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1525BBC398F5A8E140469977 /* 79a8d3b0775eae1ee79779f24277c5b6 */ = {isa = PBXFileReference; path = 79a8d3b0775eae1ee79779f24277c5b6; sourceTree = "<group>"; };
+		15662F2A3638D98141786405 /* e5d42e9a08f4b735d852a3d92f04e34d */ = {isa = PBXFileReference; path = e5d42e9a08f4b735d852a3d92f04e34d; sourceTree = "<group>"; };
+		15C12D2034D533B0334CD2FB /* SwapRequestService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwapRequestService.swift; sourceTree = "<group>"; };
+		164F865323F8C6E7D3013787 /* 610fff0c167e663cf0f1b091e4b14a44 */ = {isa = PBXFileReference; path = 610fff0c167e663cf0f1b091e4b14a44; sourceTree = "<group>"; };
+		1A8A2E087C962E71548C1B90 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		1AAA500C5FDE16F9D3C7446A /* 06eb5132de8a2c2ffdef546e9e573b99 */ = {isa = PBXFileReference; path = 06eb5132de8a2c2ffdef546e9e573b99; sourceTree = "<group>"; };
+		1DE626A578D3B37F2E07ECBF /* Supply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Supply.swift; sourceTree = "<group>"; };
+		1EAA48D83A50FAE09167EC2A /* EmailService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmailService.swift; sourceTree = "<group>"; };
+		223E062F1A4A3B5AF2D21672 /* PhoneNumber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNumber.swift; sourceTree = "<group>"; };
+		239C966215179797483E8CCA /* ac3bed67e9d361f2e1f84c1243743bbd */ = {isa = PBXFileReference; path = ac3bed67e9d361f2e1f84c1243743bbd; sourceTree = "<group>"; };
+		2A7DCD5D6FA610DA3C214F11 /* FezerUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FezerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2B3979D73BA607EDA4704C3E /* 15c1ade5309cc39a5eda0958d3e86275 */ = {isa = PBXFileReference; path = 15c1ade5309cc39a5eda0958d3e86275; sourceTree = "<group>"; };
+		2B94F70DAD0AA621EA736445 /* 510cde033edcff415bd03cd531ad8cd2 */ = {isa = PBXFileReference; path = 510cde033edcff415bd03cd531ad8cd2; sourceTree = "<group>"; };
+		2BB38B03204E60E195457DB4 /* Fezer.DependencyStaticMetadataFileList */ = {isa = PBXFileReference; path = Fezer.DependencyStaticMetadataFileList; sourceTree = "<group>"; };
+		2BBDACFD277A8D7ACF8DC528 /* 2de6a04cdba79ed13580c47dfd70cc5f */ = {isa = PBXFileReference; path = 2de6a04cdba79ed13580c47dfd70cc5f; sourceTree = "<group>"; };
+		2D642C7B11455ED27FBED27E /* Info1.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info1.plist; sourceTree = "<group>"; };
+		2E335C4832C57378E1D1F71A /* d6a2a6c5802f6f824412e83f789c666a */ = {isa = PBXFileReference; path = d6a2a6c5802f6f824412e83f789c666a; sourceTree = "<group>"; };
+		2F095F3828AB8BDC6F06B588 /* 9bc37ad7ac877acf72d85d42d143625e */ = {isa = PBXFileReference; path = 9bc37ad7ac877acf72d85d42d143625e; sourceTree = "<group>"; };
+		32A119E316EC6B1CE7111723 /* 7d995b37daed2bbc566e57c18f6b5b88 */ = {isa = PBXFileReference; path = 7d995b37daed2bbc566e57c18f6b5b88; sourceTree = "<group>"; };
+		346A0BD38C73FC8BCD916F9A /* 237ec09a406235407bcb555da0fcb9ab */ = {isa = PBXFileReference; path = 237ec09a406235407bcb555da0fcb9ab; sourceTree = "<group>"; };
+		354169E38105874358987318 /* 5969fbf079be24740c9f3d0bf2ab7d41 */ = {isa = PBXFileReference; path = 5969fbf079be24740c9f3d0bf2ab7d41; sourceTree = "<group>"; };
+		36001B238CA64BBF0DE98A75 /* Fezer.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Fezer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3722BBF56EFEB506322E7DCB /* ebf6b4f197101ec79724f4cd77407ab2 */ = {isa = PBXFileReference; path = ebf6b4f197101ec79724f4cd77407ab2; sourceTree = "<group>"; };
+		37D3B89ACCFAED2DDF62D91C /* 29274393c6794910a8e6c53898fc4f58 */ = {isa = PBXFileReference; path = 29274393c6794910a8e6c53898fc4f58; sourceTree = "<group>"; };
+		38AA68E113CA4D5DA6217801 /* NotificationNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationNames.swift; sourceTree = "<group>"; };
+		3926FE5B07D2B8A4FC5E2BC1 /* 473df2d12e5a7bed2270d7173f753e46 */ = {isa = PBXFileReference; path = 473df2d12e5a7bed2270d7173f753e46; sourceTree = "<group>"; };
+		3B672C5A1FE12E12301CBBB4 /* 2e1ab98a96ddd6c349d6c6a7c4a6e9c3 */ = {isa = PBXFileReference; path = 2e1ab98a96ddd6c349d6c6a7c4a6e9c3; sourceTree = "<group>"; };
+		3CBA8662666159E6D06BFDC0 /* e6655a4f9143be5bd3c882d37d163bd6 */ = {isa = PBXFileReference; path = e6655a4f9143be5bd3c882d37d163bd6; sourceTree = "<group>"; };
+		3CCACD00A6C6668A0153D8BA /* description.msgpack */ = {isa = PBXFileReference; path = description.msgpack; sourceTree = "<group>"; };
+		3EDB499DEDBF401D8B698F2A /* 1be91f4562e98495d3a131c0ce6a5346 */ = {isa = PBXFileReference; path = 1be91f4562e98495d3a131c0ce6a5346; sourceTree = "<group>"; };
+		42303884020A2B77DB76C846 /* c36521d831dc52ab2a259a6c02fc814a */ = {isa = PBXFileReference; path = c36521d831dc52ab2a259a6c02fc814a; sourceTree = "<group>"; };
+		427894BF6E69CF2070FB0370 /* 9df733b4e6f9160157b43cb61049a99f */ = {isa = PBXFileReference; path = 9df733b4e6f9160157b43cb61049a99f; sourceTree = "<group>"; };
+		42F5C3268A278C86F635A2C7 /* 9354493b76082c964280aeb38403d2ab */ = {isa = PBXFileReference; path = 9354493b76082c964280aeb38403d2ab; sourceTree = "<group>"; };
+		4428FAD28D7071E833EABE16 /* Credential.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Credential.swift; sourceTree = "<group>"; };
+		492DD79621DF572A788FE1C2 /* cb68f01544a4a8dee5a8725aa1dd61e4 */ = {isa = PBXFileReference; path = cb68f01544a4a8dee5a8725aa1dd61e4; sourceTree = "<group>"; };
+		4A778997971961D0279BD5A2 /* c7a5f7880ea9211cc7d28f94284c591d */ = {isa = PBXFileReference; path = c7a5f7880ea9211cc7d28f94284c591d; sourceTree = "<group>"; };
+		4C83BDDA47D02268C2A6EA27 /* 319eca59a933516bee7646079b51208a */ = {isa = PBXFileReference; path = 319eca59a933516bee7646079b51208a; sourceTree = "<group>"; };
+		4C8F7C3B126B97829499F909 /* 8f64df2dcfe548484f69844752ac6a0e */ = {isa = PBXFileReference; path = 8f64df2dcfe548484f69844752ac6a0e; sourceTree = "<group>"; };
+		4CAB0E1BDE6540E89863B70D /* a4bec74a4151cd69cac4eadb536011cf */ = {isa = PBXFileReference; path = a4bec74a4151cd69cac4eadb536011cf; sourceTree = "<group>"; };
+		4CAC3BCFDFD27A71F2C05711 /* 83c4bd95b7006bf3bafc4172764bcfd8 */ = {isa = PBXFileReference; path = 83c4bd95b7006bf3bafc4172764bcfd8; sourceTree = "<group>"; };
+		4DC0C7B8B960D625897B6C01 /* e9a3a29a226d9ddf2e9df8fcdd1b0dd1 */ = {isa = PBXFileReference; path = e9a3a29a226d9ddf2e9df8fcdd1b0dd1; sourceTree = "<group>"; };
+		4FA32B4FFB1E6B6ED374D92F /* 8bf0378c58c46ad7bd5a81a64f5b706d */ = {isa = PBXFileReference; path = 8bf0378c58c46ad7bd5a81a64f5b706d; sourceTree = "<group>"; };
+		51378515BC61D3B063623E73 /* d00bd938453e939fbbbd268b9df5afff */ = {isa = PBXFileReference; path = d00bd938453e939fbbbd268b9df5afff; sourceTree = "<group>"; };
+		52F0BFAE2786BA2E918C9973 /* 00d573c029e8aa199e46724da7c233a1 */ = {isa = PBXFileReference; path = 00d573c029e8aa199e46724da7c233a1; sourceTree = "<group>"; };
+		55F5A9A2531AE8D9A98C5874 /* FezerUITestsLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FezerUITestsLaunchTests.swift; sourceTree = "<group>"; };
+		5B7BF1FB0370E1AF77FA60E3 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		5C99757810829E28C698EBD3 /* 121f197d58f1c9c4d9d6544fb745927b */ = {isa = PBXFileReference; path = 121f197d58f1c9c4d9d6544fb745927b; sourceTree = "<group>"; };
+		5D2C2D3D27576419A7ED2BD7 /* 966e778f2e78c7e5acb20e69f1c73f86 */ = {isa = PBXFileReference; path = 966e778f2e78c7e5acb20e69f1c73f86; sourceTree = "<group>"; };
+		5F489C816DE73F902B56B08A /* d8fd7f8b4501492d53b0d619561c648a */ = {isa = PBXFileReference; path = d8fd7f8b4501492d53b0d619561c648a; sourceTree = "<group>"; };
+		5F9024C23399CD20C0D30163 /* ClientView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientView.swift; sourceTree = "<group>"; };
+		623811589CB17A462F29B160 /* 5b96fa6aabe32fed2c74351af5da4574 */ = {isa = PBXFileReference; path = 5b96fa6aabe32fed2c74351af5da4574; sourceTree = "<group>"; };
+		6443C0BEEB1F265D7653A61A /* target-graph.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "target-graph.txt"; sourceTree = "<group>"; };
+		6DCA594C4A98799199216601 /* Fezer-all-non-framework-target-headers.hmap */ = {isa = PBXFileReference; path = "Fezer-all-non-framework-target-headers.hmap"; sourceTree = "<group>"; };
+		6E095238CF5A809BA555AFD4 /* a723b9a0c4e27a13b8831fcea0411dd3 */ = {isa = PBXFileReference; path = a723b9a0c4e27a13b8831fcea0411dd3; sourceTree = "<group>"; };
+		700C6253E72824D55F4D9B92 /* 424ec4310d6804a4819e0a3091b66294 */ = {isa = PBXFileReference; path = 424ec4310d6804a4819e0a3091b66294; sourceTree = "<group>"; };
+		7199E74B50F1DC4300FEE750 /* Fezer.SwiftFileList */ = {isa = PBXFileReference; path = Fezer.SwiftFileList; sourceTree = "<group>"; };
+		728BC19B3DC97B22255E0293 /* b29dbd22bcf9d8024211e42442cddc3f */ = {isa = PBXFileReference; path = b29dbd22bcf9d8024211e42442cddc3f; sourceTree = "<group>"; };
+		765272979674027225407E06 /* Fezer.LinkFileList */ = {isa = PBXFileReference; path = Fezer.LinkFileList; sourceTree = "<group>"; };
+		787DBE1657EAC7BCFF6C047E /* 7c3a2507433e9628a4907ad4bc8b3be4 */ = {isa = PBXFileReference; path = 7c3a2507433e9628a4907ad4bc8b3be4; sourceTree = "<group>"; };
+		789BEFF8F181FC715F1B16A2 /* task-store.msgpack */ = {isa = PBXFileReference; path = "task-store.msgpack"; sourceTree = "<group>"; };
+		78D3E8914AC4B74267A2B02A /* 59b78e75a55a3ac998b925d01fa7c966 */ = {isa = PBXFileReference; path = 59b78e75a55a3ac998b925d01fa7c966; sourceTree = "<group>"; };
+		7992528ECA3C6CBB397A6CE5 /* 609d16caa8f08126e713627bfbfff9fd */ = {isa = PBXFileReference; path = 609d16caa8f08126e713627bfbfff9fd; sourceTree = "<group>"; };
+		79B6B4E28128DE0476AC4168 /* e7b232f3b455e1ca6b8efb78b95af623 */ = {isa = PBXFileReference; path = e7b232f3b455e1ca6b8efb78b95af623; sourceTree = "<group>"; };
+		79E111F6F4CF3C4616E51046 /* Fezer.DependencyMetadataFileList */ = {isa = PBXFileReference; path = Fezer.DependencyMetadataFileList; sourceTree = "<group>"; };
+		7D03B0EE9B9E529577CAA9BB /* 5424678068884be3ebab877972828bea */ = {isa = PBXFileReference; path = 5424678068884be3ebab877972828bea; sourceTree = "<group>"; };
+		7EA924A8FE87BEEA76A90BF3 /* ToolTrackingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolTrackingService.swift; sourceTree = "<group>"; };
+		7FADCABA99040D3876688AAC /* Fezer.hmap */ = {isa = PBXFileReference; path = Fezer.hmap; sourceTree = "<group>"; };
+		806E61FCFE20496CEA2F9D0F /* build.db */ = {isa = PBXFileReference; path = build.db; sourceTree = "<group>"; };
+		811CE3C1863D142059A74398 /* 7d6ee5bb98c5499e4973a67d4c4d9363 */ = {isa = PBXFileReference; path = 7d6ee5bb98c5499e4973a67d4c4d9363; sourceTree = "<group>"; };
+		82E1E53DF8E65F35CAFEA9C4 /* FezerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FezerUITests.swift; sourceTree = "<group>"; };
+		836CFC134264950EA2BFE210 /* ed5128eab11f6ddbdcc84a364fcee7c2 */ = {isa = PBXFileReference; path = ed5128eab11f6ddbdcc84a364fcee7c2; sourceTree = "<group>"; };
+		84715C46996BA94607525048 /* b7ae8e02aad23c1f36b46c0311b3b393 */ = {isa = PBXFileReference; path = b7ae8e02aad23c1f36b46c0311b3b393; sourceTree = "<group>"; };
+		85991163C0EC4D7DFCC294E4 /* Fezer-all-target-headers.hmap */ = {isa = PBXFileReference; path = "Fezer-all-target-headers.hmap"; sourceTree = "<group>"; };
+		862476962A2A42BA6B809D9A /* ToolLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolLog.swift; sourceTree = "<group>"; };
+		888C61F0C96B82ACA1481F59 /* 38b4a69a6b1c752ebc042e0e319f2594 */ = {isa = PBXFileReference; path = 38b4a69a6b1c752ebc042e0e319f2594; sourceTree = "<group>"; };
+		8B7764A578B7B9AE04F5DB2C /* String+Trim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+Trim.swift"; sourceTree = "<group>"; };
+		914E54876A7957C5E3C8C5F1 /* Fezer-OutputFileMap.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Fezer-OutputFileMap.json"; sourceTree = "<group>"; };
+		916C44FF9CA70DD25238C2E2 /* 4d30a02c98aef86e243039b7fc816d2a */ = {isa = PBXFileReference; path = 4d30a02c98aef86e243039b7fc816d2a; sourceTree = "<group>"; };
+		919A08E109DE15E5AA8C6C8E /* 0b9c3c01bd063d3007d085025396a9d6 */ = {isa = PBXFileReference; path = 0b9c3c01bd063d3007d085025396a9d6; sourceTree = "<group>"; };
+		95340A6CB8D6DDDDBD89C5E1 /* fd8314defc70a8778956f026c0ddfd19 */ = {isa = PBXFileReference; path = fd8314defc70a8778956f026c0ddfd19; sourceTree = "<group>"; };
+		959CD6B44414B01F974ADA99 /* a4b2c671db19c731577ecf691e58e714 */ = {isa = PBXFileReference; path = a4b2c671db19c731577ecf691e58e714; sourceTree = "<group>"; };
+		96102183F980FCD038CD2499 /* d89475c7b4804369ac7698555e8b24df */ = {isa = PBXFileReference; path = d89475c7b4804369ac7698555e8b24df; sourceTree = "<group>"; };
+		9745FA075DEEA569CE48C8D5 /* c1d7140159c1634911c87e3c5d496867 */ = {isa = PBXFileReference; path = c1d7140159c1634911c87e3c5d496867; sourceTree = "<group>"; };
+		9C172551E964D62882123FF8 /* 645e9c3a3db3ecba237b67721f908b7c */ = {isa = PBXFileReference; path = 645e9c3a3db3ecba237b67721f908b7c; sourceTree = "<group>"; };
+		9C9EB12A01A8CD1D6D4EA33B /* fda1e9e14b91bfab5a6115621456aac4 */ = {isa = PBXFileReference; path = fda1e9e14b91bfab5a6115621456aac4; sourceTree = "<group>"; };
+		A04196D55AD32AEEC195ECCD /* 9003272c28adbfa2fcc60b8b9183c6d0 */ = {isa = PBXFileReference; path = 9003272c28adbfa2fcc60b8b9183c6d0; sourceTree = "<group>"; };
+		A4D106B794A5A02C823549D6 /* EmployeeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmployeeView.swift; sourceTree = "<group>"; };
+		A91931FFA2CF081A11D2E466 /* 1724dee435109d3138f9adcf2af98d7e */ = {isa = PBXFileReference; path = 1724dee435109d3138f9adcf2af98d7e; sourceTree = "<group>"; };
+		AADA257C33D5BBE5F4E9DC91 /* 075b78b811b701c7f6e988610170ab9f */ = {isa = PBXFileReference; path = 075b78b811b701c7f6e988610170ab9f; sourceTree = "<group>"; };
+		AB8568A578D105AF71682976 /* f24606a226aa3f419bd4df42dc4f3935 */ = {isa = PBXFileReference; path = f24606a226aa3f419bd4df42dc4f3935; sourceTree = "<group>"; };
+		B118F83A0DABAF6AFE1663DA /* a01106a9645515568eeef38615ecda6b */ = {isa = PBXFileReference; path = a01106a9645515568eeef38615ecda6b; sourceTree = "<group>"; };
+		B3A191B6C29436D0AFA0057C /* FezerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FezerTests.swift; sourceTree = "<group>"; };
+		B3FF55438B8645EC7FC6A1DF /* Entitlements.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Entitlements.plist; sourceTree = "<group>"; };
+		B45B8C1C95A403DEDFB888A6 /* 22ac3f1c24eb04ef23125c4d109a0162 */ = {isa = PBXFileReference; path = 22ac3f1c24eb04ef23125c4d109a0162; sourceTree = "<group>"; };
+		B642501907568E44B3915490 /* b5a7820a8cd092dce9456018717676de */ = {isa = PBXFileReference; path = b5a7820a8cd092dce9456018717676de; sourceTree = "<group>"; };
+		B762C73AC9ABD821DEDBBF8B /* af149a2c1d1ef66060963cbee231f407 */ = {isa = PBXFileReference; path = af149a2c1d1ef66060963cbee231f407; sourceTree = "<group>"; };
+		B971371E346F42276590FC23 /* 349240053964e7a0dd1692b6c4ebd84b */ = {isa = PBXFileReference; path = 349240053964e7a0dd1692b6c4ebd84b; sourceTree = "<group>"; };
+		BB8CF29CB9E9BDA2A320ECCA /* 417982a9b262911fd12178681a60cfa0 */ = {isa = PBXFileReference; path = 417982a9b262911fd12178681a60cfa0; sourceTree = "<group>"; };
+		C4E763F5D78727BC73AFDC84 /* 8acdc8293f9789d358d28312330faf2f */ = {isa = PBXFileReference; path = 8acdc8293f9789d358d28312330faf2f; sourceTree = "<group>"; };
+		CA577CDA289B50F5A18CAFB5 /* 890f768f7363a2e5899c5672390cfc96 */ = {isa = PBXFileReference; path = 890f768f7363a2e5899c5672390cfc96; sourceTree = "<group>"; };
+		CC798DEC517D9609F6A5C52B /* Fezer-project-headers.hmap */ = {isa = PBXFileReference; path = "Fezer-project-headers.hmap"; sourceTree = "<group>"; };
+		CC812C37951B2D469D056F82 /* SupplyTrackingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplyTrackingService.swift; sourceTree = "<group>"; };
+		CCACAF52B3E17028FE10C773 /* db4c19e06bc8604344c42b7219b0b73d */ = {isa = PBXFileReference; path = db4c19e06bc8604344c42b7219b0b73d; sourceTree = "<group>"; };
+		CDBD6D002CD4E86DA36D279B /* 6cdad00f4af3c5d879edc938ffc721a0 */ = {isa = PBXFileReference; path = 6cdad00f4af3c5d879edc938ffc721a0; sourceTree = "<group>"; };
+		D0E78E8AAAB202E06E4228F4 /* all-product-headers.yaml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = "all-product-headers.yaml"; sourceTree = "<group>"; };
+		D321767876BAB5510FFB28F0 /* fbd6a80404245c071c42f69bc2172739 */ = {isa = PBXFileReference; path = fbd6a80404245c071c42f69bc2172739; sourceTree = "<group>"; };
+		D4461290BD03F1ED83DA9B42 /* CredentialsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CredentialsService.swift; sourceTree = "<group>"; };
+		D665C601A6DFA6061EAF7E33 /* 952a069f065bf3ea44b2b314c9a7585d */ = {isa = PBXFileReference; path = 952a069f065bf3ea44b2b314c9a7585d; sourceTree = "<group>"; };
+		D754186DAF978CDEC0BDD071 /* Tool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tool.swift; sourceTree = "<group>"; };
+		D932A5DB8E77D4BB12DE30BA /* SupplyLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupplyLog.swift; sourceTree = "<group>"; };
+		DD9FE96E0FF4261DAE2CB45E /* 45d904cbab1c1aaab3ce9eb5fa5c7901 */ = {isa = PBXFileReference; path = 45d904cbab1c1aaab3ce9eb5fa5c7901; sourceTree = "<group>"; };
+		DF11F4F15556B11A40AF03FD /* Notification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notification.swift; sourceTree = "<group>"; };
+		E08F8BF2A612489D8322125B /* 205e344368d8eecd276dc5c4abd1dc9f */ = {isa = PBXFileReference; path = 205e344368d8eecd276dc5c4abd1dc9f; sourceTree = "<group>"; };
+		E100E61948B6E2CB43919843 /* FezerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FezerApp.swift; sourceTree = "<group>"; };
+		E203EA7EE7534FF9BD18544D /* 5246bd323e0446a0cf5af26b92697930 */ = {isa = PBXFileReference; path = 5246bd323e0446a0cf5af26b92697930; sourceTree = "<group>"; };
+		E3A84436405DD520FDA07B0C /* Fezer-generated-files.hmap */ = {isa = PBXFileReference; path = "Fezer-generated-files.hmap"; sourceTree = "<group>"; };
+		E53B23F998108F087889C822 /* 8bba4233626f64a7ea772bb94a08a1a9 */ = {isa = PBXFileReference; path = 8bba4233626f64a7ea772bb94a08a1a9; sourceTree = "<group>"; };
+		E626DB34CBE1C14E354F78D3 /* 4d22d479f6b37653886fadde9f71fb51 */ = {isa = PBXFileReference; path = 4d22d479f6b37653886fadde9f71fb51; sourceTree = "<group>"; };
+		E679B5F408FD2F32449C037D /* 82188266f280d82421911b05ff9c45ee */ = {isa = PBXFileReference; path = 82188266f280d82421911b05ff9c45ee; sourceTree = "<group>"; };
+		E9C87782D121F20241ED4CB4 /* 7a88471f4222d7236101fd7dfb47acde */ = {isa = PBXFileReference; path = 7a88471f4222d7236101fd7dfb47acde; sourceTree = "<group>"; };
+		EED23AF852EEBE4FC3C38821 /* c79874495c5a7f184723496abd082bcc */ = {isa = PBXFileReference; path = c79874495c5a7f184723496abd082bcc; sourceTree = "<group>"; };
+		EF5E86D59E4911A086A983D0 /* 03812f354a05038dca027edee7ef8941 */ = {isa = PBXFileReference; path = 03812f354a05038dca027edee7ef8941; sourceTree = "<group>"; };
+		F1965D79905DB4A225FB4A1F /* SwapRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwapRequest.swift; sourceTree = "<group>"; };
+		F51F5389A7806DE56D29A762 /* 027d24acd48e4331ca6ea768f9466a9d */ = {isa = PBXFileReference; path = 027d24acd48e4331ca6ea768f9466a9d; sourceTree = "<group>"; };
+		FD2EF2BB2F139AA7BD77992E /* 96281ac53c606d04a4787bc8d81e4819 */ = {isa = PBXFileReference; path = 96281ac53c606d04a4787bc8d81e4819; sourceTree = "<group>"; };
+		FD9C0F6E017B45245130F899 /* Fezer-own-target-headers.hmap */ = {isa = PBXFileReference; path = "Fezer-own-target-headers.hmap"; sourceTree = "<group>"; };
+		FE2510CADC0EFCCA6C7E560A /* 81e68a369f1de51472e18aba6306e161 */ = {isa = PBXFileReference; path = 81e68a369f1de51472e18aba6306e161; sourceTree = "<group>"; };
+		FF3CF8229CEECB3AE3501492 /* Fezer_const_extract_protocols.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Fezer_const_extract_protocols.json; sourceTree = "<group>"; };
+		"TEMP_52E92BF8-9518-474F-8939-008C6475C2C9" /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		"TEMP_753D79D9-ADBB-4A45-B0E1-1D4E13102BB3" /* build-ios.log */ = {isa = PBXFileReference; path = "build-ios.log"; sourceTree = "<group>"; };
+		"TEMP_7698DE68-D01B-4B5D-A566-CEF26BF38BDB" /* Fezer-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Fezer-Info.plist"; sourceTree = "<group>"; };
+		"TEMP_9B6CDBA5-74DC-485E-BD11-04BE4B1A5D81" /* AuthKey_J8TLZ2L54U.p8 */ = {isa = PBXFileReference; path = AuthKey_J8TLZ2L54U.p8; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5BA6FCE42DC66E7400A16859 /* Frameworks */ = {
+		D481ABC36186DEC98DE5680F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5B36B0F72DF4E334008ADEB1 /* PostgREST in Frameworks */,
-				5B36B0F52DF4E334008ADEB1 /* Functions in Frameworks */,
-				5B36B0FD2DF4E38F008ADEB1 /* Supabase in Frameworks */,
-				5B36B0F32DF4E334008ADEB1 /* Auth in Frameworks */,
-				5B36B0FB2DF4E334008ADEB1 /* Storage in Frameworks */,
-				5B36B0F92DF4E334008ADEB1 /* Realtime in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5BA6FCF42DC66E7A00A16859 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5BA6FCFE2DC66E7A00A16859 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
+				DB84FDEE059079115B5E269A /* Auth in Frameworks */,
+				ADA11B60BA8DCF97C860460A /* Functions in Frameworks */,
+				733496AEB313353C6C7945B6 /* PostgREST in Frameworks */,
+				E124AA67047DD930A741964C /* Realtime in Frameworks */,
+				CD7DE89D9E2E914EE08ABBFC /* Storage in Frameworks */,
+				C8F182586B118163E37FFFDA /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		5BA6FCDE2DC66E7400A16859 = {
+		034B4FF8937534ED1D974903 /* DerivedSources */ = {
 			isa = PBXGroup;
 			children = (
-				5BE36A572E6CE22D003751EF /* New Group */,
-				5BA6FCE82DC66E7400A16859 /* Products */,
+				B3FF55438B8645EC7FC6A1DF /* Entitlements.plist */,
 			);
+			path = DerivedSources;
 			sourceTree = "<group>";
 		};
-		5BA6FCE82DC66E7400A16859 /* Products */ = {
+		09D1BA0A102D42DF7BDB824F /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5BA6FCE72DC66E7400A16859 /* Fezer.app */,
-				5BA6FCF72DC66E7A00A16859 /* FezerTests.xctest */,
-				5BA6FD012DC66E7A00A16859 /* FezerUITests.xctest */,
+				36001B238CA64BBF0DE98A75 /* Fezer.app */,
+				0F56492E8D2B4EE29438A10A /* FezerTests.xctest */,
+				2A7DCD5D6FA610DA3C214F11 /* FezerUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		5BE36A572E6CE22D003751EF /* New Group */ = {
+		0B8C0B006C0BC3C501E7A5CC /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				DCC2E828EF595FFAB34132C4 /* User */,
+				2D642C7B11455ED27FBED27E /* Info1.plist */,
 			);
-			path = "New Group";
+			path = UI;
+			sourceTree = "<group>";
+		};
+		0E46C10BBAE6AB44C3E54768 /* Fezer-60cb65611c2d92eb71c10413d0077680-VFS-iphoneos */ = {
+			isa = PBXGroup;
+			children = (
+				D0E78E8AAAB202E06E4228F4 /* all-product-headers.yaml */,
+			);
+			path = "Fezer-60cb65611c2d92eb71c10413d0077680-VFS-iphoneos";
+			sourceTree = "<group>";
+		};
+		168D80DBF5D3CB457644F8CA /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				5F9024C23399CD20C0D30163 /* ClientView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+		1B1A5370B70C3F386CF27B7C /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				E60EF365FC8ABDEE9A3DD315 /* Constants */,
+				1CF9DD4D0E274720423098FA /* Extensions */,
+				90E9D3ECEE951A3B26E8CA56 /* Models */,
+				DED76807669A28E887DC65EC /* Services */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		1CF9DD4D0E274720423098FA /* Extensions */ = {
+			isa = PBXGroup;
+			children = (
+				024B27509C50EDF288B8CE08 /* Array+Tool.swift */,
+				8B7764A578B7B9AE04F5DB2C /* String+Trim.swift */,
+			);
+			path = Extensions;
+			sourceTree = "<group>";
+		};
+		2B8679DD2871BC3B67C25D64 /* build */ = {
+			isa = PBXGroup;
+			children = (
+				C7B4A738ED34D1875AF5F63F /* Fezer.build */,
+				D5A8A91F2B33964BBACA066E /* XCBuildData */,
+			);
+			path = build;
+			sourceTree = "<group>";
+		};
+		2CC52C026F2A46F5C005FDB6 /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+				FF3CF8229CEECB3AE3501492 /* Fezer_const_extract_protocols.json */,
+				914E54876A7957C5E3C8C5F1 /* Fezer-OutputFileMap.json */,
+				765272979674027225407E06 /* Fezer.LinkFileList */,
+				0DB161038E76FE5D60EC1B81 /* Fezer.SwiftConstValuesFileList */,
+				7199E74B50F1DC4300FEE750 /* Fezer.SwiftFileList */,
+			);
+			path = arm64;
+			sourceTree = "<group>";
+		};
+		5F83D1658327B93317D0369C /* Preview Content */ = {
+			isa = PBXGroup;
+			children = (
+				0EC2A310E5FAF2BEC635D096 /* Preview Assets.xcassets */,
+			);
+			path = "Preview Content";
+			sourceTree = "<group>";
+		};
+		65F0D8DCAD632C5D47F592AE = {
+			isa = PBXGroup;
+			children = (
+				79714967CC81B81C4403BEF4 /* App */,
+				2B8679DD2871BC3B67C25D64 /* build */,
+				1B1A5370B70C3F386CF27B7C /* Core */,
+				9A6A2805AA7D01A36938D17E /* FezerTests */,
+				850CB788D503188F8791F8DC /* FezerUITests */,
+				5F83D1658327B93317D0369C /* Preview Content */,
+				0B8C0B006C0BC3C501E7A5CC /* UI */,
+				09D1BA0A102D42DF7BDB824F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		79714967CC81B81C4403BEF4 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				E100E61948B6E2CB43919843 /* FezerApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		850CB788D503188F8791F8DC /* FezerUITests */ = {
+			isa = PBXGroup;
+			children = (
+				82E1E53DF8E65F35CAFEA9C4 /* FezerUITests.swift */,
+				55F5A9A2531AE8D9A98C5874 /* FezerUITestsLaunchTests.swift */,
+			);
+			path = FezerUITests;
+			sourceTree = "<group>";
+		};
+		87D881B7131478995468FA5D /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A4D106B794A5A02C823549D6 /* EmployeeView.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		884FD3D4A78AE4972E0E210D /* attachments */ = {
+			isa = PBXGroup;
+			children = (
+				919A08E109DE15E5AA8C6C8E /* 0b9c3c01bd063d3007d085025396a9d6 */,
+				52F0BFAE2786BA2E918C9973 /* 00d573c029e8aa199e46724da7c233a1 */,
+				3EDB499DEDBF401D8B698F2A /* 1be91f4562e98495d3a131c0ce6a5346 */,
+				2BBDACFD277A8D7ACF8DC528 /* 2de6a04cdba79ed13580c47dfd70cc5f */,
+				3B672C5A1FE12E12301CBBB4 /* 2e1ab98a96ddd6c349d6c6a7c4a6e9c3 */,
+				E626DB34CBE1C14E354F78D3 /* 4d22d479f6b37653886fadde9f71fb51 */,
+				916C44FF9CA70DD25238C2E2 /* 4d30a02c98aef86e243039b7fc816d2a */,
+				623811589CB17A462F29B160 /* 5b96fa6aabe32fed2c74351af5da4574 */,
+				CDBD6D002CD4E86DA36D279B /* 6cdad00f4af3c5d879edc938ffc721a0 */,
+				1AAA500C5FDE16F9D3C7446A /* 06eb5132de8a2c2ffdef546e9e573b99 */,
+				E9C87782D121F20241ED4CB4 /* 7a88471f4222d7236101fd7dfb47acde */,
+				787DBE1657EAC7BCFF6C047E /* 7c3a2507433e9628a4907ad4bc8b3be4 */,
+				811CE3C1863D142059A74398 /* 7d6ee5bb98c5499e4973a67d4c4d9363 */,
+				32A119E316EC6B1CE7111723 /* 7d995b37daed2bbc566e57c18f6b5b88 */,
+				00C1489EC3CD74D423A31601 /* 8a0acfe66ccad825423741fe900aa17a */,
+				C4E763F5D78727BC73AFDC84 /* 8acdc8293f9789d358d28312330faf2f */,
+				E53B23F998108F087889C822 /* 8bba4233626f64a7ea772bb94a08a1a9 */,
+				4FA32B4FFB1E6B6ED374D92F /* 8bf0378c58c46ad7bd5a81a64f5b706d */,
+				4C8F7C3B126B97829499F909 /* 8f64df2dcfe548484f69844752ac6a0e */,
+				2F095F3828AB8BDC6F06B588 /* 9bc37ad7ac877acf72d85d42d143625e */,
+				427894BF6E69CF2070FB0370 /* 9df733b4e6f9160157b43cb61049a99f */,
+				2B3979D73BA607EDA4704C3E /* 15c1ade5309cc39a5eda0958d3e86275 */,
+				B45B8C1C95A403DEDFB888A6 /* 22ac3f1c24eb04ef23125c4d109a0162 */,
+				F51F5389A7806DE56D29A762 /* 027d24acd48e4331ca6ea768f9466a9d */,
+				888C61F0C96B82ACA1481F59 /* 38b4a69a6b1c752ebc042e0e319f2594 */,
+				DD9FE96E0FF4261DAE2CB45E /* 45d904cbab1c1aaab3ce9eb5fa5c7901 */,
+				78D3E8914AC4B74267A2B02A /* 59b78e75a55a3ac998b925d01fa7c966 */,
+				AADA257C33D5BBE5F4E9DC91 /* 075b78b811b701c7f6e988610170ab9f */,
+				1525BBC398F5A8E140469977 /* 79a8d3b0775eae1ee79779f24277c5b6 */,
+				FE2510CADC0EFCCA6C7E560A /* 81e68a369f1de51472e18aba6306e161 */,
+				4CAC3BCFDFD27A71F2C05711 /* 83c4bd95b7006bf3bafc4172764bcfd8 */,
+				5C99757810829E28C698EBD3 /* 121f197d58f1c9c4d9d6544fb745927b */,
+				E08F8BF2A612489D8322125B /* 205e344368d8eecd276dc5c4abd1dc9f */,
+				346A0BD38C73FC8BCD916F9A /* 237ec09a406235407bcb555da0fcb9ab */,
+				4C83BDDA47D02268C2A6EA27 /* 319eca59a933516bee7646079b51208a */,
+				700C6253E72824D55F4D9B92 /* 424ec4310d6804a4819e0a3091b66294 */,
+				3926FE5B07D2B8A4FC5E2BC1 /* 473df2d12e5a7bed2270d7173f753e46 */,
+				2B94F70DAD0AA621EA736445 /* 510cde033edcff415bd03cd531ad8cd2 */,
+				7992528ECA3C6CBB397A6CE5 /* 609d16caa8f08126e713627bfbfff9fd */,
+				164F865323F8C6E7D3013787 /* 610fff0c167e663cf0f1b091e4b14a44 */,
+				9C172551E964D62882123FF8 /* 645e9c3a3db3ecba237b67721f908b7c */,
+				CA577CDA289B50F5A18CAFB5 /* 890f768f7363a2e5899c5672390cfc96 */,
+				D665C601A6DFA6061EAF7E33 /* 952a069f065bf3ea44b2b314c9a7585d */,
+				5D2C2D3D27576419A7ED2BD7 /* 966e778f2e78c7e5acb20e69f1c73f86 */,
+				A91931FFA2CF081A11D2E466 /* 1724dee435109d3138f9adcf2af98d7e */,
+				EF5E86D59E4911A086A983D0 /* 03812f354a05038dca027edee7ef8941 */,
+				E203EA7EE7534FF9BD18544D /* 5246bd323e0446a0cf5af26b92697930 */,
+				354169E38105874358987318 /* 5969fbf079be24740c9f3d0bf2ab7d41 */,
+				00C2AC3C22685F28156DE2AB /* 67000d6ffb93f75080453f3b52ae4942 */,
+				FD2EF2BB2F139AA7BD77992E /* 96281ac53c606d04a4787bc8d81e4819 */,
+				BB8CF29CB9E9BDA2A320ECCA /* 417982a9b262911fd12178681a60cfa0 */,
+				A04196D55AD32AEEC195ECCD /* 9003272c28adbfa2fcc60b8b9183c6d0 */,
+				42F5C3268A278C86F635A2C7 /* 9354493b76082c964280aeb38403d2ab */,
+				37D3B89ACCFAED2DDF62D91C /* 29274393c6794910a8e6c53898fc4f58 */,
+				E679B5F408FD2F32449C037D /* 82188266f280d82421911b05ff9c45ee */,
+				B971371E346F42276590FC23 /* 349240053964e7a0dd1692b6c4ebd84b */,
+				7D03B0EE9B9E529577CAA9BB /* 5424678068884be3ebab877972828bea */,
+				959CD6B44414B01F974ADA99 /* a4b2c671db19c731577ecf691e58e714 */,
+				4CAB0E1BDE6540E89863B70D /* a4bec74a4151cd69cac4eadb536011cf */,
+				6E095238CF5A809BA555AFD4 /* a723b9a0c4e27a13b8831fcea0411dd3 */,
+				B118F83A0DABAF6AFE1663DA /* a01106a9645515568eeef38615ecda6b */,
+				239C966215179797483E8CCA /* ac3bed67e9d361f2e1f84c1243743bbd */,
+				B762C73AC9ABD821DEDBBF8B /* af149a2c1d1ef66060963cbee231f407 */,
+				B642501907568E44B3915490 /* b5a7820a8cd092dce9456018717676de */,
+				84715C46996BA94607525048 /* b7ae8e02aad23c1f36b46c0311b3b393 */,
+				728BC19B3DC97B22255E0293 /* b29dbd22bcf9d8024211e42442cddc3f */,
+				9745FA075DEEA569CE48C8D5 /* c1d7140159c1634911c87e3c5d496867 */,
+				4A778997971961D0279BD5A2 /* c7a5f7880ea9211cc7d28f94284c591d */,
+				42303884020A2B77DB76C846 /* c36521d831dc52ab2a259a6c02fc814a */,
+				EED23AF852EEBE4FC3C38821 /* c79874495c5a7f184723496abd082bcc */,
+				492DD79621DF572A788FE1C2 /* cb68f01544a4a8dee5a8725aa1dd61e4 */,
+				51378515BC61D3B063623E73 /* d00bd938453e939fbbbd268b9df5afff */,
+				2E335C4832C57378E1D1F71A /* d6a2a6c5802f6f824412e83f789c666a */,
+				5F489C816DE73F902B56B08A /* d8fd7f8b4501492d53b0d619561c648a */,
+				020C9000BE7DBA08DB2F3DE7 /* d41d8cd98f00b204e9800998ecf8427e */,
+				96102183F980FCD038CD2499 /* d89475c7b4804369ac7698555e8b24df */,
+				CCACAF52B3E17028FE10C773 /* db4c19e06bc8604344c42b7219b0b73d */,
+				15662F2A3638D98141786405 /* e5d42e9a08f4b735d852a3d92f04e34d */,
+				79B6B4E28128DE0476AC4168 /* e7b232f3b455e1ca6b8efb78b95af623 */,
+				4DC0C7B8B960D625897B6C01 /* e9a3a29a226d9ddf2e9df8fcdd1b0dd1 */,
+				3CBA8662666159E6D06BFDC0 /* e6655a4f9143be5bd3c882d37d163bd6 */,
+				3722BBF56EFEB506322E7DCB /* ebf6b4f197101ec79724f4cd77407ab2 */,
+				836CFC134264950EA2BFE210 /* ed5128eab11f6ddbdcc84a364fcee7c2 */,
+				AB8568A578D105AF71682976 /* f24606a226aa3f419bd4df42dc4f3935 */,
+				D321767876BAB5510FFB28F0 /* fbd6a80404245c071c42f69bc2172739 */,
+				95340A6CB8D6DDDDBD89C5E1 /* fd8314defc70a8778956f026c0ddfd19 */,
+				9C9EB12A01A8CD1D6D4EA33B /* fda1e9e14b91bfab5a6115621456aac4 */,
+			);
+			path = attachments;
+			sourceTree = "<group>";
+		};
+		90E9D3ECEE951A3B26E8CA56 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				4428FAD28D7071E833EABE16 /* Credential.swift */,
+				DF11F4F15556B11A40AF03FD /* Notification.swift */,
+				223E062F1A4A3B5AF2D21672 /* PhoneNumber.swift */,
+				1DE626A578D3B37F2E07ECBF /* Supply.swift */,
+				D932A5DB8E77D4BB12DE30BA /* SupplyLog.swift */,
+				F1965D79905DB4A225FB4A1F /* SwapRequest.swift */,
+				D754186DAF978CDEC0BDD071 /* Tool.swift */,
+				862476962A2A42BA6B809D9A /* ToolLog.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		9A6A2805AA7D01A36938D17E /* FezerTests */ = {
+			isa = PBXGroup;
+			children = (
+				B3A191B6C29436D0AFA0057C /* FezerTests.swift */,
+			);
+			path = FezerTests;
+			sourceTree = "<group>";
+		};
+		9DCFD2C397549A56DF105A22 /* b71f0e1f0b84cbe6b8722dcdc540b5ed.xcbuilddata */ = {
+			isa = PBXGroup;
+			children = (
+				884FD3D4A78AE4972E0E210D /* attachments */,
+				003AA69B515F714F5CDE005F /* build-request.json */,
+				3CCACD00A6C6668A0153D8BA /* description.msgpack */,
+				1A8A2E087C962E71548C1B90 /* manifest.json */,
+				6443C0BEEB1F265D7653A61A /* target-graph.txt */,
+				789BEFF8F181FC715F1B16A2 /* task-store.msgpack */,
+			);
+			path = b71f0e1f0b84cbe6b8722dcdc540b5ed.xcbuilddata;
+			sourceTree = "<group>";
+		};
+		B2C7CAEF201BD96BBC11BBAB /* Debug-iphoneos */ = {
+			isa = PBXGroup;
+			children = (
+				0E46C10BBAE6AB44C3E54768 /* Fezer-60cb65611c2d92eb71c10413d0077680-VFS-iphoneos */,
+				C224AF9240A1F1F334AC9B07 /* Fezer.build */,
+			);
+			path = "Debug-iphoneos";
+			sourceTree = "<group>";
+		};
+		B661EE4560487A40D0D210E7 /* Objects-normal */ = {
+			isa = PBXGroup;
+			children = (
+				2CC52C026F2A46F5C005FDB6 /* arm64 */,
+			);
+			path = "Objects-normal";
+			sourceTree = "<group>";
+		};
+		C224AF9240A1F1F334AC9B07 /* Fezer.build */ = {
+			isa = PBXGroup;
+			children = (
+				034B4FF8937534ED1D974903 /* DerivedSources */,
+				B661EE4560487A40D0D210E7 /* Objects-normal */,
+				6DCA594C4A98799199216601 /* Fezer-all-non-framework-target-headers.hmap */,
+				85991163C0EC4D7DFCC294E4 /* Fezer-all-target-headers.hmap */,
+				E3A84436405DD520FDA07B0C /* Fezer-generated-files.hmap */,
+				FD9C0F6E017B45245130F899 /* Fezer-own-target-headers.hmap */,
+				CC798DEC517D9609F6A5C52B /* Fezer-project-headers.hmap */,
+				79E111F6F4CF3C4616E51046 /* Fezer.DependencyMetadataFileList */,
+				2BB38B03204E60E195457DB4 /* Fezer.DependencyStaticMetadataFileList */,
+				7FADCABA99040D3876688AAC /* Fezer.hmap */,
+			);
+			path = Fezer.build;
+			sourceTree = "<group>";
+		};
+		C7B4A738ED34D1875AF5F63F /* Fezer.build */ = {
+			isa = PBXGroup;
+			children = (
+				B2C7CAEF201BD96BBC11BBAB /* Debug-iphoneos */,
+			);
+			path = Fezer.build;
+			sourceTree = "<group>";
+		};
+		D5A8A91F2B33964BBACA066E /* XCBuildData */ = {
+			isa = PBXGroup;
+			children = (
+				9DCFD2C397549A56DF105A22 /* b71f0e1f0b84cbe6b8722dcdc540b5ed.xcbuilddata */,
+				806E61FCFE20496CEA2F9D0F /* build.db */,
+			);
+			path = XCBuildData;
+			sourceTree = "<group>";
+		};
+		DCC2E828EF595FFAB34132C4 /* User */ = {
+			isa = PBXGroup;
+			children = (
+				168D80DBF5D3CB457644F8CA /* Home */,
+				87D881B7131478995468FA5D /* Shared */,
+			);
+			path = User;
+			sourceTree = "<group>";
+		};
+		DED76807669A28E887DC65EC /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				D4461290BD03F1ED83DA9B42 /* CredentialsService.swift */,
+				1EAA48D83A50FAE09167EC2A /* EmailService.swift */,
+				5B7BF1FB0370E1AF77FA60E3 /* NotificationService.swift */,
+				03A0043FF065A7A5D5EA8BD7 /* PhoneNumberService.swift */,
+				CC812C37951B2D469D056F82 /* SupplyTrackingService.swift */,
+				15C12D2034D533B0334CD2FB /* SwapRequestService.swift */,
+				7EA924A8FE87BEEA76A90BF3 /* ToolTrackingService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		E60EF365FC8ABDEE9A3DD315 /* Constants */ = {
+			isa = PBXGroup;
+			children = (
+				38AA68E113CA4D5DA6217801 /* NotificationNames.swift */,
+			);
+			path = Constants;
+			sourceTree = "<group>";
+		};
+		"TEMP_3F41ACEB-9384-4855-B770-61FD085BA3B6" /* Fezer iOS */ = {
+			isa = PBXGroup;
+			children = (
+				"TEMP_753D79D9-ADBB-4A45-B0E1-1D4E13102BB3" /* build-ios.log */,
+				"TEMP_9B6CDBA5-74DC-485E-BD11-04BE4B1A5D81" /* AuthKey_J8TLZ2L54U.p8 */,
+				"TEMP_52E92BF8-9518-474F-8939-008C6475C2C9" /* Assets.xcassets */,
+				"TEMP_7698DE68-D01B-4B5D-A566-CEF26BF38BDB" /* Fezer-Info.plist */,
+				0B8C0B006C0BC3C501E7A5CC /* UI */,
+				1B1A5370B70C3F386CF27B7C /* Core */,
+				79714967CC81B81C4403BEF4 /* App */,
+				5F83D1658327B93317D0369C /* Preview Content */,
+				2B8679DD2871BC3B67C25D64 /* build */,
+			);
+			path = "Fezer iOS";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		5BA6FCE62DC66E7400A16859 /* Fezer */ = {
+		74853920B696B1B352D0637F /* Fezer */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5BA6FD0B2DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "Fezer" */;
+			buildConfigurationList = 3C424B1641A323F8F2D6E478 /* Build configuration list for PBXNativeTarget "Fezer" */;
 			buildPhases = (
-				5BA6FCE32DC66E7400A16859 /* Sources */,
-				5BA6FCE42DC66E7400A16859 /* Frameworks */,
-				5BA6FCE52DC66E7400A16859 /* Resources */,
+				0D951BC65670CEBF5E769804 /* Sources */,
+				EAF63C43ADDDCCC6AECE4EEE /* Resources */,
+				D481ABC36186DEC98DE5680F /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -111,174 +619,207 @@
 			);
 			name = Fezer;
 			packageProductDependencies = (
-				5B36B0F22DF4E334008ADEB1 /* Auth */,
-				5B36B0F42DF4E334008ADEB1 /* Functions */,
-				5B36B0F62DF4E334008ADEB1 /* PostgREST */,
-				5B36B0F82DF4E334008ADEB1 /* Realtime */,
-				5B36B0FA2DF4E334008ADEB1 /* Storage */,
-				5B36B0FC2DF4E38F008ADEB1 /* Supabase */,
+				8884DFF97A374507533CBC6E /* Auth */,
+				82D4BF39DC8A48FC5A76A070 /* Functions */,
+				7BA49FA02637AF25508D3E27 /* PostgREST */,
+				EFD515EC97F24718CA1D0901 /* Realtime */,
+				006F97354407B68A8668C578 /* Storage */,
+				6B879CE461A1CCFF0BF1C7F1 /* Supabase */,
 			);
 			productName = Fezer;
-			productReference = 5BA6FCE72DC66E7400A16859 /* Fezer.app */;
+			productReference = 36001B238CA64BBF0DE98A75 /* Fezer.app */;
 			productType = "com.apple.product-type.application";
 		};
-		5BA6FCF62DC66E7A00A16859 /* FezerTests */ = {
+		7CE14464DD0F8F80D5EF8F2F /* FezerUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5BA6FD0E2DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "FezerTests" */;
+			buildConfigurationList = 08300E1E6F4EEF3145B9F093 /* Build configuration list for PBXNativeTarget "FezerUITests" */;
 			buildPhases = (
-				5BA6FCF32DC66E7A00A16859 /* Sources */,
-				5BA6FCF42DC66E7A00A16859 /* Frameworks */,
-				5BA6FCF52DC66E7A00A16859 /* Resources */,
+				19B17B5E8E653C4D10D91B2B /* Sources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5BA6FCF92DC66E7A00A16859 /* PBXTargetDependency */,
-			);
-			name = FezerTests;
-			packageProductDependencies = (
-			);
-			productName = FezerTests;
-			productReference = 5BA6FCF72DC66E7A00A16859 /* FezerTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		5BA6FD002DC66E7A00A16859 /* FezerUITests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 5BA6FD112DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "FezerUITests" */;
-			buildPhases = (
-				5BA6FCFD2DC66E7A00A16859 /* Sources */,
-				5BA6FCFE2DC66E7A00A16859 /* Frameworks */,
-				5BA6FCFF2DC66E7A00A16859 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				5BA6FD032DC66E7A00A16859 /* PBXTargetDependency */,
+				9B9DBCADE8627FFE0E3BE375 /* PBXTargetDependency */,
 			);
 			name = FezerUITests;
 			packageProductDependencies = (
 			);
 			productName = FezerUITests;
-			productReference = 5BA6FD012DC66E7A00A16859 /* FezerUITests.xctest */;
+			productReference = 2A7DCD5D6FA610DA3C214F11 /* FezerUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		A8B9C925E71FCBD169DB6477 /* FezerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC611F80BA62BAD05CAA7089 /* Build configuration list for PBXNativeTarget "FezerTests" */;
+			buildPhases = (
+				ECF106A04DC0CC157B473C55 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				50D83EB54C4EE2A9E3AA7BBA /* PBXTargetDependency */,
+			);
+			name = FezerTests;
+			packageProductDependencies = (
+			);
+			productName = FezerTests;
+			productReference = 0F56492E8D2B4EE29438A10A /* FezerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		5BA6FCDF2DC66E7400A16859 /* Project object */ = {
+		56F38050027F8E8CD60F0DCF /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
-				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1620;
-				LastUpgradeCheck = 1620;
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
-					5BA6FCE62DC66E7400A16859 = {
-						CreatedOnToolsVersion = 16.2;
+					74853920B696B1B352D0637F = {
+						DevelopmentTeam = HKJ66KH489;
+						ProvisioningStyle = Automatic;
 					};
-					5BA6FCF62DC66E7A00A16859 = {
-						CreatedOnToolsVersion = 16.2;
-						TestTargetID = 5BA6FCE62DC66E7400A16859;
+					7CE14464DD0F8F80D5EF8F2F = {
+						DevelopmentTeam = HKJ66KH489;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 74853920B696B1B352D0637F;
 					};
-					5BA6FD002DC66E7A00A16859 = {
-						CreatedOnToolsVersion = 16.2;
-						TestTargetID = 5BA6FCE62DC66E7400A16859;
+					A8B9C925E71FCBD169DB6477 = {
+						DevelopmentTeam = HKJ66KH489;
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
-			buildConfigurationList = 5BA6FCE22DC66E7400A16859 /* Build configuration list for PBXProject "Fezer" */;
+			buildConfigurationList = 88840BB3F041C202F6405279 /* Build configuration list for PBXProject "Fezer" */;
+			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				en,
 				Base,
+				en,
 			);
-			mainGroup = 5BA6FCDE2DC66E7400A16859;
+			mainGroup = 65F0D8DCAD632C5D47F592AE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 5BA6FCE82DC66E7400A16859 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5BA6FCE62DC66E7400A16859 /* Fezer */,
-				5BA6FCF62DC66E7A00A16859 /* FezerTests */,
-				5BA6FD002DC66E7A00A16859 /* FezerUITests */,
+				74853920B696B1B352D0637F /* Fezer */,
+				A8B9C925E71FCBD169DB6477 /* FezerTests */,
+				7CE14464DD0F8F80D5EF8F2F /* FezerUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		5BA6FCE52DC66E7400A16859 /* Resources */ = {
+		EAF63C43ADDDCCC6AECE4EEE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5BA6FCF52DC66E7A00A16859 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5BA6FCFF2DC66E7A00A16859 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
+				ED27518B12A8F6565A5A8353 /* Assets.xcassets in Resources */,
+				3D4340BF9EAE51464275E2E9 /* AuthKey_J8TLZ2L54U.p8 in Resources */,
+				28694A816236D643379284CB /* Entitlements.plist in Resources */,
+				C545563EE117B1CE1BFA85EA /* Fezer-OutputFileMap.json in Resources */,
+				CABFB180381D5C2EC42A1DF9 /* Fezer-all-non-framework-target-headers.hmap in Resources */,
+				2665BB20AA08D99A28B2B504 /* Fezer-all-target-headers.hmap in Resources */,
+				7F7F2B3A762F11C2413284D9 /* Fezer-generated-files.hmap in Resources */,
+				F3432BCFE035EED3B556ED76 /* Fezer-own-target-headers.hmap in Resources */,
+				0D722045E5E75AAE005C6DD1 /* Fezer-project-headers.hmap in Resources */,
+				A5BB10EB093D3A7719FFBE31 /* Fezer.DependencyMetadataFileList in Resources */,
+				4EFF07942B1E6A0E4B972F1F /* Fezer.DependencyStaticMetadataFileList in Resources */,
+				03CD18B4690781309411435B /* Fezer.LinkFileList in Resources */,
+				6F56327F59B22CF28E46716D /* Fezer.SwiftConstValuesFileList in Resources */,
+				B891B33CB8C5DBE9B11A2C76 /* Fezer.SwiftFileList in Resources */,
+				8936AA0E14621DF2288D1D2D /* Fezer.hmap in Resources */,
+				5E6044AC3EFB15DC7EBA898B /* Fezer_const_extract_protocols.json in Resources */,
+				9197588B36E93DA30070DD1F /* Info1.plist in Resources */,
+				114D7FAB42722DF959DE3072 /* Preview Assets.xcassets in Resources */,
+				FA3389F38D4B9BB44252170C /* all-product-headers.yaml in Resources */,
+				845F739F1B4608BF643F560C /* build-ios.log in Resources */,
+				A8917A7AFB8462B525EA1AB0 /* build-request.json in Resources */,
+				20BBCCF0C7BDA54DBA9BDFD3 /* build.db in Resources */,
+				CC0AED58488AF8EAF3B90B00 /* description.msgpack in Resources */,
+				C8713AC6BB178ECD8DA1727B /* manifest.json in Resources */,
+				67F0FB055E13D51880B5DD13 /* target-graph.txt in Resources */,
+				7BE0D04F740C8FDE8FB95570 /* task-store.msgpack in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		5BA6FCE32DC66E7400A16859 /* Sources */ = {
+		0D951BC65670CEBF5E769804 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				745BF918580343EC23B5100B /* Array+Tool.swift in Sources */,
+				E264EEE7F01A4917FF32253C /* ClientView.swift in Sources */,
+				CC7D3A7FB3D39F451D3D2ED2 /* Credential.swift in Sources */,
+				0BEDC38F8650CDA1086B2193 /* CredentialsService.swift in Sources */,
+				DE6A9ACFF238E18233FEBE90 /* EmailService.swift in Sources */,
+				89AB1D851EB2F6C6A9A0808E /* EmployeeView.swift in Sources */,
+				3F68415BAACCA4CCBACA7CFD /* FezerApp.swift in Sources */,
+				379CF83F71F204C30A0DAAE6 /* Notification.swift in Sources */,
+				4F10321CE0EEF79BFDFD17E7 /* NotificationNames.swift in Sources */,
+				22A7084F62F63D72F667B6CB /* NotificationService.swift in Sources */,
+				54885EC91077708FA5F3BCE4 /* PhoneNumber.swift in Sources */,
+				7CA0DC9EEA9777D7F8B70647 /* PhoneNumberService.swift in Sources */,
+				4D85DBC50A4923A8FB742266 /* String+Trim.swift in Sources */,
+				E4186D167252E523D49FFA94 /* Supply.swift in Sources */,
+				6B2680E3A4861A3046C040E6 /* SupplyLog.swift in Sources */,
+				67D852C4C05439E0B7E85EDD /* SupplyTrackingService.swift in Sources */,
+				465711B573C8902083B1C481 /* SwapRequest.swift in Sources */,
+				2A233DDDA612DD836AF25B46 /* SwapRequestService.swift in Sources */,
+				43871D6716125EBBBE68A654 /* Tool.swift in Sources */,
+				6EC5B03C1E97FD80D43341BE /* ToolLog.swift in Sources */,
+				42990A09EED7F3B8BF3A073E /* ToolTrackingService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5BA6FCF32DC66E7A00A16859 /* Sources */ = {
+		19B17B5E8E653C4D10D91B2B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9BD508F9041C7F1A513BEBA6 /* FezerUITests.swift in Sources */,
+				74BE5678076B0BE3FC3EADF1 /* FezerUITestsLaunchTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5BA6FCFD2DC66E7A00A16859 /* Sources */ = {
+		ECF106A04DC0CC157B473C55 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				32BB36705746C93859B4BB7B /* FezerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		5BA6FCF92DC66E7A00A16859 /* PBXTargetDependency */ = {
+		50D83EB54C4EE2A9E3AA7BBA /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5BA6FCE62DC66E7400A16859 /* Fezer */;
-			targetProxy = 5BA6FCF82DC66E7A00A16859 /* PBXContainerItemProxy */;
+			target = 74853920B696B1B352D0637F /* Fezer */;
+			targetProxy = 840FEA277CAD3A3C5DFEC6C0 /* PBXContainerItemProxy */;
 		};
-		5BA6FD032DC66E7A00A16859 /* PBXTargetDependency */ = {
+		9B9DBCADE8627FFE0E3BE375 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5BA6FCE62DC66E7400A16859 /* Fezer */;
-			targetProxy = 5BA6FD022DC66E7A00A16859 /* PBXContainerItemProxy */;
+			target = 74853920B696B1B352D0637F /* Fezer */;
+			targetProxy = CCEA5BE0CE3B9564DEDAEA54 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		5BA6FD092DC66E7A00A16859 /* Debug */ = {
+		0F0340F4E8862D7F718393C2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -308,14 +849,13 @@
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				GCC_PREPROCESSOR_DEFINITIONS = (
-					"DEBUG=1",
 					"$(inherited)",
+					"DEBUG=1",
 				);
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
@@ -323,25 +863,126 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
-		5BA6FD0A2DC66E7A00A16859 /* Release */ = {
+		365E18B831477501479F4DC8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = HKJ66KH489;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Fezer;
+			};
+			name = Debug;
+		};
+		84D889C273ECE256CB08338C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Fezer.Debug.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = HKJ66KH489;
+				INFOPLIST_FILE = "Fezer-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = Me.Fezer;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8EA16E8FE547340C2B018E94 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = HKJ66KH489;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerUITests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Fezer;
+			};
+			name = Release;
+		};
+		A170FEEEA7A340ED2942AB2E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = HKJ66KH489;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fezer.app/Fezer";
+			};
+			name = Release;
+		};
+		A85F21EB9FE94481804FE907 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = HKJ66KH489;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fezer.app/Fezer";
+			};
+			name = Debug;
+		};
+		B08C79404CDFE0221FF99A0C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -371,8 +1012,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
@@ -380,197 +1020,80 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
-				VALIDATE_PRODUCT = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
-		5BA6FD0C2DC66E7A00A16859 /* Debug */ = {
+		CD34E5A8DA30AB3B87556AAD /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Fezer.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = HKJ66KH489;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to scan tools and take selfies for crew";
-				INFOPLIST_KEY_UIAppFonts = aAsianNinja.ttf;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportsDocumentBrowser = YES;
+				INFOPLIST_FILE = "Fezer-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = Me.Fezer;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
+				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		5BA6FD0D2DC66E7A00A16859 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
-				DEVELOPMENT_ASSET_PATHS = "";
-				DEVELOPMENT_TEAM = HKJ66KH489;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Used to scan tools and take selfies for crew";
-				INFOPLIST_KEY_UIAppFonts = aAsianNinja.ttf;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportsDocumentBrowser = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Me.Fezer;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		5BA6FD0F2DC66E7A00A16859 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = HKJ66KH489;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fezer.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fezer";
-			};
-			name = Debug;
-		};
-		5BA6FD102DC66E7A00A16859 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = HKJ66KH489;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.2;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerTests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Fezer.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fezer";
-			};
-			name = Release;
-		};
-		5BA6FD122DC66E7A00A16859 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = HKJ66KH489;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Fezer;
-			};
-			name = Debug;
-		};
-		5BA6FD132DC66E7A00A16859 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = HKJ66KH489;
-				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = Me.FezerUITests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Fezer;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		5BA6FCE22DC66E7400A16859 /* Build configuration list for PBXProject "Fezer" */ = {
+		08300E1E6F4EEF3145B9F093 /* Build configuration list for PBXNativeTarget "FezerUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5BA6FD092DC66E7A00A16859 /* Debug */,
-				5BA6FD0A2DC66E7A00A16859 /* Release */,
+				365E18B831477501479F4DC8 /* Debug */,
+				8EA16E8FE547340C2B018E94 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
-		5BA6FD0B2DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "Fezer" */ = {
+		3C424B1641A323F8F2D6E478 /* Build configuration list for PBXNativeTarget "Fezer" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5BA6FD0C2DC66E7A00A16859 /* Debug */,
-				5BA6FD0D2DC66E7A00A16859 /* Release */,
+				84D889C273ECE256CB08338C /* Debug */,
+				CD34E5A8DA30AB3B87556AAD /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
-		5BA6FD0E2DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "FezerTests" */ = {
+		88840BB3F041C202F6405279 /* Build configuration list for PBXProject "Fezer" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5BA6FD0F2DC66E7A00A16859 /* Debug */,
-				5BA6FD102DC66E7A00A16859 /* Release */,
+				0F0340F4E8862D7F718393C2 /* Debug */,
+				B08C79404CDFE0221FF99A0C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
-		5BA6FD112DC66E7A00A16859 /* Build configuration list for PBXNativeTarget "FezerUITests" */ = {
+		DC611F80BA62BAD05CAA7089 /* Build configuration list for PBXNativeTarget "FezerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5BA6FD122DC66E7A00A16859 /* Debug */,
-				5BA6FD132DC66E7A00A16859 /* Release */,
+				A85F21EB9FE94481804FE907 /* Debug */,
+				A170FEEEA7A340ED2942AB2E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+		F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/supabase/supabase-swift";
 			requirement = {
@@ -581,37 +1104,37 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		5B36B0F22DF4E334008ADEB1 /* Auth */ = {
+		006F97354407B68A8668C578 /* Storage */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
-			productName = Auth;
-		};
-		5B36B0F42DF4E334008ADEB1 /* Functions */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
-			productName = Functions;
-		};
-		5B36B0F62DF4E334008ADEB1 /* PostgREST */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
-			productName = PostgREST;
-		};
-		5B36B0F82DF4E334008ADEB1 /* Realtime */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
-			productName = Realtime;
-		};
-		5B36B0FA2DF4E334008ADEB1 /* Storage */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Storage;
 		};
-		5B36B0FC2DF4E38F008ADEB1 /* Supabase */ = {
+		6B879CE461A1CCFF0BF1C7F1 /* Supabase */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 5B36B0F12DF4E334008ADEB1 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		7BA49FA02637AF25508D3E27 /* PostgREST */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = PostgREST;
+		};
+		82D4BF39DC8A48FC5A76A070 /* Functions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Functions;
+		};
+		8884DFF97A374507533CBC6E /* Auth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Auth;
+		};
+		EFD515EC97F24718CA1D0901 /* Realtime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F7905D8248E44195FA05E076 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Realtime;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
-	rootObject = 5BA6FCDF2DC66E7400A16859 /* Project object */;
+	rootObject = 56F38050027F8E8CD60F0DCF /* Project object */;
 }
