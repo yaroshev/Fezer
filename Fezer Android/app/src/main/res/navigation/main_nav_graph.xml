@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main_nav_graph"
+    app:startDestination="@id/welcomeFragment">
+
+    <fragment
+        android:id="@+id/welcomeFragment"
+        android:name="com.example.fezer.presentation.auth.WelcomeFragment"
+        android:label="@string/welcome_title"
+        tools:layout="@layout/fragment_welcome">
+        <action
+            android:id="@+id/action_welcome_to_home"
+            app:destination="@id/home_graph"
+            app:popUpTo="@id/welcomeFragment"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <include app:graph="@navigation/home_nav_graph" />
+    <include app:graph="@navigation/manage_nav_graph" />
+    <include app:graph="@navigation/ai_nav_graph" />
+    <include app:graph="@navigation/profile_nav_graph" />
+
+    <dialog
+        android:id="@+id/scoreSheetFragment"
+        android:name="com.example.fezer.presentation.home.ScoreSheetFragment"
+        android:label="@string/home_score_sheet_title"
+        tools:layout="@layout/bottomsheet_score" />
+
+    <dialog
+        android:id="@+id/invitePromptFragment"
+        android:name="com.example.fezer.presentation.auth.InvitePromptBottomSheetFragment"
+        android:label="@string/invite_prompt_title"
+        tools:layout="@layout/bottomsheet_invite_prompt">
+        <argument
+            android:name="inviteToken"
+            app:argType="string" />
+    </dialog>
+
+    <dialog
+        android:id="@+id/taskDeepLinkFragment"
+        android:name="com.example.fezer.presentation.home.TaskDeepLinkBottomSheetFragment"
+        android:label="@string/home_task_loader_title"
+        tools:layout="@layout/bottomsheet_task_loader">
+        <argument
+            android:name="taskId"
+            app:argType="string" />
+    </dialog>
+</navigation>
+

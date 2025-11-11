@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/quickActionsChipGroup"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fezer_spacing_m"
+        android:layout_marginTop="@dimen/fezer_spacing_m"
+        android:layout_marginEnd="@dimen/fezer_spacing_m"
+        android:paddingBottom="@dimen/fezer_spacing_s"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:selectionRequired="false"
+        app:singleLine="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/quickActionCreateProject"
+            style="@style/Widget.Material3.Chip.Suggestion"
+            android:text="@string/ai_quick_action_create_project" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/quickActionCreateTask"
+            style="@style/Widget.Material3.Chip.Suggestion"
+            android:text="@string/ai_quick_action_create_task" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/quickActionShowProjects"
+            style="@style/Widget.Material3.Chip.Suggestion"
+            android:text="@string/ai_quick_action_show_projects" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/messagesList"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/fezer_spacing_m"
+        android:paddingTop="@dimen/fezer_spacing_m"
+        android:paddingEnd="@dimen/fezer_spacing_m"
+        android:paddingBottom="100dp"
+        app:layout_constraintBottom_toTopOf="@id/inputContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/quickActionsChipGroup" />
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/aiLoadingIndicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/inputContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/inputContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fezer_spacing_m"
+        android:layout_marginEnd="@dimen/fezer_spacing_m"
+        android:layout_marginBottom="@dimen/fezer_spacing_l"
+        android:background="@drawable/bg_input_container"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/fezer_spacing_m"
+        android:paddingEnd="@dimen/fezer_spacing_s"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/messageInputLayout"
+            style="@style/Widget.Material3.TextInputLayout.FilledBox.Dense"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:hint="@string/ai_input_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/messageInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textCapSentences|textMultiLine"
+                android:maxLines="4"
+                android:minLines="1"
+                android:textColor="?attr/colorOnSurface" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/sendButton"
+            style="@style/Widget.Fezer.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/fezer_spacing_s"
+            android:contentDescription="@string/ai_send_button_content_description"
+            android:icon="@drawable/ic_send"
+            android:text="@string/ai_send_button"
+            android:textAllCaps="false"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp"
+            app:iconTint="@color/fezer_on_primary" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
+

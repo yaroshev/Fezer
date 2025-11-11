@@ -20,28 +20,19 @@ struct LoginSheet: View {
                         .textContentType(.emailAddress)
                         .autocapitalization(.none)
                         .textFieldStyle(ModernTextFieldStyle())
-                        .onChange(of: email) { _, newValue in
-                            print("DEBUG: Email changed to: \(newValue)")
-                        }
                     
                     SecureField("Password", text: $password)
                         .accessibilityIdentifier("passwordField")
                         .textContentType(.password)
                         .textFieldStyle(ModernTextFieldStyle())
-                        .onChange(of: password) { _, newValue in
-                            print("DEBUG: Password changed to: \(newValue.isEmpty ? "empty" : "[password hidden]")")
-                        }
                 }
                 .padding(.horizontal)
                 
                 // Row with Login button (flex) + social icons aligned
                 HStack(spacing: 16) {
                     Button {
-                        print("DEBUG: BUTTON TAPPED - DIRECT IMPLEMENTATION")
                         Task {
-                            print("DEBUG: Starting direct login task")
                             await authManager.signIn(email: email, password: password)
-                            print("DEBUG: Direct login task completed")
                         }
                     } label: {
                         if authManager.isLoading {
@@ -106,18 +97,7 @@ struct LoginSheet: View {
     }
     
     private var isValidInput: Bool {
-        let valid = !email.isEmpty && !password.isEmpty && email.contains("@")
-        print("DEBUG: isValidInput called, result = \(valid), email = \(email.isEmpty ? "empty" : "not empty"), password = \(password.isEmpty ? "empty" : "not empty")")
-        return valid
-    }
-    
-    private func handleLogin() {
-        print("DEBUG: handleLogin called - will attempt login with email: \(email)")
-        Task {
-            print("DEBUG: Login Task starting")
-            await authManager.signIn(email: email, password: password)
-            print("DEBUG: Login Task completed, isAuthenticated = \(authManager.isAuthenticated), error = \(String(describing: authManager.error))")
-        }
+        return !email.isEmpty && !password.isEmpty && email.contains("@")
     }
 }
 

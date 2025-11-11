@@ -19,16 +19,6 @@ struct UserManageView: View {
 					.padding(.bottom, 20)
 
 					VStack(spacing: 16) {
-					NavigationLink(destination: TimeManagerView(user: user)) {
-							NavigateRowButton(
-							title: "Time",
-							description: "Clock in, history, and availability",
-								systemImage: "calendar",
-								color: .green
-							)
-						}
-						.buttonStyle(PlainButtonStyle())
-						
 						NavigationLink(destination: MyProjectsView()) {
 							NavigateRowButton(
 								title: "Projects",
@@ -51,10 +41,10 @@ struct UserManageView: View {
 
 
 						
-						NavigationLink(destination: HRView(user: user)) {
+						NavigationLink(destination: PeopleHubView(currentUser: user)) {
 							NavigateRowButton(
 								title: "People",
-								description: "Manage teams and employees",
+								description: "Manage teams and people",
 								systemImage: "person.3.sequence",
 								color: .pink
 							)

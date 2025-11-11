@@ -3,7 +3,6 @@ import SwiftUI
 struct TaskParticipantsSheet: View {
     let task: TaskDetailed
     @Environment(\.dismiss) private var dismiss
-    @State private var showingAddParticipants = false
     @StateObject private var vm = TaskParticipantsViewModel()
     
     var body: some View {
@@ -16,7 +15,9 @@ struct TaskParticipantsSheet: View {
                         Button("Close") { dismiss() }
                     }
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button(action: { showingAddParticipants = true }) {
+                        NavigationLink(destination: AddParticipantsSheet(task: task) {
+                            Task { await vm.load(taskId: task.id) }
+                        }) {
                             Image(systemName: "person.badge.plus")
                                 .font(.title3)
                         }
@@ -24,27 +25,21 @@ struct TaskParticipantsSheet: View {
                 }
                 .task { await vm.load(taskId: task.id) }
                 .refreshable { await vm.load(taskId: task.id) }
-                .sheet(isPresented: $showingAddParticipants) {
-                    AddParticipantsSheet(task: task) {
-                        Task { await vm.load(taskId: task.id) }
-                    }
-                }
         }
     }
     
     private var content: some View {
         Group {
-            if vm.isLoading && vm.participants.isEmpty && vm.invites.isEmpty {
+            if vm.isLoading && vm.participants.isEmpty {
                 loading
-            } else if vm.participants.isEmpty && vm.invites.isEmpty {
+            } else if vm.participants.isEmpty {
                 empty
             } else {
                 ScrollView {
                     LazyVStack(spacing: 16) {
                         if !vm.participants.isEmpty { participantsSection }
-                        if !vm.invites.isEmpty { invitesSection }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 16)
                 }
                 .background(Color(.systemGroupedBackground))
@@ -73,7 +68,9 @@ struct TaskParticipantsSheet: View {
             Text("Add people to collaborate on this task")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
-            Button(action: { showingAddParticipants = true }) {
+            NavigationLink(destination: AddParticipantsSheet(task: task) {
+                Task { await vm.load(taskId: task.id) }
+            }) {
                 Label("Add Participants", systemImage: "person.badge.plus")
             }
             .buttonStyle(.borderedProminent)
@@ -90,29 +87,16 @@ struct TaskParticipantsSheet: View {
                     .foregroundColor(.blue)
                 Text("Participants (\(vm.participants.count))")
                     .font(.system(size: 16, weight: .semibold))
+                Spacer()
+                NavigationLink(destination: AddParticipantsSheet(task: task) {
+                    Task { await vm.load(taskId: task.id) }
+                }) {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 16, weight: .semibold))
+                }
             }
             ForEach(vm.participants) { participant in
-                ParticipantRow(participant: participant,
-                                canManage: vm.canManage,
-                                onRoleChange: { role in Task { await vm.changeRole(participant, to: role) } },
-                                onRemove: { Task { await vm.remove(participant) } })
-            }
-        }
-    }
-    
-    private var invitesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "envelope.open.fill")
-                    .foregroundColor(.orange)
-                Text("Pending Invites (\(vm.invites.count))")
-                    .font(.system(size: 16, weight: .semibold))
-            }
-            ForEach(vm.invites) { invite in
-                InviteRow(invite: invite,
-                          onResend: { Task { await vm.resend(invite) } },
-                          onCopy: { vm.copyLink(invite) },
-                          onRevoke: { Task { await vm.revoke(invite) } })
+                ParticipantRow(participant: participant)
             }
         }
     }
@@ -122,70 +106,25 @@ struct TaskParticipantsSheet: View {
 
 private struct ParticipantRow: View {
     let participant: TaskParticipant
-    let canManage: Bool
-    let onRoleChange: (TaskParticipant.Role) -> Void
-    let onRemove: () -> Void
-    
-    @State private var showingRolePicker = false
-    @State private var showingRemoveAlert = false
-    
-    private var roleColor: Color {
-        switch participant.role {
-        case .owner: return .purple
-        case .editor: return .blue
-        case .viewer: return .gray
-        }
-    }
     
     var body: some View {
-        HStack(spacing: 12) {
-            Circle()
-                .fill(LinearGradient(gradient: Gradient(colors: [.blue.opacity(0.8), .blue]), startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 44, height: 44)
-                .overlay(Text(String(participant.displayName.prefix(1))).foregroundColor(.white).font(.system(size: 16, weight: .semibold)))
-            
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+        NavigationLink(destination: {
+            if let uid = participant.userId {
+                ProfileView(user: User(id: uid, email: participant.email ?? "", role: .user))
+            }
+        }) {
+            HStack(spacing: 12) {
+                AsyncImageView(url: participant.avatarUrl, size: 44, cornerRadius: 22)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(participant.displayName)
                         .font(.subheadline)
                         .fontWeight(.medium)
                         .foregroundColor(.primary)
-                    Spacer()
-                    Text(participant.role.displayName)
-                        .font(.caption2)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(roleColor)
-                        .cornerRadius(4)
-                }
-                if let email = participant.email {
-                    Text(email).font(.caption).foregroundColor(.secondary)
-                }
-            }
-            
-            if canManage {
-                Menu {
-                    Picker("Role", selection: .constant(participant.role)) {
-                        ForEach(TaskParticipant.Role.allCases, id: \.self) { role in
-                            Button(role.displayName) { onRoleChange(role) }
-                        }
+                    if let email = participant.email {
+                        Text(email).font(.caption).foregroundColor(.secondary)
                     }
-                    Button("Remove", role: .destructive) { showingRemoveAlert = true }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .foregroundColor(.secondary)
-                        .padding(8)
-                        .background(Color(.systemGray6))
-                        .clipShape(Circle())
                 }
-                .alert("Remove participant?", isPresented: $showingRemoveAlert) {
-                    Button("Remove", role: .destructive) { onRemove() }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("They will lose access to this task.")
-                }
+                Spacer()
             }
         }
         .padding(12)
@@ -195,46 +134,7 @@ private struct ParticipantRow: View {
     }
 }
 
-private struct InviteRow: View {
-    let invite: TaskInvite
-    let onResend: () async -> Void
-    let onCopy: () -> Void
-    let onRevoke: () async -> Void
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.orange)
-                .frame(width: 44, height: 44)
-                .overlay(Image(systemName: "envelope").foregroundColor(.white))
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(invite.targetDisplay)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                Text(invite.statusDisplay)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Menu {
-                Button("Resend") { Task { await onResend() } }
-                Button("Copy Link") { onCopy() }
-                Button("Revoke", role: .destructive) { Task { await onRevoke() } }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .foregroundColor(.secondary)
-                    .padding(8)
-                    .background(Color(.systemGray6))
-                    .clipShape(Circle())
-            }
-        }
-        .padding(12)
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-    }
-}
+// Removed invites UI per spec
 
 // MARK: - ViewModel & Models (UI-only, integrate with services later)
 
@@ -248,23 +148,100 @@ final class TaskParticipantsViewModel: ObservableObject {
     
     func load(taskId: UUID) async {
         isLoading = true
-        // TODO: integrate API; placeholder demo data
-        await Task.sleep(200_000_000)
-        participants = participants
-        invites = invites
+        do {
+            async let collabsAsync = TaskShareService.shared.fetchCollaboratorsForTask(taskId: taskId)
+            async let invitesAsync = TaskShareService.shared.fetchInvitesForTask(taskId: taskId)
+            async let taskAsync = TaskService.shared.fetchTask(id: taskId)
+            let collabs = try await collabsAsync
+            let invitesRaw = try await invitesAsync
+            let task = try? await taskAsync
+
+            // Prepare user IDs we will need
+            var userIds: Set<UUID> = Set(collabs.map { $0.userId })
+            for uid in invitesRaw.compactMap({ $0.inviteeUserId }) { userIds.insert(uid) }
+            if let owner = task?.createdBy { userIds.insert(owner) }
+            if let assignee = task?.assignedTo { userIds.insert(assignee) }
+
+            let usersById: [UUID: User] = try await fetchUsers(for: Array(userIds))
+
+            // Build participants list with deduplication by userId/email
+            var uniqueUserIds: Set<UUID> = []
+            var uniqueEmails: Set<String> = []
+            var built: [TaskParticipant] = []
+
+            if let ownerId = task?.createdBy, let ownerUser = usersById[ownerId] {
+                uniqueUserIds.insert(ownerId)
+                uniqueEmails.insert(ownerUser.email.lowercased())
+                built.append(TaskParticipant(id: UUID(), userId: ownerId, displayName: ownerUser.displayName, email: ownerUser.email, avatarUrl: ownerUser.fullAvatarUrl, role: .owner))
+            }
+            if let assigneeId = task?.assignedTo, assigneeId != task?.createdBy, let assigneeUser = usersById[assigneeId] {
+                if !uniqueUserIds.contains(assigneeId) {
+                    uniqueUserIds.insert(assigneeId)
+                    uniqueEmails.insert(assigneeUser.email.lowercased())
+                    built.append(TaskParticipant(id: UUID(), userId: assigneeId, displayName: assigneeUser.displayName, email: assigneeUser.email, avatarUrl: assigneeUser.fullAvatarUrl, role: .editor))
+                }
+            }
+
+            // Collaborators
+            for collab in collabs {
+                if uniqueUserIds.contains(collab.userId) { continue }
+                let user = usersById[collab.userId]
+                uniqueUserIds.insert(collab.userId)
+                let emailLower = user?.email.lowercased()
+                if let e = emailLower { uniqueEmails.insert(e) }
+                built.append(TaskParticipant(id: collab.id, userId: collab.userId, displayName: user?.displayName ?? "User", email: user?.email, avatarUrl: user?.fullAvatarUrl, role: .editor))
+            }
+
+            // Accepted invites by userId not yet in collaborators
+            let acceptedUserIdsFromInvites: [UUID] = invitesRaw
+                .filter { $0.status == .accepted }
+                .compactMap { $0.inviteeUserId }
+            for uid in acceptedUserIdsFromInvites where !uniqueUserIds.contains(uid) {
+                if let u = usersById[uid] {
+                    uniqueUserIds.insert(uid)
+                    uniqueEmails.insert(u.email.lowercased())
+                    built.append(TaskParticipant(id: UUID(), userId: uid, displayName: u.displayName, email: u.email, avatarUrl: u.fullAvatarUrl, role: .editor))
+                }
+            }
+
+            // Accepted invites without userId but with email
+            let acceptedEmailsNeedingUsers: [String] = invitesRaw
+                .filter { $0.status == .accepted && $0.inviteeUserId == nil }
+                .compactMap { $0.inviteeEmail }
+            for email in acceptedEmailsNeedingUsers {
+                let lower = email.lowercased()
+                if uniqueEmails.contains(lower) { continue }
+                if let user = try await SupabaseService.shared.fetchUserByEmail(email) {
+                    uniqueEmails.insert(user.email.lowercased())
+                    built.append(TaskParticipant(id: UUID(), userId: user.id, displayName: user.displayName, email: user.email, avatarUrl: user.fullAvatarUrl, role: .editor))
+                }
+            }
+
+            self.participants = built
+
+            // Pending invites hidden per spec
+            self.invites = []
+        } catch {
+            // Ignore errors for now; keep UI empty
+        }
         isLoading = false
     }
     
     func changeRole(_ participant: TaskParticipant, to role: TaskParticipant.Role) async {
-        // TODO: integrate API
+        // Role management not implemented on backend yet
     }
     
     func remove(_ participant: TaskParticipant) async {
-        // TODO: integrate API
+        do { try await TaskShareService.shared.removeCollaborator(collaboratorId: participant.id) } catch {}
     }
     
     func resend(_ invite: TaskInvite) async {
-        // TODO: integrate API
+        let items: [Any] = [invite.link]
+        let av = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.keyWindow?.rootViewController {
+            root.present(av, animated: true)
+        }
     }
     
     func copyLink(_ invite: TaskInvite) {
@@ -272,7 +249,28 @@ final class TaskParticipantsViewModel: ObservableObject {
     }
     
     func revoke(_ invite: TaskInvite) async {
-        // TODO: integrate API
+        do { try await TaskShareService.shared.revokeInvite(inviteId: invite.id) } catch {}
+    }
+
+    private func inviteLink(for token: String) -> String {
+        let base = (Bundle.main.object(forInfoDictionaryKey: "FEZER_PUBLIC_BASE_URL") as? String) ?? "https://fezer.app"
+        return URL(string: base)?.appendingPathComponent("invite").appendingPathComponent(token).absoluteString ?? ""
+    }
+
+    private func fetchUsers(for ids: [UUID]) async throws -> [UUID: User] {
+        var map: [UUID: User] = [:]
+        try await withThrowingTaskGroup(of: (UUID, User?).self) { group in
+            for id in Set(ids) {
+                group.addTask {
+                    let user = try? await SupabaseService.shared.fetchUserById(userId: id.uuidString)
+                    return (id, user)
+                }
+            }
+            for try await (id, user) in group {
+                if let u = user { map[id] = u }
+            }
+        }
+        return map
     }
 }
 
@@ -283,8 +281,10 @@ struct TaskParticipant: Identifiable, Hashable {
         }
     }
     let id: UUID
+    let userId: UUID?
     let displayName: String
     let email: String?
+    let avatarUrl: String?
     var role: Role
 }
 

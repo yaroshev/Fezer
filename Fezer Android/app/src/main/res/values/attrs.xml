@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="NavigateRowButtonView">
+        <attr name="navigateTitle" format="string" />
+        <attr name="navigateSubtitle" format="string" />
+        <attr name="navigateIcon" format="reference" />
+        <attr name="navigateAccentColor" format="color" />
+    </declare-styleable>
+
+    <declare-styleable name="SectionCardView">
+        <attr name="sectionTitle" format="string" />
+        <attr name="sectionSubtitle" format="string" />
+    </declare-styleable>
+</resources>
+
+

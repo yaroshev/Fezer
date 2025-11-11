@@ -62,6 +62,7 @@ struct FezerTask: Identifiable, Codable, Hashable {
     var completedAt: Date?
     var estimatedHours: Double?
     var actualHours: Double?
+    var progress: Double?
     var location: String?
     var safetyRequirements: String?
     var materialsNeeded: String?
@@ -121,6 +122,7 @@ struct FezerTask: Identifiable, Codable, Hashable {
         completedAt: Date? = nil,
         estimatedHours: Double? = nil,
         actualHours: Double? = nil,
+        progress: Double? = nil,
         location: String? = nil,
         safetyRequirements: String? = nil,
         materialsNeeded: String? = nil,
@@ -145,6 +147,7 @@ struct FezerTask: Identifiable, Codable, Hashable {
         self.completedAt = completedAt
         self.estimatedHours = estimatedHours
         self.actualHours = actualHours
+        self.progress = progress
         self.location = location
         self.safetyRequirements = safetyRequirements
         self.materialsNeeded = materialsNeeded
@@ -464,6 +467,7 @@ struct TaskDetailed: Identifiable, Codable, Hashable {
     var completedAt: Date?
     var estimatedHours: Double?
     var actualHours: Double?
+    var progress: Double?
     var location: String?
     var safetyRequirements: String?
     var materialsNeeded: String?
@@ -477,6 +481,7 @@ struct TaskDetailed: Identifiable, Codable, Hashable {
     var categoryColor: String?
     var categoryIcon: String?
     var projectName: String?
+    var projectLocation: String?
     var assignedFullName: String?
     var creatorFullName: String?
     
@@ -561,6 +566,7 @@ struct TaskResponse: Codable {
     let completed_at: String?
     let estimated_hours: Double?
     let actual_hours: Double?
+    let progress: Double?
     let location: String?
     let safety_requirements: String?
     let materials_needed: String?
@@ -587,6 +593,7 @@ struct TaskDetailedResponse: Codable {
     let completed_at: String?
     let estimated_hours: Double?
     let actual_hours: Double?
+    let progress: Double?
     let location: String?
     let safety_requirements: String?
     let materials_needed: String?
@@ -600,6 +607,7 @@ struct TaskDetailedResponse: Codable {
     let category_color: String?
     let category_icon: String?
     let project_name: String?
+    let project_location: String?
     let assigned_full_name: String?
     let creator_full_name: String?
     let assigned_teams: [TaskTeamResponse]?
@@ -856,6 +864,7 @@ struct TaskInsert: Codable {
     let completed_at: String?
     let estimated_hours: Double?
     let actual_hours: Double?
+    let progress: Double?
     let location: String?
     let safety_requirements: String?
     let materials_needed: String?
@@ -879,6 +888,7 @@ struct TaskInsert: Codable {
         self.completed_at = task.completedAt.map { ISO8601DateFormatter().string(from: $0) }
         self.estimated_hours = task.estimatedHours
         self.actual_hours = task.actualHours
+        self.progress = task.progress
         self.location = task.location
         self.safety_requirements = task.safetyRequirements
         self.materials_needed = task.materialsNeeded
@@ -1036,6 +1046,7 @@ struct TaskUpdateData: Codable {
     let completed_at: String?
     let estimated_hours: Double?
     let actual_hours: Double?
+    let progress: Double?
     let location: String?
     let safety_requirements: String?
     let materials_needed: String?
@@ -1055,6 +1066,7 @@ struct TaskUpdateData: Codable {
         completedAt: Date? = nil,
         estimatedHours: Double? = nil,
         actualHours: Double? = nil,
+        progress: Double? = nil,
         location: String? = nil,
         safetyRequirements: String? = nil,
         materialsNeeded: String? = nil,
@@ -1072,6 +1084,7 @@ struct TaskUpdateData: Codable {
         self.completed_at = completedAt.map { ISO8601DateFormatter().string(from: $0) }
         self.estimated_hours = estimatedHours
         self.actual_hours = actualHours
+        self.progress = progress
         self.location = location
         self.safety_requirements = safetyRequirements
         self.materials_needed = materialsNeeded
@@ -1324,6 +1337,7 @@ extension FezerTask {
             completedAt: completedAt,
             estimatedHours: response.estimated_hours,
             actualHours: response.actual_hours,
+            progress: response.progress,
             location: response.location,
             safetyRequirements: response.safety_requirements,
             materialsNeeded: response.materials_needed,
@@ -1376,6 +1390,7 @@ extension TaskDetailed {
             completedAt: completedAt,
             estimatedHours: response.estimated_hours,
             actualHours: response.actual_hours,
+            progress: response.progress,
             location: response.location,
             safetyRequirements: response.safety_requirements,
             materialsNeeded: response.materials_needed,
@@ -1387,6 +1402,7 @@ extension TaskDetailed {
             categoryColor: response.category_color,
             categoryIcon: response.category_icon,
             projectName: response.project_name,
+            projectLocation: response.project_location,
             assignedFullName: response.assigned_full_name,
             creatorFullName: response.creator_full_name
         )

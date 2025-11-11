@@ -72,6 +72,7 @@ struct CreateTaskSheet: View {
                 .padding(.top, 8)
                 .background(Color(.systemGroupedBackground))
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("New Task")
             .navigationBarTitleDisplayMode(.inline)
@@ -108,9 +109,7 @@ struct CreateTaskSheet: View {
             ) { result in
                 viewModel.handleFileImportResult(result)
             }
-            .sheet(isPresented: $viewModel.showCreateTeam) {
-                CreateTeamView()
-            }
+            // Instant team creation handled inline; no create team sheet
             .alert("Task Created", isPresented: $viewModel.showSuccessMessage) {
                 Button("OK") {
                     if let onTaskCreated = onTaskCreated { onTaskCreated() }
@@ -220,6 +219,23 @@ struct CreateTaskSheet: View {
             }
         }
     }
+
+    // MARK: - Helpers
+    private func instantCreateTeam() async {
+        let team = Team(name: "New Team", description: nil, createdBy: UUID())
+        let ok = await TeamManager.shared.createTeam(team)
+        if ok {
+            // Refresh available teams and select the new one
+            await MainActor.run {
+                if let idx = viewModel.availableTeams.firstIndex(where: { $0.id == team.id }) {
+                    viewModel.selectedTeam = viewModel.availableTeams[idx].id
+                } else {
+                    viewModel.availableTeams.insert(team, at: 0)
+                    viewModel.selectedTeam = team.id
+                }
+            }
+        }
+    }
     
     private var taskDelegationCard: some View {
         CardView {
@@ -269,7 +285,7 @@ struct CreateTaskSheet: View {
                     )
                     
                     Button {
-                        viewModel.showCreateTeam = true
+                        Task { await instantCreateTeam() }
                     } label: {
                         Label("Create New Team", systemImage: "plus.circle.fill")
                             .font(.subheadline.weight(.medium))

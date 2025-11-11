@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/ai_graph"
+    app:startDestination="@id/aiFragment">
+
+    <fragment
+        android:id="@+id/aiFragment"
+        android:name="com.example.fezer.presentation.ai.AiFragment"
+        android:label="@string/nav_ai"
+        tools:layout="@layout/fragment_ai" />
+
+    <fragment
+        android:id="@+id/aiSessionHistoryFragment"
+        android:name="com.example.fezer.presentation.ai.AiSessionHistoryFragment"
+        android:label="@string/ai_session_history_title"
+        tools:layout="@layout/fragment_ai_history" />
+</navigation>
+
+

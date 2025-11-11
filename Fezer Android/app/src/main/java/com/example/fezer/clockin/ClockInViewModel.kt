@@ -33,7 +33,7 @@ class ClockInViewModel(app: Application) : AndroidViewModel(app) {
                 repo.createAttendance(
                     ClockInRepository.AttendanceInsert(
                         id = id,
-                        userId = user.id,
+                        userId = user.id.toString(),
                         projectId = projectId,
                         clockIn = now,
                         photoUrl = photoUrl,

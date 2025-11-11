@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    const { access_token, refresh_token, password, code, user_id } = await req.json()
+    const { access_token, refresh_token, password, code, user_id, token_hash, type: otp_type } = await req.json()
 
     if (!password) {
       return new Response(
@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    if ((!access_token || !refresh_token) && !code && !user_id) {
+    if ((!access_token || !refresh_token) && !code && !user_id && !token_hash) {
       return new Response(
         JSON.stringify({ error: 'Missing required authentication: either (access_token, refresh_token), code, or user_id' }),
         { 
@@ -98,6 +98,54 @@ Deno.serve(async (req) => {
         console.error('Error fetching user by ID:', err);
         return new Response(
           JSON.stringify({ error: 'Failed to fetch user details' }),
+          { 
+            status: 500, 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          }
+        )
+      }
+      
+    } else if (token_hash) {
+      // Method 1b: Recovery flow using token hash (from email reset link)
+      console.log('Verifying recovery token...')
+      
+      const supabaseClient = createClient(supabaseUrl, supabaseAnonKey)
+      
+      try {
+        const { data: verifyData, error: verifyError } = await supabaseClient.auth.verifyOtp({
+          token_hash: token_hash,
+          type: (otp_type as 'recovery' | 'email' | 'magiclink' | 'signup') || 'recovery'
+        })
+        
+        if (verifyError) {
+          console.error('Recovery token verification failed:', verifyError)
+          return new Response(
+            JSON.stringify({ error: 'Invalid or expired recovery token: ' + verifyError.message }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+        
+        if (!verifyData.user) {
+          return new Response(
+            JSON.stringify({ error: 'No user data returned from recovery verification' }),
+            { 
+              status: 401, 
+              headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+            }
+          )
+        }
+        
+        userId = verifyData.user.id
+        userEmail = verifyData.user.email || 'unknown'
+        console.log('Recovery verification successful for user:', userId, userEmail)
+        
+      } catch (err) {
+        console.error('Recovery verifyOtp error:', err)
+        return new Response(
+          JSON.stringify({ error: 'Failed to process recovery token' }),
           { 
             status: 500, 
             headers: { ...corsHeaders, 'Content-Type': 'application/json' } 

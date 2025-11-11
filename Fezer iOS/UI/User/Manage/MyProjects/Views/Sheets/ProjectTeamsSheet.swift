@@ -4,7 +4,6 @@ struct ProjectTeamsSheet: View {
     let project: Project
     @StateObject private var viewModel: ProjectTeamsOverviewViewModel
     @State private var selectedType: TeamType = .active
-    @State private var showingCreateTeam = false
     @State private var showingAssignTeam = false
 
     private let teamManager = TeamManager.shared
@@ -43,7 +42,6 @@ struct ProjectTeamsSheet: View {
                         .disabled(teamManager.teams.isEmpty)
                 }
             }
-            .sheet(isPresented: $showingCreateTeam) { CreateTeamView() }
             .sheet(isPresented: $showingAssignTeam) { AssignTeamSheet(project: project) { Task { await viewModel.refreshTeamsData() } } }
             .task { await viewModel.loadTeamsData() }
             .refreshable { await viewModel.refreshTeamsData() }
@@ -99,6 +97,7 @@ struct ProjectTeamsSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground))
     }
 
@@ -133,7 +132,7 @@ struct ProjectTeamsSheet: View {
             Image(systemName: "tray").font(.system(size: 48)).foregroundColor(.blue.opacity(0.6))
             Text("No teams assigned").font(.title3).fontWeight(.semibold)
             VStack(spacing: 12) {
-                Button("Create Team") { showingCreateTeam = true }
+                Button("Create Team") { Task { await createTeamAndAssign() } }
                     .buttonStyle(.borderedProminent)
                 if !teamManager.teams.isEmpty {
                     Button("Assign Existing Team") { showingAssignTeam = true }
@@ -146,6 +145,18 @@ struct ProjectTeamsSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
+    }
+}
+
+// MARK: - Helpers
+private extension ProjectTeamsSheet {
+    func createTeamAndAssign() async {
+        let team = Team(name: "New Team", description: nil, createdBy: UUID())
+        let ok = await teamManager.createTeam(team)
+        if ok {
+            let _ = await teamManager.assignTeamToProject(teamId: team.id, projectId: project.id)
+            await viewModel.refreshTeamsData()
+        }
     }
 }
 
@@ -171,6 +182,7 @@ fileprivate struct AssignTeamSheet: View {
                     }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Assign Team")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
             .task { await teamManager.loadTeams() }

@@ -7,6 +7,7 @@ struct TaskRowView: View {
     let onTaskTap: () -> Void
     let onTaskUpdate: () -> Void
     let isTappable: Bool
+    let isSharedWithMe: Bool
     
     @StateObject private var taskManager = TaskManagerService.shared
     @State private var showingActionSheet = false
@@ -17,13 +18,15 @@ struct TaskRowView: View {
         user: User,
         onTaskTap: @escaping () -> Void,
         onTaskUpdate: @escaping () -> Void,
-        isTappable: Bool = true
+        isTappable: Bool = true,
+        isSharedWithMe: Bool = false
     ) {
         self.task = task
         self.user = user
         self.onTaskTap = onTaskTap
         self.onTaskUpdate = onTaskUpdate
         self.isTappable = isTappable
+        self.isSharedWithMe = isSharedWithMe
     }
 
     var body: some View {
@@ -64,6 +67,21 @@ struct TaskRowView: View {
                         
                         // Priority badge
                         PriorityBadge(priority: task.priority)
+                    }
+                    
+                    // Shared/Assignment marker
+                    if isSharedWithMe {
+                        HStack(spacing: 6) {
+                            Image(systemName: task.assignedTo == user.id ? "person.fill.checkmark" : "person.badge.plus")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.blue)
+                            Text(task.assignedTo == user.id ? "My assignment" : "Shared with you")
+                                .font(.caption2)
+                                .foregroundColor(.blue)
+                                .padding(.vertical, 2)
+                                .padding(.horizontal, 6)
+                                .background(Capsule().fill(Color.blue.opacity(0.12)))
+                        }
                     }
                     
                     // Description if available
@@ -116,11 +134,12 @@ struct TaskRowView: View {
                         Spacer()
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.leading, isSharedWithMe ? 10 : 8)
+                .padding(.trailing, 8)
                 .padding(.vertical, 12)
                 
-                // Progress bar for active tasks
-                if task.status == .active, let estimatedHours = task.estimatedHours, estimatedHours > 0 {
+                // Progress section when progress value exists
+                if let _ = task.progress {
                     progressBar
                 }
             }
@@ -133,6 +152,49 @@ struct TaskRowView: View {
                     .stroke(borderColor, lineWidth: task.isOverdue ? 1.5 : 0.5)
                     .opacity(task.isOverdue ? 1.0 : 0.1)
             )
+            .overlay(alignment: .leading) {
+                if isSharedWithMe {
+                    Rectangle()
+                        .fill(Color.blue)
+                        .frame(width: 4)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button {
+                    Task {
+                        let success: Bool
+                        switch task.status {
+                        case .active:
+                            success = await taskManager.completeTask(task)
+                        case .upcoming, .completed:
+                            success = await taskManager.activateTask(task)
+                        default:
+                            success = await taskManager.completeTask(task)
+                        }
+                        if success { onTaskUpdate() }
+                    }
+                } label: {
+                    switch task.status {
+                    case .active:
+                        Label("Complete", systemImage: "checkmark.circle")
+                    case .upcoming, .completed:
+                        Label("Activate", systemImage: "play.circle")
+                    default:
+                        Label("Complete", systemImage: "checkmark.circle")
+                    }
+                }
+                .tint(task.status == .active ? .green : .blue)
+
+                Button(role: .destructive) {
+                    Task {
+                        let success = await taskManager.deleteTask(task)
+                        if success { onTaskUpdate() }
+                    }
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
     }
     
     // MARK: - Progress Bar
@@ -147,8 +209,8 @@ struct TaskRowView: View {
                 
                 Spacer()
                 
-                if let actualHours = task.actualHours, let estimatedHours = task.estimatedHours {
-                    Text("\(actualHours, specifier: "%.1f")/\(estimatedHours, specifier: "%.1f")h")
+                if let progress = task.progress {
+                    Text("\(Int(progress))%")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -156,8 +218,9 @@ struct TaskRowView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             
-            if let actualHours = task.actualHours, let estimatedHours = task.estimatedHours, estimatedHours > 0 {
-                ProgressView(value: actualHours, total: estimatedHours)
+            if let progress = task.progress {
+                let clamped = max(0.0, min(progress, 100.0))
+                ProgressView(value: clamped / 100.0)
                     .progressViewStyle(LinearProgressViewStyle(tint: progressColor))
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
@@ -184,18 +247,11 @@ struct TaskRowView: View {
     }
     
     private var progressColor: Color {
-        guard let actualHours = task.actualHours, let estimatedHours = task.estimatedHours else {
-            return .blue
-        }
-        
-        let progress = actualHours / estimatedHours
-        if progress >= 1.0 {
-            return .red
-        } else if progress >= 0.8 {
-            return .orange
-        } else {
-            return .green
-        }
+        guard let progress = task.progress else { return .blue }
+        let clamped = max(0.0, min(progress, 100.0))
+        if clamped >= 70 { return .green } // turn green after 70%
+        if clamped <= 25 { return .red }
+        return .orange
     }
     
     // MARK: - Helper Methods

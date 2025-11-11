@@ -24,7 +24,6 @@ struct AddProjectSheet: View {
     // Client & Team
     @State private var selectedClient: UUID? = nil
     @State private var selectedTeam: UUID? = nil
-    @State private var showingCreateTeam: Bool = false
 
     // Schedule
     @State private var startDate: Date = Date()
@@ -70,6 +69,7 @@ struct AddProjectSheet: View {
                 .padding(.top, 8)
                 .background(Color(.systemGroupedBackground))
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("New Project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,7 +90,6 @@ struct AddProjectSheet: View {
                     location = initialLocation
                 }
             }
-            .sheet(isPresented: $showingCreateTeam) { CreateTeamView() }
             .sheet(isPresented: $showingPhaseEditor) {
                 PhaseDraftEditor(phase: phaseToEditIndex.flatMap { draftPhases[$0] }) { newPhase, delete in
                     if delete {
@@ -121,7 +120,7 @@ struct AddProjectSheet: View {
                 pickerField(title: "Client", icon: "person.fill", selection: $selectedClient, placeholder: "Select client", list: availableClients.map { ($0.id, $0.displayName) })
                 pickerField(title: "Team", icon: "person.3.fill", selection: $selectedTeam, placeholder: "Select team", list: availableTeams.map { ($0.id, $0.name) })
                 Button {
-                    showingCreateTeam = true
+                    Task { await createTeamAndSelect() }
                 } label: {
                     Label("Create New Team", systemImage: "plus.circle.fill")
                         .font(.subheadline.weight(.medium))
@@ -173,6 +172,21 @@ struct AddProjectSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
+            }
+        }
+    }
+
+    // MARK: – Helpers
+    private func createTeamAndSelect() async {
+        let team = Team(name: "New Team", description: nil, createdBy: UUID())
+        let ok = await teamManager.createTeam(team)
+        if ok {
+            // Refresh available teams and select the new one
+            if let idx = availableTeams.firstIndex(where: { $0.id == team.id }) {
+                selectedTeam = availableTeams[idx].id
+            } else {
+                availableTeams.insert(team, at: 0)
+                selectedTeam = team.id
             }
         }
     }

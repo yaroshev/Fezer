@@ -57,6 +57,7 @@ struct AdminView: View {
                 await loadPendingRequestCount()
             }
         }
+        .toolbar(.visible, for: .tabBar)
     }
     
     private func loadPendingRequestCount() async {
@@ -171,8 +172,8 @@ struct AdminTabView: View {
                     .buttonStyle(PlainButtonStyle())
                     .padding(.horizontal, 20)
                     
-                    // My Human Resources Button
-                    NavigationLink(destination: HRView(user: user)) {
+					// My Human Resources Button
+					NavigationLink(destination: PeopleHubView(currentUser: user)) {
                         ZStack {
                             HStack(spacing: 16) {
                                 // Icon container
@@ -192,7 +193,7 @@ struct AdminTabView: View {
                                         .fontWeight(.semibold)
                                         .foregroundColor(.primary)
                                     
-                                    Text("Manage teams and employees")
+                                    Text("Manage teams and people")
                                         .font(.subheadline)
                                         .foregroundColor(.secondary)
                                 }

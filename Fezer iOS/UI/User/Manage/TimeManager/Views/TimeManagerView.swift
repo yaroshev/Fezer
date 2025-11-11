@@ -3,21 +3,32 @@ import SwiftUI
 struct TimeManagerView: View {
     let user: User
     @StateObject private var clockInOutManager = ClockInOutManager.shared
+    
+    private var isPremiumMember: Bool { user.isPremiumMember }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    header
+            ZStack {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        header
 
-                    statusCard
+                        statusCard
 
-                    calendarPlaceholder
+                        calendarPlaceholder
 
-                    Spacer(minLength: 80)
+                        Spacer(minLength: 80)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
+                .disabled(isPremiumMember)
+
+                if isPremiumMember {
+                    SimpleComingSoonOverlay()
+                        .transition(.opacity)
+                        .ignoresSafeArea()
+                }
             }
             .navigationTitle("Time")
             .navigationBarTitleDisplayMode(.large)
@@ -48,6 +59,7 @@ struct TimeManagerView: View {
             .safeAreaInset(edge: .bottom) {
                 bottomBar
                     .background(Color(.systemBackground))
+                    .disabled(isPremiumMember)
             }
             .sheet(isPresented: $clockInOutManager.showClockInFlow) {
                 ClockInFlowView(user: user)
@@ -198,4 +210,40 @@ struct TimeManagerView: View {
     }
 }
 
+
+// MARK: - Simple Overlay
+private struct SimpleComingSoonOverlay: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.65)
+            VStack(spacing: 14) {
+                Image(systemName: "clock.badge.exclamationmark.fill")
+                    .font(.system(size: 44, weight: .bold))
+                    .foregroundColor(.white)
+                Text("Coming Soon")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundColor(.white)
+                Button {
+                    NotificationCenter.default.post(name: NotificationNames.switchToHomeTab, object: nil)
+                } label: {
+                    Text("Return to Home")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.black)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .background(Color.white)
+                        .cornerRadius(12)
+                }
+            }
+            .padding(24)
+        }
+    }
+}
+
+// MARK: - Temporary premium gate
+private extension User {
+    var isPremiumMember: Bool {
+        true
+    }
+}
 

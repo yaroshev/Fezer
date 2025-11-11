@@ -1,202 +1,186 @@
 import SwiftUI
 
 struct MyTeamsView: View {
-    @StateObject private var teamManager = TeamManager.shared
-    @State private var showingCreateTeam = false
-    @State private var showingDeleteAlert = false
-    @State private var teamToDelete: Team? = nil
-    
+    let currentUser: User
+    @ObservedObject var viewModel: PeopleDashboardViewModel
+
+    @State private var selectedTeam: Team?
+    @State private var teamToDelete: Team?
+    @State private var showDeleteAlert = false
+
+    private let teamManager = TeamManager.shared
+
+    init(currentUser: User, viewModel: PeopleDashboardViewModel) {
+        self.currentUser = currentUser
+        self._viewModel = ObservedObject(wrappedValue: viewModel)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            // Search and filter section
-            searchSection
-            
-            // Teams list
-            teamsList
-        }
-        .navigationTitle("My Teams")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showingCreateTeam = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundColor(.green)
-                        .font(.title2)
-                }
-            }
-        }
-        // Removed refreshable here – it’s attached directly to the List so that
-        // iOS can recognize the pull-to-refresh gesture within the scroll view.
-        // Load teams the first time the view is shown and refresh every time it becomes
-        // active again. This prevents stale data without requiring a full app relaunch.
-        .onAppear {
-            Task {
-                if teamManager.teams.isEmpty {
-                    await teamManager.loadTeams()
-                } else {
-                    await teamManager.refreshTeams()
-                }
-            }
-        }
-        .sheet(isPresented: $showingCreateTeam) {
-            CreateTeamView()
-        }
-        .alert("Delete Team", isPresented: $showingDeleteAlert) {
-            Button("Cancel", role: .cancel) { }
-            Button("Deactivate", role: .destructive) {
-                if let team = teamToDelete {
-                    Task {
-                        await teamManager.deleteTeam(id: team.id)
-                    }
-                }
-            }
-        } message: {
-            Text("Are you sure you want to deactivate this team? It will no longer be available for project assignments.")
-        }
-        .alert("Error", isPresented: $teamManager.showingError) {
-            Button("OK") {
-                teamManager.clearError()
-            }
-        } message: {
-            Text(teamManager.errorMessage ?? "An unknown error occurred")
-        }
-    }
-    
-    // MARK: - Search Section
-    private var searchSection: some View {
-        VStack(spacing: 8) {
-            // Search bar
-            HStack {
-                Image(systemName: "magnifyingglass")
-                    .foregroundColor(.secondary)
-                    .font(.subheadline)
-                
-                TextField("Search teams...", text: $teamManager.searchText)
-                    .textFieldStyle(PlainTextFieldStyle())
-                    .onChange(of: teamManager.searchText) {
-                        Task {
-                            await teamManager.searchTeams()
-                        }
-                    }
-                
-                if !teamManager.searchText.isEmpty {
-                    Button {
-                        teamManager.searchText = ""
-                        Task {
-                            await teamManager.loadTeams()
-                        }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(.secondary)
-                            .font(.subheadline)
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(.systemGray6))
-            .cornerRadius(8)
-            
-            // Filter toggle
-            if teamManager.inactiveTeamsCount > 0 {
-                HStack {
-                    Toggle("Include Inactive", isOn: $teamManager.includeInactive)
-                        .onChange(of: teamManager.includeInactive) {
-                            Task {
-                                if teamManager.searchText.isEmpty {
-                                    await teamManager.loadTeams()
-                                } else {
-                                    await teamManager.searchTeams()
-                                }
-                            }
-                        }
-                    Spacer()
-                }
-                .font(.caption)
-                .foregroundColor(.secondary)
-            }
-        }
-        .padding(.horizontal)
-        .padding(.bottom, 4)
-    }
-    
-    // MARK: - Teams List
-    private var teamsList: some View {
-        Group {
-            if teamManager.isLoading {
-                ProgressView("Loading teams...")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if teamManager.filteredTeams.isEmpty {
+        VStack(alignment: .leading, spacing: 16) {
+            if viewModel.isLoading && viewModel.filteredTeams.isEmpty {
+                loadingState
+            } else if viewModel.filteredTeams.isEmpty {
                 emptyState
             } else {
-                List {
-                    ForEach(teamManager.filteredTeams) { team in
-                        NavigationLink(destination: TeamDetailView(team: team)) {
-                            TeamRowView(
-                                team: team,
-                                onTap: nil, // No tap action needed with NavigationLink
-                                onToggleStatus: {
-                                    Task {
-                                        await teamManager.toggleTeamStatus(id: team.id)
-                                    }
-                                },
-                                onDelete: {
-                                    teamToDelete = team
-                                    showingDeleteAlert = true
-                                }
-                            )
-                        }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    }
-                }
-                .listStyle(PlainListStyle())
-                .refreshable {
-                    await teamManager.refreshTeams()
-                }
+                teamsList
             }
         }
+        .animation(.easeInOut(duration: 0.2), value: viewModel.filteredTeams.count)
+        .navigationDestination(item: $selectedTeam) { team in
+            TeamDetailView(team: team)
+        }
+        .alert("Delete Team", isPresented: $showDeleteAlert, presenting: teamToDelete) { team in
+            Button("Delete", role: .destructive) {
+                Task {
+                    _ = await teamManager.deleteTeam(id: team.id)
+                    await viewModel.refresh()
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: { team in
+            Text("Deleting \(team.name) removes the team and its assignments. Continue?")
+        }
     }
-    
-    // MARK: - Empty State
-    private var emptyState: some View {
+
+    private var loadingState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "person.3")
-                .font(.system(size: 40))
+            ProgressView("Loading teams…")
+            Text("Pull down to refresh if it takes too long.")
+                .font(.footnote)
                 .foregroundColor(.secondary)
-            
-            Text("No Teams")
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.3.sequence.fill")
+                .font(.system(size: 54))
+                .foregroundColor(.secondary)
+
+            Text(viewModel.searchText.isEmpty ? "No teams yet" : "No teams match your search")
                 .font(.headline)
-                .foregroundColor(.primary)
-            
-            Text(teamManager.searchText.isEmpty ? 
-                 "Create your first team" : 
-                 "No teams match your search")
+
+            Text(viewModel.searchText.isEmpty ?
+                 "Stand up your first squad to kick off work coordination." :
+                 "Try a different search term or clear the filter.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-            
-            if teamManager.searchText.isEmpty {
-                Button {
-                    showingCreateTeam = true
-                } label: {
-                    Text("Create Team")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 8)
-                        .background(Color.green)
-                        .cornerRadius(8)
-                }
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+        .padding(.horizontal, 24)
+    }
+
+    private var teamsList: some View {
+        LazyVStack(spacing: 14) {
+            ForEach(viewModel.filteredTeams) { team in
+                teamCard(team)
             }
         }
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func summaryRow(icon: String, title: String, value: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .foregroundColor(.secondary)
+                .font(.caption.weight(.semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Text(value)
+                    .font(.body)
+            }
+            Spacer()
+        }
+    }
+
+    private func teamCard(_ team: Team) -> some View {
+        let members = viewModel.teamMembers(for: team.id)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(team.name)
+                        .font(.headline)
+                    HStack(spacing: 12) {
+                        Label("\(team.memberCount) positions", systemImage: "person.3")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        if let companyName = team.companyName {
+                            Label(companyName, systemImage: "building.2")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                Spacer()
+                Menu {
+                    Button {
+                        selectedTeam = team
+                    } label: {
+                        Label("Manage Team", systemImage: "square.and.pencil")
+                    }
+                    Button(role: .destructive) {
+                        teamToDelete = team
+                        showDeleteAlert = true
+                    } label: {
+                        Label("Delete Team", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            if let description = team.description, !description.isEmpty {
+                Text(description)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            summaryRow(icon: "person.3.fill", title: "Positions", value: members.isEmpty ? "None" : "\(members.count)")
+
+            if let firstMember = members.first {
+                Text("Point of contact: \(firstMember.displayName)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            HStack(spacing: 12) {
+                Button {
+                    selectedTeam = team
+                } label: {
+                    Label("Open", systemImage: "arrow.up.right")
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+
+                Button(role: .destructive) {
+                    teamToDelete = team
+                    showDeleteAlert = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .cardStyle()
     }
 }
 
-#Preview {
-    MyTeamsView()
-} 
+private extension View {
+    func cardStyle() -> some View {
+        self
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 6)
+    }
+}

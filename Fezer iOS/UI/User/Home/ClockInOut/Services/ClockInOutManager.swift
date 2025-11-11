@@ -138,6 +138,7 @@ class ClockInOutManager: ObservableObject {
             clockInTime = session.clockInTime
             currentProject = project
             showClockInFlow = false
+            GamificationManager.shared.recordClockInOnTime()
             
         } catch {
             self.error = error as? ClockInOutError ?? .unknown

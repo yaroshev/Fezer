@@ -462,14 +462,7 @@ struct CreateTeamView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding()
                     } else {
-                        ForEach(availableUsers.filter { user in
-                            user.id != teamLeadId &&
-                            !selectedMemberIds.contains(user.id) &&
-                            (memberPositionFilter == nil || (user.position?.localizedCaseInsensitiveContains(memberPositionFilter!) ?? false)) &&
-                            (memberSearchText.isEmpty ||
-                             user.displayName.localizedCaseInsensitiveContains(memberSearchText) ||
-                             user.email.localizedCaseInsensitiveContains(memberSearchText))
-                        }) { user in
+                        ForEach(filteredCandidateUsers) { user in
                             Button {
                                 if selectedMemberIds.contains(user.id) {
                                     selectedMemberIds.remove(user.id)
@@ -1049,6 +1042,21 @@ struct CreateTeamView: View {
 
     private var projectAssignmentCard: some View {
         CardView { projectAssignmentSection }
+    }
+}
+
+// MARK: - Filtering Helpers
+private extension CreateTeamView {
+    var filteredCandidateUsers: [User] {
+        availableUsers.filter { user in
+            let notLeader = user.id != teamLeadId
+            let notSelected = !selectedMemberIds.contains(user.id)
+            let matchesPosition = memberPositionFilter == nil || (user.position?.localizedCaseInsensitiveContains(memberPositionFilter!) ?? false)
+            let matchesSearch = memberSearchText.isEmpty ||
+                user.displayName.localizedCaseInsensitiveContains(memberSearchText) ||
+                user.email.localizedCaseInsensitiveContains(memberSearchText)
+            return notLeader && notSelected && matchesPosition && matchesSearch
+        }
     }
 }
 

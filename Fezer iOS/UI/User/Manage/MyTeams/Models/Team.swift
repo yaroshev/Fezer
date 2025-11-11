@@ -8,6 +8,8 @@ struct Team: Identifiable, Codable, Hashable {
     let createdAt: Date
     let createdBy: UUID
     var updatedAt: Date
+    var companyId: UUID?
+    var companyName: String?
     
     // Additional information (loaded separately)
     var createdByName: String?
@@ -15,13 +17,15 @@ struct Team: Identifiable, Codable, Hashable {
     var leaderId: UUID?
     var leaderName: String?
     
-    init(id: UUID = UUID(), name: String, description: String? = nil, createdAt: Date = Date(), createdBy: UUID, updatedAt: Date = Date(), createdByName: String? = nil, memberCount: Int = 0, leaderId: UUID? = nil, leaderName: String? = nil) {
+    init(id: UUID = UUID(), name: String, description: String? = nil, createdAt: Date = Date(), createdBy: UUID, updatedAt: Date = Date(), companyId: UUID? = nil, companyName: String? = nil, createdByName: String? = nil, memberCount: Int = 0, leaderId: UUID? = nil, leaderName: String? = nil) {
         self.id = id
         self.name = name
         self.description = description
         self.createdAt = createdAt
         self.createdBy = createdBy
         self.updatedAt = updatedAt
+        self.companyId = companyId
+        self.companyName = companyName
         self.createdByName = createdByName
         self.memberCount = memberCount
         self.leaderId = leaderId
@@ -250,10 +254,15 @@ struct TeamWithCreatorResponse: Codable {
     let updated_at: String
     let member_count: Int?        // new column in view
     let creator: UserInfo?
+    let company_id: String?
+    let company: CompanyInfo?
     
     struct UserInfo: Codable {
         let first_name: String?
         let last_name: String?
+    }
+    struct CompanyInfo: Codable {
+        let name: String
     }
 }
 
@@ -321,12 +330,14 @@ struct TeamInsert: Codable {
     let created_by: String
     let created_at: String
     let updated_at: String
+    let company_id: String?
 }
 
 struct TeamUpdate: Codable {
     let name: String?
     let description: String?
     let updated_at: String
+    let company_id: String?
 }
 
 struct TeamMemberInsert: Codable {

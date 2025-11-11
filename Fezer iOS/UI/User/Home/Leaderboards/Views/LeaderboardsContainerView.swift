@@ -8,7 +8,7 @@ struct LeaderboardsContainerView: View {
 
     init(userKey: String, ledger: PointsLedgerService? = nil) {
         self.userKey = userKey
-        let ledger = ledger ?? PointsLedgerService()
+        let ledger = ledger ?? GamificationManager.shared.ledger
         self.ledger = ledger
         self.scoring = PointsScoringEngine(ledger: ledger)
         self.leaderboardService = LeaderboardService(ledger: ledger)
@@ -23,23 +23,10 @@ struct LeaderboardsContainerView: View {
             NavigationStack { PointsRulesView() }
                 .tabItem { Label("Rules", systemImage: "list.bullet") }
         }
-        .onAppear {
-            seedDemoDataIfEmpty()
-        }
+        .onAppear { /* no-op: using shared ledger */ }
     }
 
-    private func seedDemoDataIfEmpty() {
-        if ledger.allUserScores().isEmpty {
-            _ = scoring.record(event: PointsEvent(userKey: userKey, type: .firstLogin))
-            _ = scoring.record(event: PointsEvent(userKey: userKey, type: .clockInOnTime))
-            _ = scoring.record(event: PointsEvent(userKey: userKey, type: .taskCompleted, metadata: ["task": "Welcome tour"]))
-            for n in 1...5 {
-                let peer = "user-\(n)"
-                _ = scoring.record(event: PointsEvent(userKey: peer, type: .firstLogin))
-                for _ in 0..<(n % 3 + 1) { _ = scoring.record(event: PointsEvent(userKey: peer, type: .taskCompleted)) }
-            }
-        }
-    }
+    private func seedDemoDataIfEmpty() { }
 }
 
 private struct PointsRulesView: View {

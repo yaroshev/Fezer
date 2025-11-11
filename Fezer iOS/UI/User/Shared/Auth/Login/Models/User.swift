@@ -1,6 +1,6 @@
 import Foundation
 
-struct User: Codable, Identifiable {
+struct User: Codable, Identifiable, Hashable {
     let id: UUID
     let email: String
     let firstName: String?
@@ -116,4 +116,14 @@ struct User: Codable, Identifiable {
         case companyName = "company_name"
         case startDate = "start_date"
     }
-} 
+}
+
+extension User {
+    static func == (lhs: User, rhs: User) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}

@@ -30,7 +30,7 @@ class ToolLoggingViewModel(app: Application) : AndroidViewModel(app) {
                 repo.addToolLog(
                     ToolLoggingRepository.ToolLogInsert(
                         toolId = toolId,
-                        userId = user.id,
+                        userId = user.id.toString(),
                         action = action,
                         notes = notes,
                         location = null,

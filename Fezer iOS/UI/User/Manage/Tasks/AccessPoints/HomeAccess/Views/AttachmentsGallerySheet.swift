@@ -8,6 +8,7 @@ struct AttachmentsGallerySheet: View {
     
     @State private var selection: Int
     @State private var resolvedURLs: [String: URL] = [:] // filePath -> URL
+    @State private var imageURLs: [String: URL] = [:] // filePath -> sized image URL for viewer
     
     init(viewModel: TaskDetailViewModel, attachments: [TaskAttachment], initialIndex: Int) {
         self.viewModel = viewModel
@@ -28,9 +29,9 @@ struct AttachmentsGallerySheet: View {
                     } else {
                         TabView(selection: $selection) {
                             ForEach(Array(attachments.enumerated()), id: \.1.id) { index, attachment in
-                                AttachmentPage(attachment: attachment, url: resolvedURLs[attachment.filePath])
+                                AttachmentPage(attachment: attachment, url: imageURLs[attachment.filePath])
                                     .tag(index)
-                                    .task { await resolveURL(for: attachment) }
+                                    .task { await resolveImageURL(for: attachment) }
                             }
                         }
                         .tabViewStyle(.page(indexDisplayMode: .automatic))
@@ -42,9 +43,8 @@ struct AttachmentsGallerySheet: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(Array(attachments.enumerated()), id: \.1.id) { index, attachment in
-                                ThumbnailCell(attachment: attachment, url: resolvedURLs[attachment.filePath], isSelected: index == selection)
+                                ThumbnailCell(attachment: attachment, viewModel: viewModel, isSelected: index == selection)
                                     .onTapGesture { selection = index }
-                                    .task { await resolveURL(for: attachment) }
                             }
                         }
                         .padding(.horizontal, 12)
@@ -84,13 +84,25 @@ struct AttachmentsGallerySheet: View {
             await MainActor.run { resolvedURLs[attachment.filePath] = url }
         }
     }
+
+    private func resolveImageURL(for attachment: TaskAttachment) async {
+        if imageURLs[attachment.filePath] != nil { return }
+        let maxDim: CGFloat = 2048
+        if let url = await viewModel.getSizedImageURL(for: attachment, maxDimension: maxDim) {
+            await MainActor.run { imageURLs[attachment.filePath] = url }
+            return
+        }
+        if let url = await viewModel.getBestAttachmentURLForPreview(attachment) {
+            await MainActor.run { imageURLs[attachment.filePath] = url }
+        }
+    }
 }
 
 private struct AttachmentPage: View {
     let attachment: TaskAttachment
     let url: URL?
     
-    private var isImage: Bool { attachment.fileType.lowercased().contains("image") }
+    private var isImage: Bool { isImageType(attachment.fileType) }
     private var isPDF: Bool { attachment.fileType.lowercased().contains("pdf") }
     
     var body: some View {
@@ -120,19 +132,21 @@ private struct AttachmentPage: View {
 
 private struct ThumbnailCell: View {
     let attachment: TaskAttachment
-    let url: URL?
+    let viewModel: TaskDetailViewModel
     let isSelected: Bool
-    
+    @State private var thumb: UIImage?
+    @State private var thumbURL: URL?
+
     var body: some View {
         ZStack {
-            if let url = url {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Rectangle().fill(Color(.systemGray5))
-                }
+            if let img = thumb {
+                Image(uiImage: img)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
             } else {
                 Rectangle().fill(Color(.systemGray5))
+                    .task { await loadThumb() }
+                    .onAppear { Task { await loadThumb() } }
             }
         }
         .frame(width: 56, height: 56)
@@ -142,5 +156,30 @@ private struct ThumbnailCell: View {
                 .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
         )
     }
+
+    private func loadThumb() async {
+        if thumb != nil { return }
+        if thumbURL == nil {
+            thumbURL = await viewModel.getThumbnailURL(for: attachment, targetSize: CGSize(width: 56, height: 56))
+        }
+        guard let url = thumbURL else { return }
+        let img = await AttachmentPreviewCache.shared.thumbnail(for: attachment, previewURL: url, targetSize: CGSize(width: 56, height: 56))
+        if let img = img {
+            await MainActor.run { self.thumb = img }
+        }
+    }
+}
+
+// MARK: - File Type Helpers (scoped here for gallery usage)
+private func isImageType(_ fileType: String) -> Bool {
+    let t = fileType.lowercased()
+    if t.contains("image") { return true }
+    return t.contains("public.jpeg")
+        || t.contains("public.png")
+        || t.contains("public.heic")
+        || t.contains("public.heif")
+        || t.contains("public.tiff")
+        || t.contains("com.microsoft.bmp")
+        || t.contains("com.compuserve.gif")
 }
 

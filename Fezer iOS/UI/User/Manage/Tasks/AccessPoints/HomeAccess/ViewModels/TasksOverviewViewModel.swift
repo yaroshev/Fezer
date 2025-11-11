@@ -19,6 +19,7 @@ class TasksOverviewViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var myCompletedTasks: [TaskDetailed] = []
     @Published var sharedWithMe: [TaskDetailed] = [] // kept for header filter use later
+    @Published var createdByMe: [TaskDetailed] = []
     
     // MARK: - Computed Properties
     var allTasksEmpty: Bool {
@@ -47,6 +48,7 @@ class TasksOverviewViewModel: ObservableObject {
             group.addTask { await self.loadUrgentTasks() }
             group.addTask { await self.loadMyCompletedTasks() }
             group.addTask { await self.loadSharedWithMe() }
+            group.addTask { await self.loadCreatedByMe() }
         }
         
         isLoading = false
@@ -57,6 +59,7 @@ class TasksOverviewViewModel: ObservableObject {
         print("   - Urgent Tasks: \(urgentTasks.count)")
         print("   - Completed Tasks: \(myCompletedTasks.count)")
         print("   - Shared With Me: \(sharedWithMe.count)")
+        print("   - Created By Me: \(createdByMe.count)")
         
         if !overdueTasks.isEmpty {
             print("   - Overdue task titles: \(overdueTasks.map { $0.title })")
@@ -67,6 +70,16 @@ class TasksOverviewViewModel: ObservableObject {
         print("🔄 TasksOverviewViewModel: Manual refresh triggered")
         await loadTasksData()
     }
+
+    func refreshSharedTasks() async {
+        guard let currentUser = authManager.currentUser else { return }
+        do {
+            let tasks = try await TaskShareService.shared.fetchSharedTasks(for: currentUser.id)
+            sharedWithMe = tasks
+        } catch {
+            handleTaskLoadingError(error, taskType: "shared tasks")
+        }
+    }
     
     // MARK: - Private Loading Methods
     
@@ -75,23 +88,24 @@ class TasksOverviewViewModel: ObservableObject {
             errorMessage = "User not authenticated"
             return
         }
-        
         do {
-            let fetchedTasks = try await taskService.getMyAvailableTasks(
-                userId: currentUser.id,
+            // Load a unified set of tasks visible to the current user: created by, assigned to, or explicitly shared
+            let visible = try await taskService.fetchVisibleTasks(
+                for: currentUser.id,
                 includeCompleted: false
             )
-            myTasks = fetchedTasks
+            myTasks = visible
         } catch {
-            print("❌ TasksOverviewViewModel: Error loading my tasks: \(error)")
-            handleTaskLoadingError(error, taskType: "my tasks")
+            print("❌ TasksOverviewViewModel: Error loading visible tasks: \(error)")
+            handleTaskLoadingError(error, taskType: "visible tasks")
         }
     }
     
     private func loadOverdueTasks() async {
+        guard let currentUser = authManager.currentUser else { return }
         do {
-            let fetchedTasks = try await taskService.getOverdueTasks(projectId: nil)
-            overdueTasks = fetchedTasks
+            let visible = try await taskService.fetchVisibleTasks(for: currentUser.id, includeCompleted: false)
+            overdueTasks = visible.filter { $0.isOverdue }
         } catch {
             print("❌ TasksOverviewViewModel: Error loading overdue tasks: \(error)")
             handleTaskLoadingError(error, taskType: "overdue tasks")
@@ -99,9 +113,10 @@ class TasksOverviewViewModel: ObservableObject {
     }
     
     private func loadUrgentTasks() async {
+        guard let currentUser = authManager.currentUser else { return }
         do {
-            let fetchedTasks = try await taskService.getUrgentTasks(projectId: nil)
-            urgentTasks = fetchedTasks
+            let visible = try await taskService.fetchVisibleTasks(for: currentUser.id, includeCompleted: false)
+            urgentTasks = visible.filter { $0.priority == .urgent && $0.status != .completed }
         } catch {
             print("❌ TasksOverviewViewModel: Error loading urgent tasks: \(error)")
             handleTaskLoadingError(error, taskType: "urgent tasks")
@@ -132,6 +147,16 @@ class TasksOverviewViewModel: ObservableObject {
             sharedWithMe = tasks
         } catch {
             handleTaskLoadingError(error, taskType: "shared tasks")
+        }
+    }
+    
+    private func loadCreatedByMe() async {
+        guard let currentUser = authManager.currentUser else { return }
+        do {
+            let tasks = try await taskService.getTasksCreatedBy(userId: currentUser.id, includeCompleted: true)
+            createdByMe = tasks
+        } catch {
+            handleTaskLoadingError(error, taskType: "created by me tasks")
         }
     }
     

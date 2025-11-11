@@ -129,31 +129,130 @@ class TaskService: ObservableObject {
         }
     }
     
+    /// Fetch tasks visible to a specific user (created by them, assigned to them, or explicitly shared)
+    func fetchVisibleTasks(
+        for userId: UUID,
+        projectId: UUID? = nil,
+        status: FezerTaskStatus? = nil,
+        priority: FezerTaskPriority? = nil,
+        categoryId: UUID? = nil,
+        includeCompleted: Bool = true
+    ) async throws -> [TaskDetailed] {
+        print("TaskService: Fetching visible tasks for user: \(userId)")
+        // 1) Created-by-me tasks (with optional filters)
+        func createdByMeQuery() async throws -> [TaskDetailed] {
+            var q = supabase
+                .from("tasks_detailed")
+                .select("*")
+                .eq("is_active", value: true)
+                .eq("created_by", value: userId.uuidString)
+            if let projectId = projectId { q = q.eq("project_id", value: projectId.uuidString) }
+            if let status = status { q = q.eq("status", value: status.rawValue) }
+            if let priority = priority { q = q.eq("priority", value: priority.rawValue) }
+            if let categoryId = categoryId { q = q.eq("category_id", value: categoryId.uuidString) }
+            if !includeCompleted { q = q.neq("status", value: FezerTaskStatus.completed.rawValue) }
+            let resp = try await q
+                .order("priority", ascending: false)
+                .order("due_date", ascending: true)
+                .order("created_at", ascending: false)
+                .execute()
+            let arr = try JSONDecoder().decode([TaskDetailedResponse].self, from: resp.data)
+            return arr.compactMap { TaskDetailed.fromResponse($0) }
+        }
+        
+        // 2) Shared-with-me tasks (delegates to TaskShareService for view/collab handling)
+        func sharedWithMeQuery() async throws -> [TaskDetailed] {
+            var tasks = try await TaskShareService.shared.fetchSharedTasks(for: userId)
+            // Apply client-side filters for project/status/priority/category/completion if provided
+            if let projectId = projectId {
+                tasks = tasks.filter { $0.projectId == projectId }
+            }
+            if let status = status {
+                tasks = tasks.filter { $0.status == status }
+            }
+            if let priority = priority {
+                tasks = tasks.filter { $0.priority == priority }
+            }
+            if let categoryId = categoryId {
+                tasks = tasks.filter { $0.categoryId == categoryId }
+            }
+            if !includeCompleted {
+                tasks = tasks.filter { $0.status != .completed }
+            }
+            return tasks
+        }
+        
+        // 3) Assigned to me or unassigned but available to me
+        func assignedToMeQuery() async throws -> [TaskDetailed] {
+            var q = supabase
+                .from("tasks_detailed")
+                .select("*")
+                .eq("is_active", value: true)
+                .eq("assigned_to", value: userId.uuidString)
+            if let projectId = projectId { q = q.eq("project_id", value: projectId.uuidString) }
+            if let status = status { q = q.eq("status", value: status.rawValue) }
+            if let priority = priority { q = q.eq("priority", value: priority.rawValue) }
+            if let categoryId = categoryId { q = q.eq("category_id", value: categoryId.uuidString) }
+            if !includeCompleted { q = q.neq("status", value: FezerTaskStatus.completed.rawValue) }
+            let resp = try await q
+                .order("priority", ascending: false)
+                .order("due_date", ascending: true)
+                .order("created_at", ascending: false)
+                .execute()
+            let arr = try JSONDecoder().decode([TaskDetailedResponse].self, from: resp.data)
+            return arr.compactMap { TaskDetailed.fromResponse($0) }
+        }
+        
+        async let mine = createdByMeQuery()
+        async let shared = sharedWithMeQuery()
+        async let assigned = assignedToMeQuery()
+        let (a, b, c) = try await (mine, shared, assigned)
+        var map: [UUID: TaskDetailed] = [:]
+        for t in a { map[t.id] = t }
+        for t in b { map[t.id] = t }
+        for t in c { map[t.id] = t }
+        let merged = Array(map.values)
+            .sorted { (lhs, rhs) in
+                // Sort by priority desc (using sortOrder), due_date asc, created_at desc similar to server ordering
+                if lhs.priority != rhs.priority { return lhs.priority.sortOrder > rhs.priority.sortOrder }
+                let lDue = lhs.dueDate ?? Date.distantFuture
+                let rDue = rhs.dueDate ?? Date.distantFuture
+                if lDue != rDue { return lDue < rDue }
+                return lhs.createdAt > rhs.createdAt
+            }
+        print("TaskService: Visible tasks merged: created_by=\(a.count), shared=\(b.count), assigned=\(c.count) → unique=\(merged.count)")
+        return merged
+    }
+    
     /// Fetch a single task by ID
     func fetchTask(id: UUID) async throws -> TaskDetailed {
-        print("TaskService: Fetching task: \(id)")
-        
+        print("TaskService: Fetching task with visibility enforcement: \(id)")
+        guard let currentUser = await AuthManager.shared.currentUser else {
+            throw TaskError.unauthorized
+        }
+        // Try to fetch task if created by or assigned to current user
         do {
-            let response = try await supabase
+            var q = supabase
                 .from("tasks_detailed")
                 .select("*")
                 .eq("id", value: id.uuidString)
-                .single()
-                .execute()
-            
-            let taskResponse = try JSONDecoder().decode(TaskDetailedResponse.self, from: response.data)
-            
-            guard let task = TaskDetailed.fromResponse(taskResponse) else {
-                throw TaskError.invalidData
+                .or("created_by.eq.\(currentUser.id.uuidString),assigned_to.eq.\(currentUser.id.uuidString)")
+                .limit(1)
+            let resp = try await q.execute()
+            if let arr = try? JSONDecoder().decode([TaskDetailedResponse].self, from: resp.data), let first = arr.first, let task = TaskDetailed.fromResponse(first) {
+                print("✅ TaskService: Fetched task (creator/assignee) successfully")
+                return task
             }
-            
-            print("✅ TaskService: Fetched task successfully")
-            return task
-            
         } catch {
-            print("❌ TaskService: Error fetching task: \(error)")
-            throw TaskError.fetchFailed(error.localizedDescription)
+            // fall through to shared check
         }
+        // Try shared-with-me view
+        if let sharedTask = try await TaskShareService.shared.fetchSharedTask(taskId: id, userId: currentUser.id) {
+            print("✅ TaskService: Fetched task (shared) successfully")
+            return sharedTask
+        }
+        print("❌ TaskService: Task not visible to current user")
+        throw TaskError.unauthorized
     }
     
     /// Create a new task
@@ -201,6 +300,7 @@ class TaskService: ObservableObject {
                 completedAt: task.completedAt,
                 estimatedHours: task.estimatedHours,
                 actualHours: task.actualHours,
+                progress: task.progress,
                 location: task.location,
                 safetyRequirements: task.safetyRequirements,
                 materialsNeeded: task.materialsNeeded,
@@ -315,6 +415,9 @@ class TaskService: ObservableObject {
                 .execute()
             
             print("✅ TaskService: Completed task successfully")
+            await MainActor.run {
+                GamificationManager.shared.recordTaskCompleted()
+            }
             
         } catch {
             print("❌ TaskService: Error completing task: \(error)")
@@ -376,6 +479,104 @@ class TaskService: ObservableObject {
             throw TaskError.createFailed(error.localizedDescription)
         }
     }
+
+    /// Update an existing task update's content (comments only)
+    func updateTaskUpdateContent(updateId: UUID, content: String) async throws -> FezerTaskUpdate {
+        print("TaskService: Updating task update content: \(updateId)")
+        struct UpdateBody: Codable { let content: String; let updated_at: String }
+        let body = UpdateBody(content: content, updated_at: ISO8601DateFormatter().string(from: Date()))
+        do {
+            let response = try await supabase
+                .from("task_updates")
+                .update(body)
+                .eq("id", value: updateId.uuidString)
+                .select()
+                .single()
+                .execute()
+            let updateResponse = try JSONDecoder().decode(FezerTaskUpdateResponse.self, from: response.data)
+            guard let updated = FezerTaskUpdate.fromResponse(updateResponse) else { throw TaskError.invalidData }
+            return updated
+        } catch {
+            print("❌ TaskService: Error updating task update: \(error)")
+            throw TaskError.updateFailed(error.localizedDescription)
+        }
+    }
+
+    /// Delete a task update by id (comments and other updates)
+    func deleteTaskUpdate(updateId: UUID) async throws {
+        print("TaskService: Deleting task update: \(updateId)")
+        do {
+            let _ = try await supabase
+                .from("task_updates")
+                .delete()
+                .eq("id", value: updateId.uuidString)
+                .execute()
+        } catch {
+            print("❌ TaskService: Error deleting task update: \(error)")
+            throw TaskError.deleteFailed(error.localizedDescription)
+        }
+    }
+
+    /// Convenience: Add a progress update (0-100%)
+    func addProgressUpdate(taskId: UUID, percent: Int, updatedBy: UUID) async throws -> FezerTaskUpdate {
+        let clamped = max(0, min(100, percent))
+        let update = FezerTaskUpdate(
+            taskId: taskId,
+            updatedBy: updatedBy,
+            updateType: .progress,
+            content: nil,
+            oldValue: nil,
+            newValue: String(clamped),
+            photoUrl: nil,
+            hoursLogged: nil
+        )
+        return try await addTaskUpdate(update)
+    }
+
+    // MARK: - Quick setters
+    func setTaskStatus(taskId: UUID, status: FezerTaskStatus) async throws {
+        let update = TaskUpdateData(status: status)
+        let _ = try await supabase
+            .from("tasks")
+            .update(update)
+            .eq("id", value: taskId.uuidString)
+            .execute()
+    }
+
+    func setTaskPriority(taskId: UUID, priority: FezerTaskPriority) async throws {
+        let update = TaskUpdateData(priority: priority)
+        let _ = try await supabase
+            .from("tasks")
+            .update(update)
+            .eq("id", value: taskId.uuidString)
+            .execute()
+    }
+
+    /// Set task progress (0-100 numeric stored in DB)
+    func setTaskProgress(taskId: UUID, percent: Int) async throws {
+        let clamped = max(0, min(100, percent))
+        let update = TaskUpdateData(progress: Double(clamped))
+        let _ = try await supabase
+            .from("tasks")
+            .update(update)
+            .eq("id", value: taskId.uuidString)
+            .execute()
+    }
+
+	/// Set task progress and persist estimated/actual hours together
+	func setTaskProgressAndHours(taskId: UUID, estimatedHours: Double?, actualHours: Double?, percent: Int) async throws {
+		let clamped = max(0, min(100, percent))
+		let update = TaskUpdateData(
+			estimatedHours: estimatedHours,
+			actualHours: actualHours,
+			progress: Double(clamped)
+		)
+		let _ = try await supabase
+			.from("tasks")
+			.update(update)
+			.eq("id", value: taskId.uuidString)
+			.execute()
+	}
     
     // MARK: - Task Statistics
     
@@ -426,6 +627,36 @@ class TaskService: ObservableObject {
             assignedTo: userId,
             includeCompleted: includeCompleted
         )
+    }
+    
+    /// Get tasks created by a specific user
+    func getTasksCreatedBy(userId: UUID, includeCompleted: Bool = true) async throws -> [TaskDetailed] {
+        print("TaskService: Fetching tasks created by user: \(userId)")
+        do {
+            var queryBuilder = supabase
+                .from("tasks_detailed")
+                .select("*")
+                .eq("is_active", value: true)
+                .eq("created_by", value: userId.uuidString)
+            
+            if !includeCompleted {
+                queryBuilder = queryBuilder.neq("status", value: FezerTaskStatus.completed.rawValue)
+            }
+            
+            let response = try await queryBuilder
+                .order("priority", ascending: false)
+                .order("due_date", ascending: true)
+                .order("created_at", ascending: false)
+                .execute()
+            
+            let taskResponses = try JSONDecoder().decode([TaskDetailedResponse].self, from: response.data)
+            let tasks = taskResponses.compactMap { TaskDetailed.fromResponse($0) }
+            print("✅ TaskService: Fetched \(tasks.count) tasks created by user")
+            return tasks
+        } catch {
+            print("❌ TaskService: Error fetching creator tasks: \(error)")
+            throw TaskError.fetchFailed(error.localizedDescription)
+        }
     }
     
     /// Get all active tasks (including unassigned ones)
@@ -714,11 +945,17 @@ class TaskService: ObservableObject {
         fileName: String,
         fileType: String,
         description: String? = nil
-    ) async throws {
+    ) async throws -> TaskAttachment {
         print("📎 TaskService: Starting upload - Task: \(taskId), File: \(fileName), Type: \(fileType), Size: \(fileData.count) bytes")
+        // Ensure authenticated session for RLS
+        guard let session = try? await SupabaseService.shared.getCurrentSession(), let authUserId = UUID(uuidString: session.user.id.uuidString) else {
+            throw TaskError.unauthorized
+        }
+        // Sanitize potentially unsafe file names (PhotosPicker identifiers can contain slashes)
+        let safeFileName = fileName.replacingOccurrences(of: "/", with: "_")
         
         // Generate a unique file path
-        let uniqueFileName = "\(UUID().uuidString)_\(fileName)"
+        let uniqueFileName = "\(UUID().uuidString)_\(safeFileName)"
         let filePath = "tasks/\(taskId.uuidString)/\(uniqueFileName)"
         
         print("📎 TaskService: Generated file path: \(filePath)")
@@ -734,11 +971,11 @@ class TaskService: ObservableObject {
         // Insert attachment record in DB
         let attachment = await TaskAttachment(
             taskId: taskId,
-            fileName: fileName,
+            fileName: safeFileName,
             filePath: filePath,
             fileType: fileType,
             fileSize: Int64(fileData.count),
-            uploadedBy: AuthManager.shared.currentUser?.id ?? UUID(),
+            uploadedBy: authUserId,
             description: description
         )
         
@@ -756,12 +993,21 @@ class TaskService: ObservableObject {
         
         print("📎 TaskService: Inserting attachment record into database...")
         
-        let _ = try await supabase
-            .from("task_attachments")
-            .insert(attachmentInsert)
-            .execute()
+        do {
+            let _ = try await supabase
+                .from("task_attachments")
+                .insert(attachmentInsert)
+                .execute()
+        } catch {
+            // Surface clearer error for RLS violations
+            if let pg = error as? PostgrestError, pg.code == "42501" {
+                throw TaskError.unauthorized
+            }
+            throw error
+        }
         
         print("✅ TaskService: Task attachment uploaded and saved to database successfully - ID: \(attachment.id)")
+        return attachment
     }
 
     /// Fetch task attachments
@@ -783,6 +1029,60 @@ class TaskService: ObservableObject {
             throw TaskError.fetchFailed(error.localizedDescription)
         }
     }
+
+    // MARK: - Attachment Management (CRUD)
+
+    struct TaskAttachmentUpdate: Codable {
+        let file_name: String?
+        let description: String?
+        let updated_at: String
+        init(fileName: String? = nil, description: String? = nil) {
+            self.file_name = fileName
+            self.description = description
+            self.updated_at = ISO8601DateFormatter().string(from: Date())
+        }
+    }
+
+    /// Update attachment metadata (rename or change description)
+    func updateTaskAttachmentMetadata(id: UUID, fileName: String? = nil, description: String? = nil) async throws -> TaskAttachment {
+        do {
+            let response = try await supabase
+                .from("task_attachments")
+                .update(TaskAttachmentUpdate(fileName: fileName, description: description))
+                .eq("id", value: id.uuidString)
+                .select()
+                .single()
+                .execute()
+            let decoded = try JSONDecoder().decode(FezerTaskAttachmentResponse.self, from: response.data)
+            guard let att = TaskAttachment.fromResponse(decoded) else { throw TaskError.invalidData }
+            return att
+        } catch {
+            print("❌ TaskService: Error updating attachment: \(error)")
+            throw TaskError.updateFailed(error.localizedDescription)
+        }
+    }
+
+    /// Delete an attachment: remove from storage and delete DB row
+    func deleteTaskAttachment(_ attachment: TaskAttachment) async throws {
+        print("TaskService: Deleting attachment \(attachment.id) at \(attachment.filePath)")
+        do {
+            // Remove file from storage (ignore error to ensure DB row is removed)
+            let storage = SupabaseService.shared.supabaseClient.storage
+            _ = try? await storage
+                .from("task-attachments")
+                .remove(paths: [attachment.filePath])
+
+            // Delete DB row
+            let _ = try await supabase
+                .from("task_attachments")
+                .delete()
+                .eq("id", value: attachment.id.uuidString)
+                .execute()
+        } catch {
+            print("❌ TaskService: Error deleting attachment: \(error)")
+            throw TaskError.deleteFailed(error.localizedDescription)
+        }
+    }
 }
 
 // MARK: - Task Sharing Service
@@ -794,6 +1094,12 @@ class TaskShareService {
     
     // Create an invite (by email or userId) and return tokenized link URL
     func createInvite(taskId: UUID, inviteeEmail: String? = nil, inviteeUserId: UUID? = nil, expiresInHours: Int = 72) async throws -> TaskShareInvite {
+        // Ensure authenticated session; RLS requires auth.uid()
+        guard let inviter = await AuthManager.shared.currentUser else {
+            throw TaskError.unauthorized
+        }
+        let sessionOk = await SupabaseService.shared.hasValidSession()
+        if !sessionOk { throw TaskError.unauthorized }
         let id = UUID()
         let token = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let now = Date()
@@ -801,7 +1107,7 @@ class TaskShareService {
         let insert = await TaskShareInviteInsert(
             id: id.uuidString,
             task_id: taskId.uuidString,
-            inviter_id: (AuthManager.shared.currentUser?.id ?? UUID()).uuidString,
+            inviter_id: inviter.id.uuidString,
             invitee_email: inviteeEmail,
             invitee_user_id: inviteeUserId?.uuidString,
             token: token,
@@ -833,29 +1139,73 @@ class TaskShareService {
         return invite
     }
     
-    // Accept invite (creates collaborator row and marks invite accepted)
+    // Accept invite (server-side RPC to avoid RLS edge cases)
     func acceptInvite(token: String, by userId: UUID) async throws {
-        // Load invite
-        let invite = try await fetchInvite(token: token)
-        guard invite.status == .pending else { throw TaskError.updateFailed("Invite not pending") }
-        if let exp = invite.expiresAt, exp < Date() { throw TaskError.updateFailed("Invite expired") }
-        // Create collaborator
-        let collabInsert = TaskCollaboratorInsert(
-            id: UUID().uuidString,
-            task_id: invite.taskId.uuidString,
-            user_id: userId.uuidString,
-            created_at: iso.string(from: Date())
-        )
-        let _ = try await supabase
-            .from("task_collaborators")
-            .insert(collabInsert)
-            .execute()
-        // Update invite status
-        let _ = try await supabase
-            .from("task_share_invites")
-            .update(["status": TaskInviteStatus.accepted.rawValue])
-            .eq("id", value: invite.id.uuidString)
-            .execute()
+        // Prefer RPC to atomically validate + insert + update
+        do {
+            let _ = try await SupabaseService.shared.supabaseClient
+                .schema("api")
+                .rpc("accept_task_invite", params: ["invite_token": token])
+                .execute()
+            // Post-RPC verification: ensure collaborator row exists and invite is marked accepted
+            // Some environments may have an older RPC deployed that doesn't insert collaborators
+            // or update invite status consistently. We defensively reconcile here.
+            let invite = try await fetchInvite(token: token)
+            // Check if collaborator already exists
+            let collabCheckResp = try await supabase
+                .from("task_collaborators")
+                .select("id")
+                .eq("task_id", value: invite.taskId.uuidString)
+                .eq("user_id", value: userId.uuidString)
+                .limit(1)
+                .execute()
+            var hasCollaborator = false
+            if let arr = try? JSONSerialization.jsonObject(with: collabCheckResp.data) as? [[String: Any]] {
+                hasCollaborator = !(arr.first == nil)
+            }
+            if !hasCollaborator {
+                // Insert collaborator row
+                let collabInsert = TaskCollaboratorInsert(
+                    id: UUID().uuidString,
+                    task_id: invite.taskId.uuidString,
+                    user_id: userId.uuidString,
+                    created_at: iso.string(from: Date())
+                )
+                let _ = try await supabase
+                    .from("task_collaborators")
+                    .insert(collabInsert)
+                    .execute()
+            }
+            // Ensure invite shows as accepted
+            if invite.status != .accepted {
+                let _ = try await supabase
+                    .from("task_share_invites")
+                    .update(["status": TaskInviteStatus.accepted.rawValue])
+                    .eq("id", value: invite.id.uuidString)
+                    .execute()
+            }
+            return
+        } catch {
+            // Fallback (legacy path) if RPC not present
+            let invite = try await fetchInvite(token: token)
+            guard invite.status == .pending else { throw TaskError.updateFailed("Invite not pending") }
+            if let exp = invite.expiresAt, exp < Date() { throw TaskError.updateFailed("Invite expired") }
+            let collabInsert = TaskCollaboratorInsert(
+                id: UUID().uuidString,
+                task_id: invite.taskId.uuidString,
+                user_id: userId.uuidString,
+                created_at: iso.string(from: Date())
+            )
+            let _ = try await supabase
+                .from("task_collaborators")
+                .insert(collabInsert)
+                .execute()
+            let _ = try await supabase
+                .from("task_share_invites")
+                .update(["status": TaskInviteStatus.accepted.rawValue])
+                .eq("id", value: invite.id.uuidString)
+                .execute()
+        }
     }
     
     // Decline invite
@@ -871,14 +1221,92 @@ class TaskShareService {
     
     // Get tasks shared with a user (collaborators table join view expected)
     func fetchSharedTasks(for userId: UUID) async throws -> [TaskDetailed] {
-        // Expect server view: shared_tasks_detailed joining task_collaborators -> tasks_detailed
+        // Prefer server view: shared_tasks_detailed joining task_collaborators -> tasks_detailed
+        do {
+            let response = try await supabase
+                .from("shared_tasks_detailed")
+                .select("*")
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+            if let arr = try? JSONDecoder().decode([TaskDetailedResponse].self, from: response.data) {
+                let tasks = arr.compactMap { TaskDetailed.fromResponse($0) }
+                if !tasks.isEmpty { return tasks }
+            }
+        } catch {
+            // Fall through to collab-based fetch
+        }
+        // Fallback: fetch collaborator rows, then fetch tasks by ids (single IN query)
+        let collabResp = try await supabase
+            .from("task_collaborators")
+            .select("task_id")
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+        guard let json = try? JSONSerialization.jsonObject(with: collabResp.data) as? [[String: Any]] else { return [] }
+        let ids: [String] = json.compactMap { $0["task_id"] as? String }
+        guard !ids.isEmpty else { return [] }
+        let tasksResp = try await supabase
+            .from("tasks_detailed")
+            .select("*")
+            .in("id", value: ids)
+            .execute()
+        let taskResponses = try JSONDecoder().decode([TaskDetailedResponse].self, from: tasksResp.data)
+        return taskResponses.compactMap { TaskDetailed.fromResponse($0) }
+    }
+    
+    // Fetch a single shared task by id for a specific user (RLS-safe)
+    func fetchSharedTask(taskId: UUID, userId: UUID) async throws -> TaskDetailed? {
         let response = try await supabase
             .from("shared_tasks_detailed")
             .select("*")
             .eq("user_id", value: userId.uuidString)
+            .eq("id", value: taskId.uuidString)
+            .limit(1)
             .execute()
-        let taskResponses = try JSONDecoder().decode([TaskDetailedResponse].self, from: response.data)
-        return taskResponses.compactMap { TaskDetailed.fromResponse($0) }
+        if let arr = try? JSONDecoder().decode([TaskDetailedResponse].self, from: response.data),
+           let first = arr.first {
+            return TaskDetailed.fromResponse(first)
+        }
+        return nil
+    }
+
+    // MARK: - New: Listing & Management for Participants and Invites
+    
+    func fetchInvitesForTask(taskId: UUID) async throws -> [TaskShareInvite] {
+        let response = try await supabase
+            .from("task_share_invites")
+            .select("*")
+            .eq("task_id", value: taskId.uuidString)
+            .order("created_at", ascending: false)
+            .execute()
+        let decoded = try JSONDecoder().decode([TaskShareInviteResponse].self, from: response.data)
+        return decoded.compactMap { TaskShareInvite.fromResponse($0) }
+    }
+
+    func fetchCollaboratorsForTask(taskId: UUID) async throws -> [TaskCollaborator] {
+        let response = try await supabase
+            .from("task_collaborators")
+            .select("*")
+            .eq("task_id", value: taskId.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+        let decoded = try JSONDecoder().decode([TaskCollaboratorResponse].self, from: response.data)
+        return decoded.compactMap { TaskCollaborator.fromResponse($0) }
+    }
+
+    func revokeInvite(inviteId: UUID) async throws {
+        let _ = try await supabase
+            .from("task_share_invites")
+            .update(["status": TaskInviteStatus.declined.rawValue])
+            .eq("id", value: inviteId.uuidString)
+            .execute()
+    }
+
+    func removeCollaborator(collaboratorId: UUID) async throws {
+        let _ = try await supabase
+            .from("task_collaborators")
+            .delete()
+            .eq("id", value: collaboratorId.uuidString)
+            .execute()
     }
 }
 

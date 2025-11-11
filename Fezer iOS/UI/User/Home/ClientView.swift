@@ -38,6 +38,7 @@ struct ClientView: View {
         .onAppear {
             UITabBar.appearance().backgroundColor = UIColor.systemBackground
         }
+        .toolbar(.visible, for: .tabBar)
     }
 }
 

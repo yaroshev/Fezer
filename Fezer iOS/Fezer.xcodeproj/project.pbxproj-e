@@ -12,7 +12,7 @@
 		5B36B0F72DF4E334008ADEB1 /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F62DF4E334008ADEB1 /* PostgREST */; };
 		5B36B0F92DF4E334008ADEB1 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0F82DF4E334008ADEB1 /* Realtime */; };
 		5B36B0FB2DF4E334008ADEB1 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0FA2DF4E334008ADEB1 /* Storage */; };
-		5B36B0FD2DF4E38F008ADEB1 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0FC2DF4E38F008ADEB1 /* Supabase */; };
+		5B36B0FD2DF4E38F008ADEB1 /* Supabas e in Frameworks */ = {isa = PBXBuildFile; productRef = 5B36B0FC2DF4E38F008ADEB1 /* Supabase */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */

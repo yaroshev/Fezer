@@ -37,6 +37,10 @@ struct UserTabView: View {
 		.onAppear {
 			UITabBar.appearance().backgroundColor = UIColor.systemBackground
 		}
+		.onReceive(NotificationCenter.default.publisher(for: NotificationNames.switchToHomeTab)) { _ in
+			selectedTab = 0
+		}
+        // Removed forcing tab bar visibility so child views (e.g., TaskDetailSheet) can hide it
 	}
 }
 
@@ -44,8 +48,8 @@ struct UserManageView_Placeholder: View { // Temporary placeholder if needed
 	let user: User
 	
 	var body: some View {
-		NavigationStack {
-			ScrollView {
+        NavigationStack {
+            ScrollView {
 				VStack(spacing: 16) {
 					// Header
 					VStack(spacing: 12) {
@@ -93,7 +97,7 @@ struct UserManageView_Placeholder: View { // Temporary placeholder if needed
 
 
 						
-						NavigationLink(destination: HRView(user: user)) {
+						NavigationLink(destination: EmptyView()) {
 							NavigateRowButton(
 								title: "People",
 								description: "Manage teams and employees",
@@ -106,8 +110,9 @@ struct UserManageView_Placeholder: View { // Temporary placeholder if needed
 					.padding(.horizontal, 20)
 					
 					Spacer(minLength: 8)
-				}
-			}
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
 			.toolbar(.hidden, for: .navigationBar)
 		}
 	}

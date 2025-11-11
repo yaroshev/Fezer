@@ -14,11 +14,18 @@ struct TeamDetailView: View {
     @State private var isSaving = false
     @State private var showingDeleteAlert = false
     @State private var showingAddMember = false
+    @State private var showingAddActions = false
+    @State private var showingManualAdd = false
     @State private var availableUsers: [User] = []
     @State private var isLoadingUsers = false
     @State private var showingCreateSquad = false
     @State private var showingSquadManagement = false
     @State private var selectedSquad: Squad? = nil
+
+    // Companies
+    @State private var companies: [Company] = []
+    @State private var isLoadingCompanies = false
+    @State private var selectedCompanyId: UUID?
 
     // Projects assigned to this team
     @State private var projectAssignments: [ProjectTeamAssignment] = []
@@ -28,6 +35,7 @@ struct TeamDetailView: View {
         self.team = team
         self._name = State(initialValue: team.name)
         self._description = State(initialValue: team.description ?? "")
+        self._selectedCompanyId = State(initialValue: team.companyId)
         // Removed isActive initialization
     }
     
@@ -38,6 +46,7 @@ struct TeamDetailView: View {
     private var hasChanges: Bool {
         name != team.name ||
         description != (team.description ?? "") ||
+        selectedCompanyId != team.companyId ||
         false // Removed isActive comparison
     }
     
@@ -60,6 +69,7 @@ struct TeamDetailView: View {
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(isEditing ? "Edit Team" : "Team Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -67,6 +77,17 @@ struct TeamDetailView: View {
                 if isEditing {
                     Button("Cancel") {
                         cancelEditing()
+                    }
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if !isEditing {
+                    Button {
+                        showingAddActions = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundColor(.blue)
+                            .font(.title2)
                     }
                 }
             }
@@ -101,17 +122,6 @@ struct TeamDetailView: View {
                             Label("Add Member", systemImage: "person.badge.plus")
                         }
                         
-                        Button {
-                            Task {
-                                await teamManager.toggleTeamStatus(id: team.id)
-                            }
-                        } label: {
-                            Label(
-                                                        "Delete Team",
-                        systemImage: "trash.circle"
-                            )
-                        }
-                        
                         Divider()
                         
                         Button(role: .destructive) {
@@ -124,6 +134,12 @@ struct TeamDetailView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog("Add team member", isPresented: $showingAddActions, titleVisibility: .visible) {
+            Button("Enter manually") { showingManualAdd = true }
+            Button("Link existing user") { showingAddMember = true }
+            Button("Invite by email") { showingManualAdd = true }
+            Button("Cancel", role: .cancel) {}
         }
         .alert("Delete Team", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) { }
@@ -148,6 +164,9 @@ struct TeamDetailView: View {
         .sheet(isPresented: $showingAddMember) {
             MemberQuickSelectSheet(teamId: team.id, users: availableUsers) { showingAddMember = false }
         }
+        .sheet(isPresented: $showingManualAdd) {
+            CreateAndAddUserSheet(teamId: team.id) { showingManualAdd = false }
+        }
         .sheet(isPresented: $showingCreateSquad) {
             CreateSquadSheet(teamId: team.id, teamMembers: teamMembers, availableUsers: availableUsers) {
                 showingCreateSquad = false
@@ -170,6 +189,7 @@ struct TeamDetailView: View {
             await loadAvailableUsers()
             await loadProjects()
             await loadSquads()
+            await loadCompanies()
         }
     }
     
@@ -185,6 +205,7 @@ struct TeamDetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 100)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Color(.systemGroupedBackground))
     }
     
@@ -204,6 +225,21 @@ struct TeamDetailView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.leading)
+            }
+
+            // Company assignment summary
+            HStack(spacing: 8) {
+                Image(systemName: "building.2.crop.circle")
+                    .foregroundColor(.orange)
+                Text(team.companyName ?? "No company")
+                    .font(.subheadline)
+                    .foregroundColor(team.companyName == nil ? .secondary : .primary)
+                Spacer()
+                if isEditing == false {
+                    Button("Assign") { isEditing = true }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                }
             }
             
             HStack(spacing: 24) {
@@ -519,9 +555,46 @@ struct TeamDetailView: View {
                     .cornerRadius(12)
                     .lineLimit(3...6)
             }
+
+            // Company
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Company", systemImage: "building.2")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+
+                if isLoadingCompanies {
+                    HStack { ProgressView(); Text("Loading companies…").foregroundColor(.secondary) }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .background(Color(.systemGray6))
+                        .cornerRadius(12)
+                } else if companies.isEmpty {
+                    HStack {
+                        Text("No companies available")
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Button("Create") {
+                            // Hook up to company creation flow if needed
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color(.systemGray6))
+                    .cornerRadius(12)
+                } else {
+                    Picker("Company", selection: $selectedCompanyId) {
+                        Text("None").tag(nil as UUID?)
+                        ForEach(companies) { company in
+                            Text(company.name).tag(company.id as UUID?)
+                        }
+                    }
+                    .pickerStyle(.navigationLink)
+                }
+            }
             }
             .padding()
         }
+        .scrollDismissesKeyboard(.interactively)
     }
     
     // MARK: - Actions
@@ -541,6 +614,7 @@ struct TeamDetailView: View {
         var updatedTeam = team
         updatedTeam.name = trimmedName
         updatedTeam.description = trimmedDescription.isEmpty ? nil : trimmedDescription
+        updatedTeam.companyId = selectedCompanyId
         // Removed isActive assignment
         
         let success = await teamManager.updateTeam(updatedTeam)
@@ -566,7 +640,9 @@ struct TeamDetailView: View {
             let memberUserIds = Set(teamMembers.map { $0.userId })
             availableUsers = allUsers.filter { !memberUserIds.contains($0.id) }
         } catch {
+            #if DEBUG
             print("Failed to load users: \(error)")
+            #endif
             availableUsers = []
         }
         
@@ -579,7 +655,9 @@ struct TeamDetailView: View {
             let assignments = try await TeamSupabaseService.shared.fetchProjectsForTeam(teamId: team.id)
             projectAssignments = assignments
         } catch {
+            #if DEBUG
             print("Failed to load projects for team: \(error)")
+            #endif
             projectAssignments = []
         }
         isLoadingProjects = false
@@ -587,6 +665,17 @@ struct TeamDetailView: View {
     
     private func loadSquads() async {
         await teamManager.loadSquads(for: team.id)
+    }
+    
+    private func loadCompanies() async {
+        isLoadingCompanies = true
+        do {
+            let list = try await CompanySupabaseService.shared.fetchCompanies()
+            companies = list
+        } catch {
+            companies = []
+        }
+        isLoadingCompanies = false
     }
     
 
@@ -929,6 +1018,7 @@ private struct SquadManagementSheet: View {
                 }
                 .padding()
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Manage Squad")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1065,3 +1155,84 @@ private struct SquadMemberQuickSelectSheet: View {
         }
     }
 } 
+
+// MARK: - Create And Add User Sheet
+private struct CreateAndAddUserSheet: View {
+    let teamId: UUID
+    var onDismiss: () -> Void
+    
+    @State private var firstName: String = ""
+    @State private var lastName: String = ""
+    @State private var email: String = ""
+    @State private var role: TeamRole = .member
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    
+    @StateObject private var userManager = UserManagementService.shared
+    @StateObject private var teamManager = TeamManager.shared
+    
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("User Info")) {
+                    TextField("First name", text: $firstName)
+                    TextField("Last name", text: $lastName)
+                    TextField("Email", text: $email)
+                        .keyboardType(.emailAddress)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                }
+                Section(header: Text("Team Role")) {
+                    Picker("Role", selection: $role) {
+                        ForEach(TeamRole.allCases, id: \.self) { r in
+                            Text(r.displayName).tag(r)
+                        }
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                }
+                if let error = errorMessage {
+                    Section { Text(error).foregroundColor(.red) }
+                }
+            }
+            .navigationTitle("Add Member")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { onDismiss() }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        Task { await save() }
+                    } label: {
+                        if isSaving { ProgressView() } else { Text("Create & Add") }
+                    }
+                    .disabled(!isValid || isSaving)
+                }
+            }
+        }
+    }
+    
+    private var isValid: Bool {
+        !firstName.trimmingCharacters(in: .whitespaces).isEmpty &&
+        email.contains("@") && email.contains(".")
+    }
+    
+    private func save() async {
+        isSaving = true
+        errorMessage = nil
+        do {
+            let newUser = try await userManager.createUser(
+                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                firstName: firstName.trimmingCharacters(in: .whitespacesAndNewlines),
+                lastName: lastName.trimmingCharacters(in: .whitespacesAndNewlines),
+                role: .user
+            )
+            _ = await teamManager.addTeamMember(teamId: teamId, userId: newUser.id, role: role)
+            isSaving = false
+            onDismiss()
+        } catch {
+            isSaving = false
+            errorMessage = error.localizedDescription
+        }
+    }
+}

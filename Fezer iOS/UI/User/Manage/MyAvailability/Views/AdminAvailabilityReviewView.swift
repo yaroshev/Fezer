@@ -16,6 +16,7 @@ struct AdminAvailabilityReviewView: View {
                             AvailabilityProgressRow(user: user, summary: viewModel.summaryText(for: user))
                         }
                     }
+                    .scrollDismissesKeyboard(.interactively)
                 }
             }
             .navigationTitle("Team Availability")

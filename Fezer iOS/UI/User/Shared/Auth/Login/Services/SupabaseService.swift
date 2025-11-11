@@ -129,6 +129,63 @@ class SupabaseService {
         return try await fetchUserRole(userId: userId)
     }
     
+    // Look up a user by email (used by participants UI and invite reconciliation)
+    func fetchUserByEmail(_ email: String) async throws -> User? {
+        print("SupabaseService: Fetching user by email: \(email)")
+        let query = client.database
+            .schema("api")
+            .from("users")
+            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
+            .eq("email", value: email)
+            .limit(1)
+        do {
+            let response = try await query.execute()
+            // Prefer decoding with names struct
+            if let users = try? JSONDecoder().decode([UserResponseWithNames].self, from: response.data), let first = users.first {
+                var dateOfBirth: Date?
+                if let dobString = first.date_of_birth {
+                    let formatter = DateFormatter()
+                    formatter.dateFormat = "yyyy-MM-dd"
+                    dateOfBirth = formatter.date(from: dobString)
+                }
+                return User(
+                    id: UUID(uuidString: first.id) ?? UUID(),
+                    email: first.email,
+                    firstName: first.first_name,
+                    lastName: first.last_name,
+                    role: User.UserRole(rawValue: first.role) ?? .user,
+                    phoneNumber: first.phone_number,
+                    avatarUrl: first.avatar_url,
+                    dateOfBirth: dateOfBirth,
+                    bio: first.bio,
+                    department: first.department,
+                    position: first.position
+                )
+            }
+            // Fallback to generic JSON parsing
+            if let arr = try? JSONSerialization.jsonObject(with: response.data) as? [[String: Any]], let first = arr.first,
+               let id = first["id"] as? String, let emailVal = first["email"] as? String, let role = first["role"] as? String {
+                return User(
+                    id: UUID(uuidString: id) ?? UUID(),
+                    email: emailVal,
+                    firstName: first["first_name"] as? String,
+                    lastName: first["last_name"] as? String,
+                    role: User.UserRole(rawValue: role) ?? .user,
+                    phoneNumber: first["phone_number"] as? String,
+                    avatarUrl: first["avatar_url"] as? String,
+                    dateOfBirth: nil,
+                    bio: first["bio"] as? String,
+                    department: first["department"] as? String,
+                    position: first["position"] as? String
+                )
+            }
+            return nil
+        } catch {
+            print("SupabaseService: fetchUserByEmail error: \(error)")
+            return nil
+        }
+    }
+    
     private func fetchUserRole(userId: String) async throws -> User {
         print("SupabaseService: Building query for user ID: \(userId)")
         let query = client.database
@@ -239,6 +296,57 @@ class SupabaseService {
         } catch {
             print("SupabaseService: Error checking session validity: \(error)")
             return false
+        }
+    }
+
+    // MARK: - Account Deletion
+    /// Requests server-side account deletion for the currently authenticated user.
+    /// Implementation tries Edge Function `delete-account` first, then falls back to an RPC if present.
+    func requestAccountDeletion() async throws {
+        // Ensure we have a session
+        guard let session = try await getCurrentSession() else {
+            throw AuthError.invalidSession
+        }
+        let accessToken = session.accessToken
+        // Build Edge Function URL: {supabaseURL}/functions/v1/delete-account
+        // The base URL is not exposed; reconstruct from client's configuration via reflection of provided URL
+        // We know the URL used during init
+        let baseURL = URL(string: "https://bpnwodgubpmhhkpoygip.supabase.co")!
+        let functionURL = baseURL.appendingPathComponent("functions/v1/delete-account")
+
+        var request = URLRequest(url: functionURL)
+        request.httpMethod = "POST"
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["reason": "user_initiated"], options: [])
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+                print("SupabaseService: Edge function delete-account responded with \(http.statusCode)")
+                return
+            } else {
+                let body = String(data: data, encoding: .utf8) ?? ""
+                print("SupabaseService: Edge function delete-account failed: \(response) body=\(body)")
+                // Try RPC fallback
+                try await requestAccountDeletionViaRPC()
+            }
+        } catch {
+            print("SupabaseService: Network error calling delete-account function, attempting RPC: \(error)")
+            try await requestAccountDeletionViaRPC()
+        }
+    }
+
+    private func requestAccountDeletionViaRPC() async throws {
+        do {
+            let _ = try await client.database
+                .schema("api")
+                .rpc("delete_user_cascade")
+                .execute()
+            print("SupabaseService: RPC delete_user_cascade executed")
+        } catch {
+            print("SupabaseService: RPC delete_user_cascade failed: \(error)")
+            throw error
         }
     }
 }

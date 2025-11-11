@@ -5,16 +5,17 @@ struct SupplyScannerView: View {
     @StateObject private var logic: SupplyScannerLogic
     @StateObject private var notificationService = NotificationService.shared
     @State private var sheetHeight: CGFloat = 0
+    @State private var currentGeometry: GeometryProxy?
     @State private var unreadCount = 0
     @State private var showingSwapRequests = false
     
     // Sheet heights from bottom of screen
     private let hiddenSheetHeight: CGFloat = 140
-    private var minSheetHeight: CGFloat { 
-        UIScreen.main.bounds.height * 0.33 
+    private func minSheetHeight(for geometry: GeometryProxy) -> CGFloat {
+        geometry.size.height * 0.33
     }
-    private var maxSheetHeight: CGFloat { 
-        UIScreen.main.bounds.height * 0.85 
+    private func maxSheetHeight(for geometry: GeometryProxy) -> CGFloat {
+        geometry.size.height * 0.85
     }
     
     init(user: User) {
@@ -36,11 +37,16 @@ struct SupplyScannerView: View {
                 VStack {
                     Spacer()
                     overlaySheet(geometry: geometry)
+                        .onAppear {
+                            currentGeometry = geometry
+                            if sheetHeight == 0 {
+                                sheetHeight = minSheetHeight(for: geometry)
+                            }
+                        }
                 }
             }
         }
         .onAppear {
-            sheetHeight = minSheetHeight
             setupLogicCallbacks()
             loadUnreadCount()
         }
@@ -80,8 +86,8 @@ struct SupplyScannerView: View {
             logic: logic,
             sheetHeight: $sheetHeight,
             hiddenHeight: hiddenSheetHeight,
-            minHeight: minSheetHeight,
-            maxHeight: maxSheetHeight,
+            minHeight: minSheetHeight(for: geometry),
+            maxHeight: maxSheetHeight(for: geometry),
             screenHeight: geometry.size.height,
             safeAreaBottom: geometry.safeAreaInsets.bottom
         )
@@ -89,8 +95,10 @@ struct SupplyScannerView: View {
     
     private func setupLogicCallbacks() {
         logic.onSuccessfulOperation = {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
-                sheetHeight = minSheetHeight
+            if let geometry = currentGeometry {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                    sheetHeight = minSheetHeight(for: geometry)
+                }
             }
         }
     }
@@ -103,7 +111,9 @@ struct SupplyScannerView: View {
                     unreadCount = count
                 }
             } catch {
+                #if DEBUG
                 print("Failed to load unread count: \(error)")
+                #endif
             }
         }
     }

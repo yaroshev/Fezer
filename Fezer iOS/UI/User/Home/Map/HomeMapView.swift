@@ -13,6 +13,8 @@ struct HomeMapView: View {
     let onViewProject: (Project) -> Void
     let onOpenTasks: (UUID?) -> Void
     let onOpenReports: (UUID?) -> Void
+    let onMovePin: (UUID, CLLocationCoordinate2D) -> Void
+    let onLongPressPin: (HomeMapPin) -> Void
 
     init(
         region: Binding<MKCoordinateRegion>,
@@ -25,7 +27,9 @@ struct HomeMapView: View {
         onNavigateToAddress: @escaping (String) -> Void = { _ in },
         onViewProject: @escaping (Project) -> Void = { _ in },
         onOpenTasks: @escaping (UUID?) -> Void = { _ in },
-        onOpenReports: @escaping (UUID?) -> Void = { _ in }
+        onOpenReports: @escaping (UUID?) -> Void = { _ in },
+        onMovePin: @escaping (UUID, CLLocationCoordinate2D) -> Void = { _, _ in },
+        onLongPressPin: @escaping (HomeMapPin) -> Void = { _ in }
     ) {
         self._region = region
         self._selectedPin = selectedPin
@@ -38,6 +42,8 @@ struct HomeMapView: View {
         self.onViewProject = onViewProject
         self.onOpenTasks = onOpenTasks
         self.onOpenReports = onOpenReports
+        self.onMovePin = onMovePin
+        self.onLongPressPin = onLongPressPin
     }
 
     // Map view no longer embeds the drop overlay directly; parent owns it to control tap hierarchy
@@ -49,7 +55,9 @@ struct HomeMapView: View {
             onSelectPin: onSelectPin,
             onLongPressLocation: onLongPressLocation,
             onDropItem: onDropItem,
-            acceptDrops: true
+            acceptDrops: true,
+            onMovePin: onMovePin,
+            onLongPressPin: onLongPressPin
         )
     }
 }

@@ -54,6 +54,7 @@ class AuthManager: ObservableObject {
                     
                     currentUser = user
                     isAuthenticated = true
+                    GamificationManager.shared.setAuthenticatedUser(user.id)
                     print("AuthManager: Session restored successfully for user: \(user.email)")
                 } catch {
                     print("AuthManager: api.users record missing, attempting ensure_user_self RPC")
@@ -62,6 +63,7 @@ class AuthManager: ObservableObject {
                         let user = try await supabase.fetchUserById(userId: userId)
                         currentUser = user
                         isAuthenticated = true
+                        GamificationManager.shared.setAuthenticatedUser(user.id)
                         print("AuthManager: Session restored after ensure_user_self for user: \(user.email)")
                     } catch {
                         print("AuthManager: Failed to restore after ensure_user_self: \(error)")
@@ -104,6 +106,7 @@ class AuthManager: ObservableObject {
             print("AuthManager: Successfully signed in user with role: \(user.role)")
             currentUser = user
             isAuthenticated = true
+            GamificationManager.shared.setAuthenticatedUser(user.id)
         } catch let error as AuthError {
             print("AuthManager: Auth error during sign-in: \(error)")
             self.error = error
@@ -134,6 +137,24 @@ class AuthManager: ObservableObject {
         }
         
         isLoading = false
+    }
+    
+    // MARK: - Account Deletion
+    /// Requests server-side account deletion for the current user.
+    /// Returns true on success. Caller is responsible for signing out and showing messages.
+    func deleteAccount() async -> Bool {
+        isLoading = true
+        error = nil
+        defer { isLoading = false }
+        do {
+            try await SupabaseService.shared.requestAccountDeletion()
+            print("AuthManager: Account deletion request succeeded")
+            return true
+        } catch {
+            print("AuthManager: Account deletion failed: \(error)")
+            self.error = .networkError
+            return false
+        }
     }
     
     // MARK: - Sign Up (email/password + optional profile)
@@ -277,6 +298,7 @@ class AuthManager: ObservableObject {
                 let user = try await supabase.fetchUserById(userId: userId)
                 currentUser = user
                 isAuthenticated = true
+                GamificationManager.shared.setAuthenticatedUser(user.id)
                 print("AuthManager: OAuth login completed for user: \(user.email)")
             } else {
                 print("AuthManager: No session after OAuth callback")
@@ -309,6 +331,7 @@ class AuthManager: ObservableObject {
                         self.isAuthenticated = true
                         self.isOAuthPending = false
                         self.isLoading = false
+                        GamificationManager.shared.setAuthenticatedUser(user.id)
                         print("AuthManager: OAuth login completed via polling for user: \(user.email)")
                     }
                     return

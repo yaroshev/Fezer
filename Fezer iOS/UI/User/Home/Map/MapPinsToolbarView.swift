@@ -10,7 +10,8 @@ struct MapPinsToolbarView: View {
             Item(image: "checkmark.seal.fill", text: "Task", color: .green, dragId: "task"),
             Item(image: "person.3.fill", text: "Team", color: .purple, dragId: "team"),
             Item(image: "shippingbox", text: "Inventory", color: .orange, dragId: "inventory"),
-            Item(image: "bag.fill", text: "Store", color: .teal, dragId: "store")
+            Item(image: "bag.fill", text: "Store", color: .teal, dragId: "store"),
+            Item(image: "star", text: "Custom", color: .pink, dragId: "custom")
         ]
     }
 

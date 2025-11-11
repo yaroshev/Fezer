@@ -8,6 +8,7 @@ struct ParticleGlobeView: View {
     @State private var searchResults: [SearchResult] = []
     @State private var randomOption: SearchResult?
     @State private var showingRandomOption: Bool = false
+    @State private var viewCenter: CGPoint = .zero
     
     let onSearchResultSelected: (SearchResult) -> Void
     
@@ -15,37 +16,43 @@ struct ParticleGlobeView: View {
     private let searchThreshold = 3 // Start transitioning after 3 characters
     
     var body: some View {
-        ZStack {
-            // Background gradient
-            LinearGradient(
-                colors: [Color.blue.opacity(0.1), Color.purple.opacity(0.05)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-            
-            if isSearching && !searchResults.isEmpty {
-                // Search results view
-                searchResultsView
-                    .transition(.asymmetric(
-                        insertion: .scale.combined(with: .opacity),
-                        removal: .scale.combined(with: .opacity)
-                    ))
-            } else {
-                // Particle globe
-                particleGlobeView
-                    .transition(.asymmetric(
-                        insertion: .scale.combined(with: .opacity),
-                        removal: .scale.combined(with: .opacity)
-                    ))
+        GeometryReader { geometry in
+            ZStack {
+                // Background gradient
+                LinearGradient(
+                    colors: [Color.blue.opacity(0.1), Color.purple.opacity(0.05)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+                
+                if isSearching && !searchResults.isEmpty {
+                    // Search results view
+                    searchResultsView
+                        .transition(.asymmetric(
+                            insertion: .scale.combined(with: .opacity),
+                            removal: .scale.combined(with: .opacity)
+                        ))
+                } else {
+                    // Particle globe
+                    particleGlobeView
+                        .transition(.asymmetric(
+                            insertion: .scale.combined(with: .opacity),
+                            removal: .scale.combined(with: .opacity)
+                        ))
+                }
+                
+                // Search input overlay
+                searchInputOverlay
             }
-            
-            // Search input overlay
-            searchInputOverlay
-        }
-        .onAppear {
-            generateParticles()
-            startAnimation()
+            .onAppear {
+                viewCenter = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                generateParticles(center: viewCenter)
+                startAnimation()
+            }
+            .onChange(of: geometry.size) { newSize in
+                viewCenter = CGPoint(x: newSize.width / 2, y: newSize.height / 2)
+            }
         }
         .onDisappear {
             stopAnimation()
@@ -151,11 +158,11 @@ struct ParticleGlobeView: View {
         .padding(.top)
     }
     
-    private func generateParticles() {
+    private func generateParticles(center: CGPoint) {
         particles = (0..<maxParticles).map { _ in
             Particle(
                 id: UUID(),
-                position: randomPositionOnGlobe(),
+                position: randomPositionOnGlobe(center: center),
                 color: randomParticleColor(),
                 size: Double.random(in: 2...6),
                 opacity: Double.random(in: 0.3...0.8),
@@ -166,7 +173,7 @@ struct ParticleGlobeView: View {
     }
     
     private func startAnimation() {
-        animationTimer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { _ in
+        animationTimer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { [self] _ in
             updateParticles()
         }
     }
@@ -177,7 +184,7 @@ struct ParticleGlobeView: View {
     }
     
     private func updateParticles() {
-        let center = CGPoint(x: UIScreen.main.bounds.width / 2, y: UIScreen.main.bounds.height / 2)
+        let center = viewCenter
         let searchInfluence = isSearching ? 0.3 : 1.0 // Reduce movement when searching
         
         for i in particles.indices {
@@ -272,8 +279,7 @@ struct ParticleGlobeView: View {
         }
     }
     
-    private func randomPositionOnGlobe() -> CGPoint {
-        let center = CGPoint(x: UIScreen.main.bounds.width / 2, y: UIScreen.main.bounds.height / 2)
+    private func randomPositionOnGlobe(center: CGPoint) -> CGPoint {
         let radius = 150.0
         let angle = Double.random(in: 0...(2 * .pi))
         let distance = Double.random(in: 0...radius)
@@ -406,6 +412,8 @@ struct RandomOptionSheet: View {
 
 #Preview {
     ParticleGlobeView { result in
+        #if DEBUG
         print("Selected: \(result.title)")
+        #endif
     }
 }

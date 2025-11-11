@@ -8,6 +8,66 @@ class ProjectSupabaseService {
     
     private init() {}
     
+    // MARK: - Fetch Single Project
+    /// Fetch a single project by id. Returns nil if not found or on decode mismatch.
+    func fetchProject(id: UUID) async throws -> Project? {
+        let response = try await supabase
+            .from("projects")
+            .select("""
+                id, name, description, location, assigned_manager_id, is_active, created_at,
+                manager:assigned_manager_id(first_name, last_name)
+            """)
+            .eq("id", value: id.uuidString)
+            .limit(1)
+            .single()
+            .execute()
+
+        if let record = try? JSONDecoder().decode(ProjectWithManagerResponse.self, from: response.data) {
+            guard
+                let pid = UUID(uuidString: record.id),
+                let createdAt = ISO8601DateFormatter().date(from: record.created_at)
+            else { return nil }
+            let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+            let managerName = record.manager.flatMap { manager in
+                let first = manager.first_name ?? ""
+                let last = manager.last_name ?? ""
+                let full = "\(first) \(last)".trimmingCharacters(in: .whitespaces)
+                return full.isEmpty ? nil : full
+            }
+            return Project(
+                id: pid,
+                name: record.name,
+                description: record.description,
+                location: record.location,
+                assignedManagerId: assignedManagerId,
+                isActive: record.is_active,
+                createdAt: createdAt,
+                updatedAt: nil,
+                managerName: managerName
+            )
+        }
+
+        if let record = try? JSONDecoder().decode(ProjectResponse.self, from: response.data) {
+            guard
+                let pid = UUID(uuidString: record.id),
+                let createdAt = ISO8601DateFormatter().date(from: record.created_at)
+            else { return nil }
+            let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+            return Project(
+                id: pid,
+                name: record.name,
+                description: record.description,
+                location: record.location,
+                assignedManagerId: assignedManagerId,
+                isActive: record.is_active,
+                createdAt: createdAt,
+                updatedAt: nil
+            )
+        }
+
+        return nil
+    }
+    
     // MARK: - Fetch Projects
     func fetchProjects(includeInactive: Bool = false) async throws -> [Project] {
         print("Fetching projects (includeInactive: \(includeInactive))")

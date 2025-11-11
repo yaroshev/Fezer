@@ -19,16 +19,29 @@ struct TaskDetailSheet: View {
     @StateObject private var viewModel = TaskDetailViewModel()
     @State private var showingCompleteSheet = false
     @State private var showingIssueSheet = false
-    @State private var showingParticipantsSheet = false
     @State private var showingEditSheet = false
     @State private var previewAttachment: TaskAttachment?
     @State private var showGallery = false
     @State private var initialGalleryIndex = 0
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showDocumentPicker = false
-    @State private var isInfoCardExpanded = false
+    private enum DetailsTab: Hashable { case details, delegate, participants }
+    @State private var selectedTab: DetailsTab = .details
+    @State private var currentStatus: FezerTaskStatus = .upcoming
+    @State private var currentPriority: FezerTaskPriority = .medium
     @State private var showCameraPicker = false
-    @State private var inputBubbleHeight: CGFloat = 44
+    @State private var showChatView: Bool = false
+    @State private var showingShareError = false
+    @State private var shareErrorMessage: String? = nil
+    @State private var showCompletePrompt = false
+    @GestureState private var isPagingHorizontally = false
+	@State private var isEditingProgress = false
+    // Provide current task context for actions in child views (e.g., pinning)
+    init(task: TaskDetailed, onTaskUpdate: (() -> Void)? = nil) {
+        self.task = task
+        self.onTaskUpdate = onTaskUpdate
+        TaskDetailContext.currentTask = task
+    }
     
     private var shareURL: URL {
         if let base = Bundle.main.object(forInfoDictionaryKey: "FEZER_PUBLIC_TASK_BASE_URL") as? String,
@@ -41,73 +54,103 @@ struct TaskDetailSheet: View {
     var body: some View {
         GeometryReader { geometry in
                 VStack(spacing: 0) {
-                    // Collapsible enhanced task info card
-                    VStack(spacing: 0) {
-                        // Always visible header
+                    // Header
                         taskHeaderBar
                             .padding(.horizontal, 20)
-                            .padding(.vertical, 16)
-                            .contentShape(Rectangle())
+                        .padding(.vertical, 10)
                             .background(colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground))
                             .overlay(Divider().opacity(colorScheme == .dark ? 0.2 : 0.6), alignment: .bottom)
-                            .accessibilityAddTraits(.isButton)
-                            .onTapGesture {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
-                                    isInfoCardExpanded.toggle()
-                                }
-                            }
-                        
-                        // Collapsible content
-                        if isInfoCardExpanded {
-                            enhancedTaskInfoCard
-                                .padding(.horizontal, 20)
-                                .frame(minHeight: geometry.size.height * 0.25)
-                                .transition(.asymmetric(
-                                    insertion: .opacity.combined(with: .move(edge: .top)),
-                                    removal: .opacity.combined(with: .move(edge: .top))
-                                ))
-                        }
-                    }
-                    .background(
-                        RoundedCorner(radius: 16, corners: [.bottomLeft, .bottomRight])
-                            .fill(colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground))
-                    )
-                    .overlay(
-                        RoundedCorner(radius: 16, corners: [.bottomLeft, .bottomRight])
-                            .stroke((colorScheme == .dark ? Color.white.opacity(0.12) : Color(.systemGray4).opacity(0.6)), lineWidth: colorScheme == .dark ? 0.75 : 0.5)
-                    )
-                    .shadow(color: (colorScheme == .dark ? Color.black.opacity(0.4) : Color.black.opacity(0.06)), radius: 10, x: 0, y: 6)
 
-                    // Scrollable activity feed
-                    ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            if viewModel.isLoading {
-                                loadingView
-                            } else {
-                                taskUpdatesSection
-                                    .padding(.top, 12)
+                    // Removed pill tab bar; selection handled by header dropdown
+
+                    // Content by tab (swipe enabled)
+                    TabView(selection: $selectedTab) {
+                        // Details Tab
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                // Progress first for immediate visibility
+                                progressSection
+                                // Details card
+                                TaskDetailsSection(
+                                    task: task,
+                                    viewModel: viewModel,
+                                    selectedPhotoItems: $selectedPhotoItems,
+                                    showDocumentPicker: $showDocumentPicker,
+                                    showCameraPicker: $showCameraPicker,
+                                    showGallery: $showGallery,
+                                    initialGalleryIndex: $initialGalleryIndex
+                                )
+                                // Files separated from Details, no wrapper card
+                                TaskAttachmentsSection(
+                                    viewModel: viewModel,
+                                    selectedPhotoItems: $selectedPhotoItems,
+                                    showDocumentPicker: $showDocumentPicker,
+                                    showCameraPicker: $showCameraPicker,
+                                    showGallery: $showGallery,
+                                    initialGalleryIndex: $initialGalleryIndex,
+                                    task: task
+                                )
+                                // Checklist styled similarly to progress
+                                TaskChecklistSection(task: task, viewModel: viewModel)
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 12)
                         }
-                        // Let content size naturally and ensure space for the input and indicators
-                        .frame(maxWidth: .infinity, alignment: .top)
-                        .padding(.bottom, inputBubbleHeight + 24)
-                    }
-                    .scrollIndicators(.visible)
-                    .onChange(of: viewModel.taskUpdates.count) { _ in
-                        // Auto-scroll to bottom (latest message)
-                        if let last = viewModel.taskUpdates.last {
-                            withAnimation {
-                                proxy.scrollTo(last.id, anchor: .bottom)
+                        .scrollDismissesKeyboard(.interactively)
+                        .scrollDisabled(isPagingHorizontally)
+                        .refreshable { await viewModel.loadTaskData(for: task) }
+                        .tag(DetailsTab.details)
+
+                        // Delegate Tab
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                TaskDelegateSection(
+                                    task: task,
+                                    viewModel: viewModel,
+                                    onDelegated: { onTaskUpdate?() }
+                                )
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 12)
                         }
+                        .scrollDismissesKeyboard(.interactively)
+                        .scrollDisabled(isPagingHorizontally)
+                        .refreshable { await viewModel.loadTaskData(for: task) }
+                        .tag(DetailsTab.delegate)
+
+                        // Participants Tab
+                        TaskParticipantsInlineView(task: task)
+                            .tag(DetailsTab.participants)
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .contentShape(Rectangle())
+                    .clipped()
+                    .simultaneousGesture(
+						DragGesture(minimumDistance: 8)
+							.updating($isPagingHorizontally) { value, state, _ in
+								// If interacting with the progress slider, completely block page swipe
+								if isEditingProgress {
+									state = false
+									return
+								}
+								let x = abs(value.translation.width)
+								let y = abs(value.translation.height)
+								// Consider it a horizontal page gesture when horizontal delta dominates
+								state = x > y && x > 8
+							}
+                    )
+                    // Floating Chat Button
+                    .overlay(alignment: .bottomTrailing) {
+                        chatFab
+                            .padding(.trailing, 20)
+                            .padding(.bottom, 24)
                     }
-                    // Temporarily disabled network refresh to allow UI testing without backend
-                    // .refreshable { await viewModel.loadTaskData(for: task) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Navigation to full-screen gallery view
+                galleryNavigationLink
+                // Navigation to full-screen chat view
+                chatNavigationLink
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Details")
@@ -117,10 +160,19 @@ struct TaskDetailSheet: View {
         .onAppear {
             Task { await viewModel.loadTaskData(for: task) }
             updateScrollIndicatorStyle()
+            // Initialize header state
+            currentStatus = task.status
+            currentPriority = task.priority
         }
         .onChange(of: colorScheme) { _ in
             updateScrollIndicatorStyle()
         }
+        .onChange(of: viewModel.progressPercent) { newVal in
+            if newVal == 100 && task.status != .completed {
+                showCompletePrompt = true
+            }
+        }
+        .onDisappear { }
         .sheet(isPresented: $showingCompleteSheet) {
             CompleteTaskSheet(task: task, onTaskUpdate: onTaskUpdate)
         }
@@ -134,63 +186,38 @@ struct TaskDetailSheet: View {
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
-        .sheet(isPresented: $showingParticipantsSheet) {
-            TaskParticipantsSheet(task: task)
-        }
+        // Participants view is pushed elsewhere; no sheet presentation here
         .sheet(isPresented: $showingEditSheet) {
             EditTaskSheet(task: task)
         }
-        .sheet(isPresented: $showGallery) {
-            AttachmentsGallerySheet(viewModel: viewModel, attachments: viewModel.taskAttachments, initialIndex: initialGalleryIndex)
+        // Gallery sheet replaced by navigation view
+        .alert("Couldn't create invite", isPresented: $showingShareError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(shareErrorMessage ?? "Please try again.")
         }
-        // Static comment input pinned to bottom
-        .safeAreaInset(edge: .bottom) {
-            inlineCommentInput
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .alert("Mark task as complete?", isPresented: $showCompletePrompt) {
+            Button("No", role: .cancel) {}
+            Button("Yes") {
+                Task {
+                    do {
+                        try await TaskService.shared.completeTask(id: task.id, hoursLogged: nil)
+                        onTaskUpdate?()
+                    } catch {
+                        await MainActor.run { viewModel.errorMessage = error.localizedDescription }
+                    }
+                }
+            }
+        } message: {
+            Text("You set progress to 100%. Move this task to History?")
         }
+        // Inline comment input moved into Chat tab to prevent TabView height changes during swipes
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarBackground(colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground), for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
     }
     
-    // MARK: - Photos Grid Section
-    private var photosGridSection: some View {
-        let imageAttachments = viewModel.taskAttachments.filter { $0.fileType.lowercased().contains("image") }
-        return VStack(alignment: .leading, spacing: 8) {
-            if imageAttachments.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "photo.on.rectangle").foregroundColor(.secondary)
-                    Text("No photos yet").foregroundColor(.secondary).font(.footnote)
-                    Spacer()
-                    Menu {
-                        Button { showCameraPicker = true } label: { Label("Take Photo", systemImage: "camera") }
-                        PhotosPicker(selection: $selectedPhotoItems, matching: .images) {
-                            Label("Choose from Photos", systemImage: "photo")
-                        }
-                    } label: {
-                        Label("Add", systemImage: "plus.circle.fill").foregroundColor(.blue)
-                    }
-                }
-                .padding(12)
-                .background(Color(.systemGray6))
-                .cornerRadius(10)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    ForEach(Array(imageAttachments.enumerated()), id: \.1.id) { idx, att in
-                        AttachmentThumbnailView(attachment: att, viewModel: viewModel)
-                            .frame(height: 90)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .onTapGesture {
-                                initialGalleryIndex = idx
-                                showGallery = true
-                            }
-                    }
-                }
-            }
-        }
-    }
+    // MARK: - Photos Grid Section (moved to TaskDetailsCard/TaskAttachmentsSection)
 
     // MARK: - Task Header Bar (Always Visible)
     
@@ -203,523 +230,152 @@ struct TaskDetailSheet: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 
-                if let assignee = task.assignedFullName {
-                    Text("Assigned to \(assignee)")
+                 if let creator = task.creatorFullName {
+                    Text("Created by \(creator)")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Unassigned")
+                    Text("Created by Unknown")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundColor(.secondary)
                 }
+                if let me = AuthManager.shared.currentUser, task.createdBy != me.id {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.badge.plus")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.blue)
+                        Text("Shared with you")
+                            .font(.caption2)
+                            .foregroundColor(.blue)
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6)
+                            .background(Capsule().fill(Color.blue.opacity(0.12)))
+                    }
+                }
             }
             
             Spacer()
             
             HStack(spacing: 8) {
-                TaskStatusBadge(status: task.status)
-                PriorityBadge(priority: task.priority)
-                
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.blue)
-                    .rotationEffect(.degrees(isInfoCardExpanded ? 180 : 0))
-                    .animation(.spring(response: 0.5, dampingFraction: 0.85), value: isInfoCardExpanded)
-            }
-        }
-    }
-    
-    // MARK: - Enhanced Task Info Card
-    
-    private var enhancedTaskInfoCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            // Task description + compact details button
-            TabView {
-                // DETAILS TAB
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Details")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.primary)
-                        Spacer()
-                        DetailsButton(task: task, viewModel: viewModel)
+                // Status dropdown
+                Menu {
+                    ForEach(FezerTaskStatus.allCases, id: \.self) { status in
+                        Button(status.displayName) { Task { await updateStatus(status) } }
                     }
-                    if let description = task.description, !description.isEmpty {
-                        Text(description)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 2)
-                        Divider()
-                            .background(Color(.systemGray4))
+                } label: {
+                    TaskStatusBadge(status: currentStatus)
+                }
+                // Priority dropdown
+                Menu {
+                    ForEach(FezerTaskPriority.allCases, id: \.self) { priority in
+                        Button(priority.displayName) { Task { await updatePriority(priority) } }
                     }
-                    taskDetailsGrid
-                        .padding(.top, 2)
-                    // Files section stays within Details tab
-                    filesSectionWithIndicators
+                } label: {
+                    PriorityBadge(priority: currentPriority)
                 }
-                .padding(.vertical, 4)
-                .tag(0)
-                .tabItem { Text("Details") }
-
-                // CHECKLIST TAB
-                VStack(alignment: .leading, spacing: 12) {
-                    checklistSection
-                }
-                .padding(.vertical, 4)
-                .tag(1)
-                .tabItem { Text("Checklist") }
-
-                // PARTICIPANTS TAB
-                VStack(alignment: .leading, spacing: 12) {
-                    EmbeddedParticipantsSection(task: task)
-                }
-                .padding(.vertical, 4)
-                .tag(2)
-                .tabItem { Text("Participants") }
-
-                // TASK LOG TAB (Photos)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Photos").font(.system(size: 16, weight: .semibold))
-                    photosGridSection
-                }
-                .padding(.vertical, 4)
-                .tag(3)
-                .tabItem { Text("Task Log") }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            
-            // Files live inside Details tab now
         }
-        .padding(.vertical, 10)
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: isInfoCardExpanded)
     }
     
-    private var taskDetailsGrid: some View {
-        LazyVGrid(columns: [
-            GridItem(.flexible(), alignment: .leading),
-            GridItem(.flexible(), alignment: .leading)
-        ], spacing: 16) {
-            
-            // Creator info moved to Details button
-            
-            // Due date
-            if let dueDate = task.dueDate {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Due date", systemImage: task.isOverdue ? "clock.badge.exclamationmark.fill" : "clock.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(task.isOverdue ? .red : .orange)
-                    
-                    Text(viewModel.formattedDate(dueDate))
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(task.isOverdue ? .red : .primary)
-                }
-            }
-            
-            // Category
-            if let categoryName = task.categoryName {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Category", systemImage: task.categoryIcon ?? "folder.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.blue)
-                    
-                    Text(categoryName)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.primary)
-                }
-            }
-            
-            // Project moved to Details button
-            
-            // Location
-            if let location = task.location, !location.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("Location", systemImage: "mappin.circle.fill")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.red)
-                    
-                    Text(location)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.primary)
-                }
-            }
-            
-            // Created date moved to Details button
-        }
-        .padding(.vertical, 8)
-    }
+    // MARK: - Tabs UI removed; selection now via header menu, content remains swipeable
     
-    private var filesSectionWithIndicators: some View {
+    // MARK: - Progress Section (0-100%)
+    private var progressSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "folder.fill")
+                Image(systemName: "chart.bar.fill").foregroundColor(.blue)
+                Text("Progress")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.orange)
-                
-                Text("Files")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-                
                 Spacer()
-                
-                // Plus menu with Camera / Photos / Documents
-                Menu {
-                    PhotosPicker(selection: $selectedPhotoItems, matching: .any(of: [.images, .videos])) {
-                        Label("Photos", systemImage: "photo")
+                Text("\(viewModel.progressPercent)%")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
+            Slider(
+                value: Binding(
+                    get: { Double(viewModel.progressPercent) },
+                    set: { newVal in
+                        let intVal = max(0, min(100, Int(newVal.rounded())))
+                        viewModel.progressPercent = intVal
+                        Task { await viewModel.setProgress(intVal, for: task) }
                     }
-                    Button { showCameraPicker = true } label: { Label("Camera", systemImage: "camera") }
-                    Button { showDocumentPicker = true } label: { Label("Documents", systemImage: "doc") }
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundColor(.orange)
-                        .font(.title3)
-                        .accessibilityLabel("Add file")
-                }
-            }
-            
-            ScrollView(.horizontal, showsIndicators: true) {
-                HStack(spacing: 12) {
-                    ForEach(Array(viewModel.taskAttachments.enumerated()), id: \.1.id) { index, attachment in
-                        enhancedFileAttachmentCard(attachment, index: index)
-                    }
-                }
-                .padding(.horizontal, 4)
-                .padding(.top, 8)
-                .padding(.bottom, 12) // space for horizontal scroll indicator without excessive gap
-            }
-            .scrollIndicators(.visible)
-            // Simplified: remove extra dot overlay to declutter header area
+                ),
+                in: 0...100,
+				step: 1,
+				onEditingChanged: { editing in
+					isEditingProgress = editing
+				}
+            )
+            .tint(.blue)
+			.highPriorityGesture(
+				DragGesture(minimumDistance: 0)
+					.onChanged { _ in
+						isEditingProgress = true
+					}
+					.onEnded { _ in
+						DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+							isEditingProgress = false
+						}
+					}
+			)
         }
-    }
-
-    // MARK: - Embedded participants section (inline)
-    private struct EmbeddedParticipantsSection: View {
-        let task: TaskDetailed
-        @State private var showingManage = false
-        var body: some View {
-            HStack(spacing: 8) {
-                Image(systemName: "person.2.fill").foregroundColor(.blue)
-                Text("Participants").font(.system(size: 16, weight: .semibold))
-                Spacer()
-                Button(action: { showingManage = true }) {
-                    Image(systemName: "person.badge.plus").font(.title3)
-                }
-            }
-            .sheet(isPresented: $showingManage) { TaskParticipantsSheet(task: task) }
-            Text("View and manage participants for this task.")
-                .font(.footnote).foregroundColor(.secondary)
-        }
-    }
-
-    private func horizontalPlaceholderRow(_ text: String) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray6))
-                    .frame(width: 140, height: 90)
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray6))
-                    .frame(width: 140, height: 90)
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray6))
-                    .frame(width: 140, height: 90)
-            }
-            .overlay(alignment: .leading) {
-                Text(text).font(.footnote).foregroundColor(.secondary).padding(.leading, 8)
-            }
-        }
-    }
-    
-    private func enhancedFileAttachmentCard(_ attachment: TaskAttachment, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Image preview or file icon
-            Group {
-                if attachment.fileType.lowercased().contains("image") {
-                    AttachmentThumbnailView(attachment: attachment, viewModel: viewModel)
-                    .frame(height: 100)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
-                    ZStack {
-                        Rectangle()
-                            .fill(fileIconColor(for: attachment.fileType).opacity(0.1))
-                        
-                        VStack(spacing: 8) {
-                            Image(systemName: fileIcon(for: attachment.fileType))
-                                .font(.system(size: 32))
-                                .foregroundColor(fileIconColor(for: attachment.fileType))
-                            
-                            Text(attachment.fileType.uppercased())
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(fileIconColor(for: attachment.fileType))
-                        }
-                    }
-                    .frame(height: 100)
-                }
-            }
-            
-            // File info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(attachment.fileName)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                
-                HStack {
-                    Text(attachment.displayFileSize)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundColor(.secondary)
-                    
-                    Spacer()
-                    
-                    Button(action: {
-                        viewModel.downloadAttachment(attachment)
-                    }) {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundColor(.blue)
-                    }
-                }
-            }
-            .padding(8)
-            .background(Color(.systemBackground))
-        }
-        .frame(width: 160)
+        .padding(12)
         .background(Color(.systemBackground))
         .cornerRadius(12)
-        .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-        .onTapGesture {
-            initialGalleryIndex = index
-            showGallery = true
-        }
+        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 
-    // MARK: - Details Button Component
-    private struct DetailsButton: View {
-        let task: TaskDetailed
-        let viewModel: TaskDetailViewModel
-        @State private var showDetails = false
-        
-        var body: some View {
-            Button(action: { showDetails = true }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "info.circle.fill")
-                        .foregroundColor(.blue)
-                    Text("Details")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color.blue.opacity(0.1))
-                .cornerRadius(8)
-            }
-            .sheet(isPresented: $showDetails) {
-                TaskQuickDetailsSheet(task: task, viewModel: viewModel)
-            }
-        }
-    }
-
-    private struct TaskQuickDetailsSheet: View {
-        let task: TaskDetailed
-        let viewModel: TaskDetailViewModel
-        @Environment(\.dismiss) private var dismiss
-        
-        var body: some View {
-            NavigationView {
-                List {
-                    if let creator = task.creatorFullName {
-                        HStack {
-                            Text("Created by")
-                            Spacer()
-                            Text(creator).foregroundColor(.secondary)
-                        }
-                    }
-                    if let projectName = task.projectName {
-                        HStack {
-                            Text("Project")
-                            Spacer()
-                            Text(projectName).foregroundColor(.secondary)
-                        }
-                    }
-                    HStack {
-                        Text("Created")
-                        Spacer()
-                        Text(viewModel.formattedDate(task.createdAt)).foregroundColor(.secondary)
-                    }
-                }
-                .navigationTitle("Details")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
-            }
-        }
-    }
-
-    // MARK: - Thumbnail that resolves signed URL if needed
-    private struct AttachmentThumbnailView: View {
-        let attachment: TaskAttachment
-        let viewModel: TaskDetailViewModel
-        @State private var url: URL?
-        
-        var body: some View {
-            ZStack {
-                if let url = url ?? viewModel.getAttachmentURL(attachment) {
-                    AsyncImage(url: url) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle().fill(Color(.systemGray6))
-                        ProgressView().scaleEffect(0.8)
-                    }
-                } else {
-                    Rectangle().fill(Color(.systemGray6))
-                    ProgressView().scaleEffect(0.8)
-                }
-            }
-            .task { await resolveURL() }
-        }
-        
-        private func resolveURL() async {
-            if url != nil { return }
-            if let best = await viewModel.getBestAttachmentURLForPreview(attachment) {
-                await MainActor.run { url = best }
-            }
+    // MARK: - Quick status/priority updates
+    private func updateStatus(_ status: FezerTaskStatus) async {
+        do {
+            try await TaskService.shared.setTaskStatus(taskId: task.id, status: status)
+            await MainActor.run { currentStatus = status }
+            onTaskUpdate?()
+        } catch {
+            await MainActor.run { viewModel.errorMessage = error.localizedDescription }
         }
     }
     
-    private func fileIcon(for fileType: String) -> String {
-        switch fileType.lowercased() {
-        case let type where type.contains("image"):
-            return "photo.fill"
-        case let type where type.contains("pdf"):
-            return "doc.fill"
-        case let type where type.contains("video"):
-            return "video.fill"
-        case let type where type.contains("audio"):
-            return "music.note"
-        case let type where type.contains("zip"), let type where type.contains("archive"):
-            return "archivebox.fill"
-        case let type where type.contains("text"):
-            return "doc.text.fill"
-        default:
-            return "doc.fill"
+    private func updatePriority(_ priority: FezerTaskPriority) async {
+        do {
+            try await TaskService.shared.setTaskPriority(taskId: task.id, priority: priority)
+            await MainActor.run { currentPriority = priority }
+            onTaskUpdate?()
+        } catch {
+            await MainActor.run { viewModel.errorMessage = error.localizedDescription }
         }
     }
     
-    private func fileIconColor(for fileType: String) -> Color {
-        switch fileType.lowercased() {
-        case let type where type.contains("image"):
-            return .green
-        case let type where type.contains("pdf"):
-            return .red
-        case let type where type.contains("video"):
-            return .purple
-        case let type where type.contains("audio"):
-            return .orange
-        case let type where type.contains("zip"), let type where type.contains("archive"):
-            return .brown
-        case let type where type.contains("text"):
-            return .blue
-        default:
-            return .gray
-        }
-    }
     
-    private var checklistSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "checklist")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.green)
-                
-                Text("Checklist")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.primary)
-                
-                Spacer()
-                
-                let completedCount = viewModel.checklistItems.filter { $0.isCompleted }.count
-                let totalCount = viewModel.checklistItems.count
-                
-                HStack(spacing: 4) {
-                    Text("\(completedCount)/\(totalCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white)
-                    
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.green)
-                )
-            }
-            
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(viewModel.checklistItems, id: \.id) { item in
-                    Button(action: { Task { await viewModel.toggleChecklistCompletion(item) } }) {
-                        enhancedChecklistItemRow(item)
-                    }
-                    .buttonStyle(.plain)
-                }
-                HStack(spacing: 8) {
-                    TextField("Add checklist item", text: $viewModel.newChecklistText)
-                        .font(.system(size: 14))
-                        .textFieldStyle(.plain)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(.systemGray6))
-                        .cornerRadius(8)
-                    Button(action: { Task { await viewModel.addChecklistItem(to: task) } }) {
-                        Image(systemName: "plus.circle.fill").foregroundColor(.green).font(.title3)
-                    }
-                    .disabled(viewModel.newChecklistText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .padding(.top, 4)
-            }
-        }
-    }
-    
-    private func enhancedChecklistItemRow(_ item: TaskChecklistItem) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
-                .font(.system(size: 20))
-                .foregroundColor(item.isCompleted ? .green : .gray)
-            
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.itemText)
-                    .font(.system(size: 14, weight: .medium))
-                    .strikethrough(item.isCompleted)
-                    .foregroundColor(item.isCompleted ? .secondary : .primary)
-                
-                if item.isCompleted, let completedAt = item.completedAt {
-                    Text("Completed \(viewModel.relativeTimeString(completedAt))")
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundColor(.secondary)
-                }
-            }
-            
-            Spacer()
-        }
-        .padding(.vertical, 4)
-    }
 
     // MARK: - Toolbar
     
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        // Title dropdown to switch between subviews
+        ToolbarItem(placement: .principal) {
+            Menu {
+                Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { selectedTab = .details } } label: { Label("Details", systemImage: "info.circle") }
+                Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { selectedTab = .delegate } } label: { Label("Delegate", systemImage: "arrowshape.turn.up.right.circle") }
+                Button { withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { selectedTab = .participants } } label: { Label("Participants", systemImage: "person.2") }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentTabTitle)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(colorScheme == .dark ? .white : .black)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(colorScheme == .dark ? .white.opacity(0.7) : .black.opacity(0.7))
+                }
+            }
+        }
         ToolbarItem(placement: .navigationBarTrailing) {
             HStack(spacing: 8) {
                 Button {
                     Task {
-                        let inviter = AuthManager.shared.currentUser?.displayName ?? "I"
-                        let message = "Hey, I'd like to invite you to collaborate on ‘\(task.title)’."
+                        let message = "Hi, I would like to invite you to work with me on \(task.title). Please click the link below and accept the invite. Looking forward to working with you."
                         do {
                             // Create a tokenized invite and share that URL for instant onboarding
                             let invite = try await TaskShareService.shared.createInvite(taskId: task.id)
@@ -733,46 +389,28 @@ struct TaskDetailSheet: View {
                                 }
                             }
                         } catch {
-                            // Fallback to sharing direct task URL if invite creation fails
-                            let detail = "Open in Fezer: \(shareURL.absoluteString)"
-                            let items: [Any] = [message, detail, shareURL]
+                            // If invite creation fails, share only the message (no task link)
+                            // so recipients don't get a non-joinable /tasks link.
+                            let items: [Any] = [message]
                             let av = UIActivityViewController(activityItems: items, applicationActivities: nil)
                             if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                                let root = scene.keyWindow?.rootViewController {
                                 root.present(av, animated: true)
                             }
+                            shareErrorMessage = error.localizedDescription
+                            showingShareError = true
                         }
                     }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .font(.title3)
                 }
-                // Replaced participants quick button with clock in/out in future step
-                if viewModel.canEditTask(task) {
-                    Menu {
-                        Button("Edit Task") { showingEditSheet = true }
-                        if task.status != .completed && viewModel.canCompleteTask(task) {
-                            Button("Mark Complete") { showingCompleteSheet = true }
-                        }
-                        if viewModel.canManageTask(task) {
-                            Button("Delete Task", role: .destructive) {
-                                Task {
-                                    await viewModel.deleteTask(task)
-                                    dismiss()
-                                }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.title3)
-                    }
-                }
+                // Removed 3-dots dropdown per spec
             }
         }
     }
     
     // MARK: - Content Sections
-    
     private var loadingView: some View {
         VStack(spacing: 16) {
             ProgressView()
@@ -786,232 +424,212 @@ struct TaskDetailSheet: View {
         .frame(maxWidth: .infinity, minHeight: 200)
     }
     
-    private var taskUpdatesSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if viewModel.taskUpdates.isEmpty {
-                emptyActivityState
-            } else {
-                ForEach(groupedMessages(), id: \.id) { group in
-                    let messages = group.messages
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(messages.indices, id: \.self) { idx in
-                            let update = messages[idx]
-                            let isCurrentUser = viewModel.isCurrentUser(update.updatedBy)
-                            let showAvatar = idx == messages.count - 1
-                            let showName = idx == 0
-                            SocialActivityCard(update: update, viewModel: viewModel, showAvatar: showAvatar, showName: showName, isCurrentUser: isCurrentUser)
-                                .id(update.id) // enable precise scrolling
-                        }
-                        Spacer(minLength: 12)
-                    }
-                }
-            }
-        }
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-    }
+    // taskUpdatesSection, emptyActivityState and inlineCommentInput moved to extracted views
     
-    private var emptyActivityState: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 48))
-                .foregroundColor(.gray.opacity(0.6))
-            
-            Text("No activity yet")
-                .font(.headline)
-                .foregroundColor(.primary)
-            
-            Text("Be the first to comment on this task")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-    }
-    
-    private var inlineCommentInput: some View {
-        HStack(spacing: 8) {
-            // Bubble input
-            HStack(spacing: 10) {
-                TextField("Add a comment...", text: $viewModel.newCommentText, axis: .vertical)
-                    .font(.body)
-                    .lineLimit(1...4)
-                    .textFieldStyle(.plain)
-                
-                if !viewModel.newCommentText.isEmpty {
-                    Button(action: {
-                        Task { await viewModel.addComment(to: task) }
-                    }) {
-                        if viewModel.isSubmittingComment {
-                            ProgressView()
-                                .scaleEffect(0.8)
-                                .tint(.blue)
-                        } else {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.title2)
-                                .foregroundColor(.blue)
-                        }
-                    }
-                    .disabled(viewModel.isSubmittingComment)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background((colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)))
-            .clipShape(Capsule())
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.08), radius: 6, x: 0, y: 2)
-            .frame(minHeight: 44)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(key: BubbleHeightKey.self, value: proxy.size.height)
-                }
+    // MARK: - Helper Views moved into extracted components where needed
+}
+
+// MARK: - Navigation Link extracted to help type-checker
+private extension TaskDetailSheet {
+    var galleryNavigationLink: some View {
+        NavigationLink(isActive: $showGallery) {
+            AttachmentsGalleryView(
+                viewModel: viewModel,
+                attachments: viewModel.taskAttachments,
+                initialIndex: initialGalleryIndex
             )
-            .onPreferenceChange(BubbleHeightKey.self) { inputBubbleHeight = $0 }
-            
-            // Plus button on the right with matching height
-            Menu {
-                PhotosPicker(selection: $selectedPhotoItems, matching: .any(of: [.images, .videos])) {
-                    Label("Photos", systemImage: "photo")
-                }
-                Button {
-                    showCameraPicker = true
-                } label: {
-                    Label("Camera", systemImage: "camera")
-                }
-                Button {
-                    showDocumentPicker = true
-                } label: {
-                    Label("Documents", systemImage: "doc")
-                }
-            } label: {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title2)
-                    .foregroundColor(.blue)
-                    .frame(width: inputBubbleHeight, height: inputBubbleHeight)
-                    .accessibilityLabel("Add attachment")
-            }
-            .fileImporter(isPresented: $showDocumentPicker, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    for url in urls {
-                        if let data = try? Data(contentsOf: url) {
-                            let uti = UTType(filenameExtension: url.pathExtension)
-                            let type = uti?.identifier ?? "application/octet-stream"
-                            viewModel.addAttachment(data: data, fileName: url.lastPathComponent, fileType: type)
+        } label: { EmptyView() }
+    }
+}
+
+// MARK: - Chat Navigation and FAB
+private extension TaskDetailSheet {
+    var chatNavigationLink: some View {
+        NavigationLink(isActive: $showChatView) {
+            TaskChatFullScreenView(task: task, viewModel: viewModel)
+        } label: { EmptyView() }
+    }
+
+    var chatFab: some View {
+        Button(action: { showChatView = true }) {
+            Image(systemName: "bubble.left.and.bubble.right.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 56, height: 56)
+                .background(Color.blue)
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.2), radius: 6, x: 0, y: 3)
+        }
+        .accessibilityLabel("Open Chat")
+    }
+}
+
+// MARK: - Full-screen Attachments Gallery (inlined to ensure target visibility)
+struct AttachmentsGalleryView: View {
+    let viewModel: TaskDetailViewModel
+    let attachments: [TaskAttachment]
+    let initialIndex: Int
+    
+    @State private var selection: Int
+    @State private var resolvedURLs: [String: URL] = [:] // filePath -> URL
+    
+    init(viewModel: TaskDetailViewModel, attachments: [TaskAttachment], initialIndex: Int) {
+        self.viewModel = viewModel
+        self.attachments = attachments
+        self.initialIndex = min(max(0, initialIndex), attachments.count > 0 ? attachments.count - 1 : 0)
+        _selection = State(initialValue: self.initialIndex)
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Color(.systemBackground).ignoresSafeArea()
+                if attachments.isEmpty {
+                    Text("No attachments").foregroundColor(.secondary)
+                } else {
+                    TabView(selection: $selection) {
+                        ForEach(Array(attachments.enumerated()), id: \.1.id) { index, attachment in
+                            AttachmentPage(attachment: attachment, url: resolvedURLs[attachment.filePath])
+                                .tag(index)
+                                .task { await resolveURL(for: attachment) }
                         }
                     }
-                case .failure(let error):
-                    print("Document picker error: \(error)")
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                }
+                if !attachments.isEmpty {
+                    Text("\(selection + 1) / \(attachments.count)")
+                        .font(.caption).padding(6)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Capsule())
+                        .padding(.top, 8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
-            .onChange(of: selectedPhotoItems) { items in
-                for item in items {
-                    Task {
-                        if let data = try? await item.loadTransferable(type: Data.self) {
-                            let fileName = (item.itemIdentifier ?? UUID().uuidString) + ".jpg"
-                            let type = item.supportedContentTypes.first?.identifier ?? "image/jpeg"
-                            viewModel.addAttachment(data: data, fileName: fileName, fileType: type)
+            if !attachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(attachments.enumerated()), id: \.1.id) { index, attachment in
+                            GalleryThumbnailCell(attachment: attachment, url: resolvedURLs[attachment.filePath], isSelected: index == selection)
+                                .onTapGesture { selection = index }
+                                .task { await resolveURL(for: attachment) }
                         }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
-                selectedPhotoItems.removeAll()
+                .background(.regularMaterial)
             }
-            .sheet(isPresented: $showCameraPicker) {
-                ImagePicker(sourceType: .camera) { image in
-                    if let data = image.jpegData(compressionQuality: 0.85) {
-                        let fileName = "camera_\(Int(Date().timeIntervalSince1970)).jpg"
-                        viewModel.addAttachment(data: data, fileName: fileName, fileType: "image/jpeg")
-                    }
+        }
+        .navigationTitle(currentTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let attachment = currentAttachment {
+                    Button(action: { viewModel.downloadAttachment(attachment) }) { Image(systemName: "arrow.down.circle") }
                 }
             }
         }
     }
     
-    // MARK: - Helper Views
+    private var currentAttachment: TaskAttachment? {
+        guard attachments.indices.contains(selection) else { return nil }
+        return attachments[selection]
+    }
     
-    private func modernBadge(text: String, icon: String, color: Color, style: BadgeStyle = .outlined) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(style == .filled ? .white : color)
-            
-            Text(text)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(style == .filled ? .white : color)
+    private var currentTitle: String {
+        if let a = currentAttachment { return a.fileName }
+        return "Attachments"
+    }
+    
+    private func resolveURL(for attachment: TaskAttachment) async {
+        if resolvedURLs[attachment.filePath] != nil { return }
+        if let url = await viewModel.getBestAttachmentURLForPreview(attachment) {
+            await MainActor.run { resolvedURLs[attachment.filePath] = url }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(style == .filled ? color : color.opacity(0.12))
-        )
+    }
+}
+
+private struct AttachmentPage: View {
+    let attachment: TaskAttachment
+    let url: URL?
+    
+    private var isImage: Bool { isImageType(attachment.fileType) }
+    private var isPDF: Bool { attachment.fileType.lowercased().contains("pdf") }
+    
+    var body: some View {
+        Group {
+            if isImage {
+                ZoomableRemoteImage(url: url)
+            } else if isPDF, let url = url {
+                StandardizedPDFPreview(url: url, fileName: attachment.fileName)
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "doc").font(.system(size: 60)).foregroundColor(.gray)
+                    Text("Preview not available").font(.headline).foregroundColor(.secondary)
+                    if let url = url { Button("Open in Safari") { UIApplication.shared.open(url) } }
+                }
+                .padding()
+            }
+        }
+        .background(Color(.systemBackground))
+    }
+}
+
+private struct GalleryThumbnailCell: View {
+    let attachment: TaskAttachment
+    let url: URL?
+    let isSelected: Bool
+    @State private var image: UIImage?
+    
+    var body: some View {
+        ZStack {
+            if let image = image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                Rectangle().fill(Color(.systemGray5))
+                    .task { await load() }
+                    .onAppear { Task { await load() } }
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(style == .outlined ? color.opacity(0.3) : Color.clear, lineWidth: 1)
+                .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
         )
     }
     
-    // PreferenceKey to capture bubble height for matching plus button size
-    private struct BubbleHeightKey: PreferenceKey {
-        static var defaultValue: CGFloat = 44
-        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-            value = nextValue()
+    private func load() async {
+        guard let url = url else { return }
+        let thumb = await AttachmentPreviewCache.shared.thumbnail(for: attachment, previewURL: url, targetSize: CGSize(width: 56, height: 56))
+        if let thumb = thumb {
+            await MainActor.run { image = thumb }
         }
     }
-    
-    enum BadgeStyle {
-        case filled
-        case outlined
-    }
-    
-    // Group consecutive messages by sender while preserving chronological order
-    private struct MessageGroup: Identifiable {
-        let id: String
-        let messages: [FezerTaskUpdate]
-    }
-    private func groupedMessages() -> [MessageGroup] {
-        var groups: [MessageGroup] = []
-        var buffer: [FezerTaskUpdate] = []
-        var lastSender: UUID? = nil
+}
 
-        for update in viewModel.taskUpdates { // already sorted ascending
-            if update.updateType == .comment {
-                if lastSender == nil || update.updatedBy == lastSender {
-                    buffer.append(update)
-                    lastSender = update.updatedBy
-                } else {
-                    // flush previous comment group
-                    if !buffer.isEmpty {
-                        let gid = "c-\(buffer.first!.id.uuidString)-\(buffer.last!.id.uuidString)"
-                        groups.append(MessageGroup(id: gid, messages: buffer))
-                        buffer.removeAll()
-                    }
-                    buffer = [update]
-                    lastSender = update.updatedBy
-                }
-            } else {
-                // flush any pending comment group before inserting non-comment
-                if !buffer.isEmpty {
-                    let gid = "c-\(buffer.first!.id.uuidString)-\(buffer.last!.id.uuidString)"
-                    groups.append(MessageGroup(id: gid, messages: buffer))
-                    buffer.removeAll()
-                    lastSender = nil
-                }
-                let gid = "n-\(update.id.uuidString)"
-                groups.append(MessageGroup(id: gid, messages: [update]))
-            }
-        }
-        if !buffer.isEmpty {
-            let gid = "c-\(buffer.first!.id.uuidString)-\(buffer.last!.id.uuidString)"
-            groups.append(MessageGroup(id: gid, messages: buffer))
-        }
-        return groups
-    }
+// MARK: - File Type Helpers (scoped here for gallery usage)
+private func isImageType(_ fileType: String) -> Bool {
+    let t = fileType.lowercased()
+    if t.contains("image") { return true }
+    return t.contains("public.jpeg")
+        || t.contains("public.png")
+        || t.contains("public.heic")
+        || t.contains("public.heif")
+        || t.contains("public.tiff")
+        || t.contains("com.microsoft.bmp")
+        || t.contains("com.compuserve.gif")
 }
 
 // MARK: - Scroll Indicator Styling
 extension TaskDetailSheet {
+    private var currentTabTitle: String {
+        switch selectedTab {
+        case .details: return "Details"
+        case .delegate: return "Delegate"
+        case .participants: return "Participants"
+        }
+    }
     private func updateScrollIndicatorStyle() {
         // Use appearance proxy to adjust contrast for scroll indicators
         // Light mode: darker indicators; Dark mode: lighter indicators
@@ -1025,277 +643,6 @@ extension TaskDetailSheet {
     }
 }
 
-// MARK: - Social Activity Card Component
-struct SocialActivityCard: View {
-    let update: FezerTaskUpdate
-    let viewModel: TaskDetailViewModel
-    let showAvatar: Bool
-    let showName: Bool
-    let isCurrentUser: Bool
-    
-    @State private var showingFullContent = false
-    @State private var hasReacted = false
-    @State private var userAvatarUrl: String? = nil
-    @State private var userName: String = ""
-    
-    var body: some View {
-        Group {
-            if update.updateType == .comment {
-                chatBubble
-            } else {
-                standardCard
-            }
-        }
-        .task {
-            if userAvatarUrl == nil || userName.isEmpty {
-                if let user = await viewModel.fetchUserIfNeeded(userId: update.updatedBy) {
-                    userAvatarUrl = user.fullAvatarUrl
-                    userName = user.displayName
-                }
-            }
-        }
-    }
-    
-    // MARK: - Chat Bubble for Comments
-    private var chatBubble: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            if !isCurrentUser, showAvatar {
-                if let url = userAvatarUrl, !url.isEmpty {
-                    AsyncImage(url: URL(string: url)) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Circle().fill(Color.gray.opacity(0.3))
-                    }
-                    .frame(width: 32, height: 32)
-                    .clipShape(Circle())
-                } else {
-                    Circle()
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: 32, height: 32)
-                        .overlay(Text(viewModel.getUserInitials(update.updatedBy)).font(.caption).foregroundColor(.white))
-                }
-            } else if isCurrentUser {
-                Spacer(minLength: 40)
-            }
-            
-            VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 2) {
-                if showName {
-                    Text(isCurrentUser ? "You" : userName)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .padding(isCurrentUser ? .trailing : .leading, 4)
-                }
-                if let content = update.content, !content.isEmpty {
-                    Text(content)
-                        .font(.body)
-                        .foregroundColor(isCurrentUser ? .white : .primary)
-                        .padding(10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(isCurrentUser ? Color.blue : Color(.systemGray5))
-                        )
-                }
-                if let photoURLString = update.photoUrl, let url = URL(string: photoURLString) {
-                    AsyncImage(url: url) { image in
-                        image.resizable().aspectRatio(contentMode: .fit)
-                    } placeholder: {
-                        ProgressView().tint(.gray)
-                    }
-                    .frame(maxWidth: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                Text(viewModel.relativeTimeString(update.createdAt))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            
-            if isCurrentUser, showAvatar {
-                if let url = userAvatarUrl, !url.isEmpty {
-                    AsyncImage(url: URL(string: url)) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Circle().fill(Color.gray.opacity(0.3))
-                    }
-                    .frame(width: 32, height: 32)
-                    .clipShape(Circle())
-                } else {
-                    Circle()
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: 32, height: 32)
-                        .overlay(Text(viewModel.getUserInitials(update.updatedBy)).font(.caption).foregroundColor(.white))
-                }
-            } else if !isCurrentUser {
-                Spacer(minLength: 40)
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 2)
-    }
-    
-    // MARK: - Existing Card for Non-Comment Updates
-    private var standardCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    // Avatar (fallback to initials)
-                    if let url = userAvatarUrl, !url.isEmpty {
-                        AsyncImage(url: URL(string: url)) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Circle().fill(Color.gray.opacity(0.3))
-                        }
-                        .frame(width: 32, height: 32)
-                        .clipShape(Circle())
-                    } else {
-                        Circle()
-                            .fill(Color.gray.opacity(0.3))
-                            .frame(width: 32, height: 32)
-                            .overlay(Text(viewModel.getUserInitials(update.updatedBy)).font(.caption).foregroundColor(.white))
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) {
-                            Text(userName.isEmpty ? viewModel.getUserName(update.updatedBy) : userName)
-                                .font(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundColor(.primary)
-                            updateTypeBadge
-                        }
-                        Text(viewModel.relativeTimeString(update.createdAt))
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: update.updateType.icon)
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                        .padding(6)
-                        .background(Color.blue.opacity(0.1))
-                        .clipShape(Circle())
-                }
-                if let content = update.content, !content.isEmpty {
-                    contentSection(content)
-                }
-                if let photoUrl = update.photoUrl {
-                    photoAttachment(photoUrl)
-                }
-                if let hours = update.hoursLogged {
-                    hoursLoggedSection(hours)
-                }
-            }
-            .padding(16)
-            .background(Color(.systemBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-        }
-    }
-    
-    private var updateTypeBadge: some View {
-        Text(update.updateType.displayName)
-            .font(.caption2)
-            .fontWeight(.medium)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.blue.opacity(0.15))
-            .foregroundColor(.blue)
-            .cornerRadius(4)
-    }
-    
-    private func contentSection(_ content: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            let truncatedContent = showingFullContent ? content : String(content.prefix(150))
-            
-            Text(truncatedContent)
-                .font(.body)
-                .foregroundColor(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            
-            if content.count > 150 && !showingFullContent {
-                Button("Show more") {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showingFullContent = true
-                    }
-                }
-                .font(.caption)
-                .foregroundColor(.blue)
-            }
-        }
-    }
-    
-    private func photoAttachment(_ photoUrl: String) -> some View {
-        AsyncImage(url: URL(string: photoUrl)) { image in
-            image
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-        } placeholder: {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(.systemGray5))
-                .frame(height: 120)
-                .overlay(
-                    ProgressView()
-                        .tint(.gray)
-                )
-        }
-        .frame(maxHeight: 200)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-    
-    private func hoursLoggedSection(_ hours: Double) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock")
-                .font(.caption)
-                .foregroundColor(.blue)
-            
-            Text("\(hours, specifier: "%.1f") hours logged")
-                .font(.caption)
-                .fontWeight(.medium)
-                .foregroundColor(.blue)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.blue.opacity(0.1))
-        .cornerRadius(6)
-    }
-    
-    private var interactionButtons: some View {
-        HStack(spacing: 20) {
-            // Like button
-            Button(action: {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                    hasReacted.toggle()
-                }
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: hasReacted ? "heart.fill" : "heart")
-                        .font(.caption)
-                        .foregroundColor(hasReacted ? .red : .secondary)
-                        .scaleEffect(hasReacted ? 1.1 : 1.0)
-                    
-                    Text(hasReacted ? "1" : "")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-            }
-            
-            // Reply button (placeholder)
-            Button(action: {
-                // TODO: Implement reply functionality
-            }) {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrowshape.turn.up.left")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    
-                    Text("Reply")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
-            }
-            
-            Spacer()
-        }
-        .padding(.leading, 4)
-    }
-}
 
 // MARK: - BlurView for frosted header
 import UIKit
@@ -1321,6 +668,114 @@ struct RoundedCorner: Shape {
     }
 }
 
+// MARK: - Participants Inline Tab
+private struct TaskParticipantsInlineView: View {
+    let task: TaskDetailed
+    @StateObject private var vm = TaskParticipantsViewModel()
+    var body: some View {
+        Group {
+            if vm.isLoading && vm.participants.isEmpty {
+                VStack(spacing: 16) {
+                    ProgressView().scaleEffect(1.2).tint(.blue)
+                    Text("Loading participants...")
+                        .font(.headline)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if vm.participants.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.2")
+                        .font(.system(size: 56))
+                        .foregroundColor(.gray)
+                    Text("No participants yet")
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                    Text("Add people to collaborate on this task")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    NavigationLink(destination: AddParticipantsSheet(task: task) {
+                        Task { await vm.load(taskId: task.id) }
+                    }) {
+                        Label("Add Participants", systemImage: "person.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(.systemGroupedBackground))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 16) {
+                        if !vm.participants.isEmpty { participantsSection }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 16)
+                }
+                .background(Color(.systemGroupedBackground))
+                .scrollDismissesKeyboard(.interactively)
+            }
+        }
+        .task { await vm.load(taskId: task.id) }
+        .refreshable { await vm.load(taskId: task.id) }
+    }
+    
+    private var participantsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.2.fill")
+                    .foregroundColor(.blue)
+                Text("Participants (\(vm.participants.count))")
+                    .font(.system(size: 16, weight: .semibold))
+                Spacer()
+                NavigationLink(destination: AddParticipantsSheet(task: task) {
+                    Task { await vm.load(taskId: task.id) }
+                }) {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 16, weight: .semibold))
+                }
+            }
+            ForEach(vm.participants) { participant in
+                ParticipantRowInline(participant: participant)
+            }
+        }
+    }
+    
+    // invites removed per spec
+}
+
+// MARK: - Inline Rows mirroring TaskParticipantsSheet
+private struct ParticipantRowInline: View {
+    let participant: TaskParticipant
+    
+    var body: some View {
+        NavigationLink(destination: {
+            if let uid = participant.userId {
+                ProfileView(user: User(id: uid, email: participant.email ?? "", role: .user))
+            }
+        }) {
+            HStack(spacing: 12) {
+                AsyncImageView(url: participant.avatarUrl, size: 44, cornerRadius: 22)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(participant.displayName)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.primary)
+                    if let email = participant.email {
+                        Text(email).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Spacer()
+            }
+        }
+        .padding(12)
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+    }
+}
+
+// invite row removed per spec
+
 struct ImagePicker: UIViewControllerRepresentable {
     enum Source { case camera, photoLibrary }
     let sourceType: UIImagePickerController.SourceType
@@ -1328,8 +783,10 @@ struct ImagePicker: UIViewControllerRepresentable {
     
     init(sourceType: Source, onImagePicked: @escaping (UIImage) -> Void) {
         switch sourceType {
-        case .camera: self.sourceType = .camera
-        case .photoLibrary: self.sourceType = .photoLibrary
+        case .camera:
+            self.sourceType = UIImagePickerController.isSourceTypeAvailable(.camera) ? .camera : .photoLibrary
+        case .photoLibrary:
+            self.sourceType = .photoLibrary
         }
         self.onImagePicked = onImagePicked
     }

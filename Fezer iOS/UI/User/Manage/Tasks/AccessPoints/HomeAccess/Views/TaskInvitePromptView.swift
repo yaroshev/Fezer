@@ -4,6 +4,11 @@ struct TaskInvitePromptView: View {
     let token: String
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var invite: TaskShareInvite?
+    @State private var inviterName: String?
+    @State private var taskTitle: String?
+    @State private var showTaskAfterAccept = false
+    @State private var acceptedTaskId: UUID?
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var auth = AuthManager.shared
     
@@ -14,9 +19,15 @@ struct TaskInvitePromptView: View {
                 Text(inviteTitle)
                     .font(.title3).fontWeight(.semibold)
                     .multilineTextAlignment(.center)
-                Text("Accept to add this task to your Shared with Me list.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                if let inviterName = inviterName, let taskTitle = taskTitle {
+                    Text("\(inviterName) invited you to ‘\(taskTitle)’ in Fezer.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text("Accept to add this task to your Shared with Me list.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
                 if let error = errorMessage {
                     Text(error).font(.footnote).foregroundColor(.red)
                 }
@@ -38,6 +49,12 @@ struct TaskInvitePromptView: View {
             .padding(20)
             .navigationTitle("Task Invite")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await loadInviteDetails() }
+            .sheet(isPresented: $showTaskAfterAccept, onDismiss: { dismiss() }) {
+                if let id = acceptedTaskId {
+                    TaskDeepLinkLoaderView(taskId: id) { showTaskAfterAccept = false }
+                }
+            }
         }
     }
     
@@ -48,13 +65,22 @@ struct TaskInvitePromptView: View {
     private func accept() async {
         guard let user = auth.currentUser else {
             errorMessage = "Please sign in first"
+            // Keep token persisted so user can come back after login
+            UserDefaults.standard.set(token, forKey: "pendingInviteToken")
             return
         }
         isLoading = true
         do {
             try await TaskShareService.shared.acceptInvite(token: token, by: user.id)
+            UserDefaults.standard.removeObject(forKey: "pendingInviteToken")
+            // Try to immediately open the shared task
+            if let invite = try? await TaskShareService.shared.fetchInvite(token: token) {
+                acceptedTaskId = invite.taskId
+                showTaskAfterAccept = true
+            } else {
+                dismiss()
+            }
             isLoading = false
-            dismiss()
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
@@ -66,10 +92,25 @@ struct TaskInvitePromptView: View {
         do {
             try await TaskShareService.shared.declineInvite(token: token)
             isLoading = false
+            UserDefaults.standard.removeObject(forKey: "pendingInviteToken")
             dismiss()
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription
+        }
+    }
+    private func loadInviteDetails() async {
+        do {
+            let data = try await TaskShareService.shared.fetchInvite(token: token)
+            invite = data
+            if let task = try? await TaskService.shared.fetchTask(id: data.taskId) {
+                taskTitle = task.title
+            }
+            if let inviter = try? await SupabaseService.shared.fetchUserById(userId: data.inviterId.uuidString) {
+                inviterName = inviter.displayName
+            }
+        } catch {
+            // Optional enrichment; ignore failures gracefully
         }
     }
 }

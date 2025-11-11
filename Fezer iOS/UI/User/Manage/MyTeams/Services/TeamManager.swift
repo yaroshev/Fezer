@@ -269,6 +269,32 @@ class TeamManager: ObservableObject {
             return false
         }
     }
+
+    /// Fetch memberships for a user (across all teams)
+    func fetchTeamMemberships(for userId: UUID) async -> [TeamMember] {
+        do {
+            let memberships = try await teamService.fetchTeamMembershipsForUser(userId: userId)
+            return memberships
+        } catch {
+            print("❌ TeamManager: Error fetching memberships for user: \(error)")
+            return []
+        }
+    }
+
+    /// Remove a user from a specific team (without requiring cached members)
+    func removeUser(_ userId: UUID, fromTeam teamId: UUID) async -> Bool {
+        do {
+            let memberships = try await teamService.fetchTeamMembershipsForUser(userId: userId)
+            guard let membership = memberships.first(where: { $0.teamId == teamId }) else { return false }
+            try await teamService.removeTeamMember(memberId: membership.id)
+            await loadTeamMembers(for: teamId)
+            await loadTeams()
+            return true
+        } catch {
+            print("❌ TeamManager: Error removing user from team: \(error)")
+            return false
+        }
+    }
     
     // MARK: - Project Team Management
     

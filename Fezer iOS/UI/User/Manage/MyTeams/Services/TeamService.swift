@@ -26,6 +26,8 @@ class TeamSupabaseService: ObservableObject {
                 created_by,
                 created_at,
                 updated_at,
+                company_id,
+                company:companies!teams_company_id_fkey(name),
                 creator:users!teams_created_by_fkey(first_name, last_name)
             """)
             .order("created_at", ascending: false)
@@ -59,6 +61,8 @@ class TeamSupabaseService: ObservableObject {
                 createdAt: createdAt,
                 createdBy: createdBy,
                 updatedAt: updatedAt,
+                companyId: teamResponse.company_id.flatMap { UUID(uuidString: $0) },
+                companyName: teamResponse.company?.name,
                 createdByName: createdByName,
                 memberCount: teamResponse.member_count ?? 0
             )
@@ -82,6 +86,8 @@ class TeamSupabaseService: ObservableObject {
                 created_by,
                 created_at,
                 updated_at,
+                company_id,
+                company:companies!teams_company_id_fkey(name),
                 creator:users!teams_created_by_fkey(first_name, last_name)
             """)
             .or("name.ilike.%\(query)%,description.ilike.%\(query)%")
@@ -116,6 +122,8 @@ class TeamSupabaseService: ObservableObject {
                 createdAt: createdAt,
                 createdBy: createdBy,
                 updatedAt: updatedAt,
+                companyId: teamResponse.company_id.flatMap { UUID(uuidString: $0) },
+                companyName: teamResponse.company?.name,
                 createdByName: createdByName,
                 memberCount: teamResponse.member_count ?? 0
             )
@@ -135,7 +143,8 @@ class TeamSupabaseService: ObservableObject {
             description: team.description,
             created_by: team.createdBy.uuidString,
             created_at: iso8601Formatter.string(from: team.createdAt),
-            updated_at: iso8601Formatter.string(from: team.updatedAt)
+            updated_at: iso8601Formatter.string(from: team.updatedAt),
+            company_id: team.companyId?.uuidString
         )
         
         // Execute insert; no need to decode response – success is lack of error
@@ -155,7 +164,8 @@ class TeamSupabaseService: ObservableObject {
         let teamUpdate = TeamUpdate(
             name: team.name,
             description: team.description,
-            updated_at: iso8601Formatter.string(from: Date())
+            updated_at: iso8601Formatter.string(from: Date()),
+            company_id: team.companyId?.uuidString
         )
         
         // Execute update; success indicated by lack of error
@@ -301,6 +311,40 @@ class TeamSupabaseService: ObservableObject {
             .execute()
         
         print("✅ TeamService: Successfully removed member from team")
+    }
+    
+    /// Fetch team memberships for a specific user
+    func fetchTeamMembershipsForUser(userId: UUID) async throws -> [TeamMember] {
+        print("🔍 TeamService: Fetching team memberships for user: \(userId)")
+        
+        let response: [TeamMemberResponse] = try await supabase.database
+            .schema(teamSchema)
+            .from("team_members")
+            .select("id, team_id, user_id, role, joined_at")
+            .eq("user_id", value: userId.uuidString)
+            .order("joined_at", ascending: true)
+            .execute()
+            .value
+        
+        let members = response.compactMap { memberResponse -> TeamMember? in
+            guard let id = UUID(uuidString: memberResponse.id),
+                  let teamId = UUID(uuidString: memberResponse.team_id),
+                  let userId = UUID(uuidString: memberResponse.user_id),
+                  let role = TeamRole(rawValue: memberResponse.role),
+                  let joinedAt = iso8601Formatter.date(from: memberResponse.joined_at) else {
+                return nil
+            }
+            return TeamMember(
+                id: id,
+                teamId: teamId,
+                userId: userId,
+                role: role,
+                joinedAt: joinedAt
+            )
+        }
+        
+        print("✅ TeamService: Found \(members.count) team memberships for user")
+        return members
     }
     
     // MARK: - Project Team Management

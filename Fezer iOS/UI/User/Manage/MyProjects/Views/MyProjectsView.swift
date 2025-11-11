@@ -2,9 +2,10 @@ import SwiftUI
 
 struct MyProjectsView: View {
     @StateObject private var projectManager = ProjectManager.shared
-    @State private var showingCreateProject = false
+    // Instant creation replaces create-project sheet
     @State private var showingDeleteAlert = false
     @State private var projectToDelete: Project? = nil
+    @State private var showingFilterSheet = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -18,14 +19,26 @@ struct MyProjectsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    showingCreateProject = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundColor(.blue)
-                        .font(.title2)
+                HStack(spacing: 4) {
+                    Button {
+                        Task { await createInstantProject() }
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundColor(.blue)
+                            .font(.title2)
+                    }
+                    Button {
+                        showingFilterSheet = true
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .foregroundColor(.blue)
+                            .font(.title2)
+                    }
                 }
             }
+        }
+        .sheet(isPresented: $showingFilterSheet) {
+            ProjectFilterSheet()
         }
         .refreshable {
             await projectManager.refreshProjects()
@@ -35,15 +48,20 @@ struct MyProjectsView: View {
                 await projectManager.loadProjects()
             }
         }
-        .sheet(isPresented: $showingCreateProject) {
-            AddProjectSheet()
-        }
+        // Removed create-project sheet; creation is instantaneous
         .alert("Delete Project", isPresented: $showingDeleteAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Deactivate", role: .destructive) {
                 if let project = projectToDelete {
                     Task {
                         await projectManager.deleteProject(id: project.id)
+                    }
+                }
+            }
+            Button("Delete Permanently", role: .destructive) {
+                if let project = projectToDelete {
+                    Task {
+                        _ = await projectManager.deleteProject(id: project.id, hardDelete: true)
                     }
                 }
             }
@@ -173,7 +191,7 @@ struct MyProjectsView: View {
             
             if projectManager.searchText.isEmpty {
                 Button {
-                    showingCreateProject = true
+                    Task { await createInstantProject() }
                 } label: {
                     Text("Create Project")
                         .font(.subheadline)
@@ -188,6 +206,17 @@ struct MyProjectsView: View {
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private extension MyProjectsView {
+    func createInstantProject() async {
+        let baseName = "New Project"
+        let project = Project(name: baseName, description: nil, location: nil, assignedManagerId: nil, isActive: true)
+        let ok = await projectManager.createProject(project)
+        if ok {
+            // Optionally scroll to or highlight the new project; ProjectManager reloads list
+        }
     }
 }
 

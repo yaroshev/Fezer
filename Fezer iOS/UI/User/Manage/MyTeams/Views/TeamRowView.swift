@@ -3,7 +3,6 @@ import SwiftUI
 struct TeamRowView: View {
     let team: Team
     let onTap: (() -> Void)?
-    let onToggleStatus: () -> Void
     let onDelete: () -> Void
     
     var body: some View {
@@ -100,7 +99,6 @@ struct TeamRowView: View {
                 createdByName: "John Doe", memberCount: 5
             ),
             onTap: {},
-            onToggleStatus: {},
             onDelete: {}
         )
         
@@ -112,7 +110,6 @@ struct TeamRowView: View {
                 createdByName: "Jane Smith", memberCount: 3
             ),
             onTap: {},
-            onToggleStatus: {},
             onDelete: {}
         )
     }

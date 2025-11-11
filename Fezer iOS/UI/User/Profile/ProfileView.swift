@@ -48,7 +48,7 @@ struct ProfileView: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // Header Section
@@ -68,6 +68,7 @@ struct ProfileView: View {
                 }
                 .padding(.bottom, 20)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color(.systemGroupedBackground))
             .refreshable {
                 await refreshProfile()

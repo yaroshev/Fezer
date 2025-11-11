@@ -87,11 +87,16 @@ class TaskManagerService: ObservableObject {
         errorMessage = nil
         
         do {
-            let assignedTo = showOnlyMyTasks ? authManager.currentUser?.id : nil
-            
-            let fetchedTasks = try await taskService.fetchTasks(
+            guard let currentUser = authManager.currentUser else {
+                errorMessage = "User not authenticated"
+                showingError = true
+                isLoading = false
+                return
+            }
+            // Always scope to tasks visible to the current user to avoid leaks
+            let fetchedTasks = try await taskService.fetchVisibleTasks(
+                for: currentUser.id,
                 projectId: selectedProject,
-                assignedTo: assignedTo,
                 status: selectedStatus,
                 priority: selectedPriority,
                 categoryId: selectedCategory,
@@ -133,12 +138,13 @@ class TaskManagerService: ObservableObject {
         } catch {
             print("❌ TaskManager: Error loading available tasks: \(error)")
             
-            // Fallback: try to load all tasks to test basic connectivity
+            // Fallback: try to load visible tasks to test basic connectivity
             do {
-                print("🔄 TaskManager: Trying fallback - loading all tasks")
-                let allTasks = try await taskService.getAllActiveTasks(includeCompleted: false)
-                myTasks = allTasks
-                print("✅ TaskManager: Fallback successful - loaded \(allTasks.count) total tasks")
+                print("🔄 TaskManager: Trying fallback - loading visible tasks")
+                guard let currentUser = authManager.currentUser else { throw TaskError.unauthorized }
+                let visibleTasks = try await taskService.fetchVisibleTasks(for: currentUser.id, includeCompleted: false)
+                myTasks = visibleTasks
+                print("✅ TaskManager: Fallback successful - loaded \(visibleTasks.count) visible tasks")
             } catch {
                 print("❌ TaskManager: Fallback also failed: \(error)")
                 errorMessage = "Unable to connect to tasks database: \(error.localizedDescription)"
@@ -403,6 +409,31 @@ class TaskManagerService: ObservableObject {
         }
         
         isUpdatingTask = false
+    }
+
+    /// Activate a task (set status to .active)
+    func activateTask(_ task: TaskDetailed) async -> Bool {
+        print("🔍 TaskManager: Activating task: \(task.title)")
+        isUpdatingTask = true
+        errorMessage = nil
+        do {
+            try await taskService.setTaskStatus(taskId: task.id, status: .active)
+            // Update local copies
+            if let index = tasks.firstIndex(where: { $0.id == task.id }) {
+                tasks[index].status = .active
+            }
+            if let index = myTasks.firstIndex(where: { $0.id == task.id }) {
+                myTasks[index].status = .active
+            }
+            await loadTaskStatistics()
+            print("✅ TaskManager: Task activated successfully")
+            return true
+        } catch {
+            print("❌ TaskManager: Error activating task: \(error)")
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
     }
     
     // MARK: - Filtering and Search

@@ -4,10 +4,12 @@ import SwiftUI
 /// Home access point task list with task type switcher
 struct TaskListView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var viewModel = TasksOverviewViewModel()
     @StateObject private var projectManager = ProjectManager.shared
     @State private var selectedTaskType: TaskType = .current
     @State private var selectedTask: TaskDetailed?
+    @State private var selectedTaskId: UUID?
     @State private var showingCreateTask = false
     @State private var showingFilter = false
     @State private var filters = TaskFilters()
@@ -37,33 +39,22 @@ struct TaskListView: View {
             if viewModel.isLoading {
                 loadingContent
             } else {
-                taskContent
+                tasksList(for: selectedTaskType)
             }
         }
         .navigationTitle("Tasks")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarBackground(colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground), for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 HStack(spacing: 4) {
-                    Menu {
-                        Button("My Tasks") {
-                            // default behavior already shows my tasks via view model
-                        }
-                        Button("Shared With Me") {
-                            // temporarily navigate to Shared inline list via a sheet or future tab
-                            // For now, filter: show only shared by replacing myTasks
-                            Task { await viewModel.loadTasksData() }
-                        }
-                    } label: {
-                        Label("Tasks", systemImage: "chevron.down.circle")
-                            .font(.title3)
-                    }
                     Button(action: { showingFilter = true }) {
                         Image(systemName: "line.3.horizontal.decrease.circle")
                             .font(.title3)
                     }
                     if viewModel.canCreateTasks {
-                        Button(action: { showingCreateTask = true }) {
+                        Button(action: { Task { await quickCreateTask() } }) {
                             Image(systemName: "plus.circle.fill")
                                 .font(.title3)
                         }
@@ -152,7 +143,17 @@ struct TaskListView: View {
             }
         }
         .padding(.horizontal, 20)
-        .background(Color(.systemGroupedBackground))
+        .background(colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground))
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 20)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > abs(dy), abs(dx) > 40 else { return }
+                    if dx < 0 { moveTab(direction: +1) } else { moveTab(direction: -1) }
+                }
+        )
     }
     
     // MARK: - Loading Content
@@ -168,101 +169,215 @@ struct TaskListView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     
-    // MARK: - Task Content
-    private var taskContent: some View {
-        ScrollView {
-            LazyVStack(spacing: 12) {
-                switch selectedTaskType {
-                case .history:
-                    // Show completed tasks
-                    let completedTasks = applyFilters(to: viewModel.myCompletedTasks)
-                    if !completedTasks.isEmpty {
-                        ForEach(completedTasks) { task in
-                            NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: {},
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
-                                    isTappable: false
-                                )
-                            }
-                            .buttonStyle(PlainButtonStyle())
+    // MARK: - Per-tab list content
+    private func tasksList(for type: TaskType) -> some View {
+        List {
+            switch type {
+            case .history:
+                // Show completed tasks (created by me OR shared with me)
+                let completedTasks = applyFilters(to: unionTasks(for: .history))
+                if !completedTasks.isEmpty {
+                    ForEach(completedTasks) { task in
+                        ZStack {
+                            TaskRowView(
+                                task: task,
+                                user: AuthManager.shared.currentUser!,
+                                onTaskTap: { selectedTaskId = task.id },
+                                onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                isTappable: true,
+                                isSharedWithMe: isShared(task)
+                            )
+                            NavigationLink(destination: TaskDetailSheet(task: task), tag: task.id, selection: $selectedTaskId) { EmptyView() }
+                                .hidden()
                         }
-                    } else {
-                        emptyStateView(
-                            icon: "checkmark.circle",
-                            title: "No completed tasks yet",
-                            message: "Tasks you complete will appear here"
-                        )
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                        .listRowBackground(Color(.systemGroupedBackground))
                     }
-                    
-                case .current:
-                    // Show current tasks (active + overdue combined)
-                    let currentTasksRaw = Array(
-                        Set(viewModel.overdueTasks + viewModel.myTasks.filter { $0.status == .active })
+                } else {
+                    emptyStateView(
+                        icon: "checkmark.circle",
+                        title: "No completed tasks yet",
+                        message: "Tasks you complete will appear here"
                     )
-                    let currentTasks = applyFilters(to: currentTasksRaw).sorted { first, second in
-                            // Sort overdue tasks first, then by due date
-                            if first.isOverdue && !second.isOverdue {
-                                return true
-                            } else if !first.isOverdue && second.isOverdue {
-                                return false
-                            } else {
-                                return (first.dueDate ?? Date.distantFuture) < (second.dueDate ?? Date.distantFuture)
-                            }
-                    }
-                    
-                    if !currentTasks.isEmpty {
-                        ForEach(currentTasks) { task in
-                            NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: {},
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
-                                    isTappable: false
-                                )
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemGroupedBackground))
+                }
+                
+            case .current:
+                // Show current tasks (active + overdue combined) from union
+                let currentTasks = applyFilters(to: unionTasks(for: .current)).sorted { first, second in
+                    if first.isOverdue && !second.isOverdue { return true }
+                    if !first.isOverdue && second.isOverdue { return false }
+                    return (first.dueDate ?? Date.distantFuture) < (second.dueDate ?? Date.distantFuture)
+                }
+                
+                if !currentTasks.isEmpty {
+                    ForEach(currentTasks) { task in
+                        ZStack {
+                            TaskRowView(
+                                task: task,
+                                user: AuthManager.shared.currentUser!,
+                                onTaskTap: { selectedTaskId = task.id },
+                                onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                isTappable: true,
+                                isSharedWithMe: isShared(task)
+                            )
+                            NavigationLink(destination: TaskDetailSheet(task: task), tag: task.id, selection: $selectedTaskId) { EmptyView() }
+                                .hidden()
                         }
-                    } else {
-                        emptyStateView(
-                            icon: "star.circle",
-                            title: "No current tasks",
-                            message: "You're all caught up!"
-                        )
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 6, trailing: 12))
+                        .listRowBackground(Color(.systemGroupedBackground))
                     }
-                    
-                case .upcoming:
-                    // Show upcoming tasks
-                    let upcomingTasks = applyFilters(to: viewModel.myTasks.filter { $0.status == .upcoming })
-                    if !upcomingTasks.isEmpty {
-                        ForEach(upcomingTasks) { task in
-                            NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: {},
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
-                                    isTappable: false
-                                )
-                            }
-                            .buttonStyle(PlainButtonStyle())
+                } else {
+                    emptyStateView(
+                        icon: "star.circle",
+                        title: "No current tasks",
+                        message: "You're all caught up!"
+                    )
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemGroupedBackground))
+                }
+                
+            case .upcoming:
+                // Show upcoming tasks from union
+                let upcomingTasks = applyFilters(to: unionTasks(for: .upcoming))
+                if !upcomingTasks.isEmpty {
+                    ForEach(upcomingTasks) { task in
+                        ZStack {
+                            TaskRowView(
+                                task: task,
+                                user: AuthManager.shared.currentUser!,
+                                onTaskTap: { selectedTaskId = task.id },
+                                onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                isTappable: true,
+                                isSharedWithMe: isShared(task)
+                            )
+                            NavigationLink(destination: TaskDetailSheet(task: task), tag: task.id, selection: $selectedTaskId) { EmptyView() }
+                                .hidden()
                         }
-                    } else {
-                        emptyStateView(
-                            icon: "calendar.circle",
-                            title: "No upcoming tasks",
-                            message: "New tasks will appear here when scheduled"
-                        )
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 18, leading: 12, bottom: 6, trailing: 12))
+                        .listRowBackground(Color(.systemGroupedBackground))
                     }
+                } else {
+                    emptyStateView(
+                        icon: "calendar.circle",
+                        title: "No upcoming tasks",
+                        message: "New tasks will appear here when scheduled"
+                    )
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemGroupedBackground))
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
         }
+        .listStyle(PlainListStyle())
+        .scrollContentBackground(.hidden)
         .background(Color(.systemGroupedBackground))
+        // Full-screen horizontal swipe to switch tabs (low priority so row swipeActions win)
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    // Only react to horizontal swipes with sufficient magnitude
+                    guard abs(dx) > abs(dy), abs(dx) > 80 else { return }
+                    if dx < 0 {
+                        moveTab(direction: +1) // swipe left → next tab
+                    } else {
+                        moveTab(direction: -1) // swipe right → previous tab
+                    }
+                }
+        )
+    }
+
+    private func moveTab(direction: Int) {
+        let all = TaskType.allCases
+        guard let idx = all.firstIndex(of: selectedTaskType) else { return }
+        let newIdx = max(0, min(all.count - 1, idx + direction))
+        guard newIdx != idx else { return }
+        withAnimation(.easeInOut(duration: 0.2)) { selectedTaskType = all[newIdx] }
+    }
+
+    // MARK: - Quick Create
+    private func quickCreateTask() async {
+        guard let user = AuthManager.shared.currentUser else { return }
+
+        let status: FezerTaskStatus = {
+            switch selectedTaskType {
+            case .current: return .active
+            case .upcoming: return .upcoming
+            case .history: return .completed
+            }
+        }()
+
+        let now = Date()
+
+        let draft = TaskDetailed(
+            id: UUID(),
+            title: "New Task",
+            description: nil,
+            categoryId: nil,
+            projectId: nil,
+            priority: .medium,
+            status: status,
+            assignedTo: nil,
+            createdBy: user.id,
+            dueDate: nil,
+            completedAt: status == .completed ? now : nil,
+            estimatedHours: nil,
+            actualHours: nil,
+            location: nil,
+            safetyRequirements: nil,
+            materialsNeeded: nil,
+            dependencies: nil,
+            createdAt: now,
+            updatedAt: nil,
+            isActive: true,
+            categoryName: nil,
+            categoryColor: nil,
+            categoryIcon: nil,
+            projectName: nil,
+            assignedFullName: nil,
+            creatorFullName: user.displayName
+        )
+
+        // Optimistic UI insert based on selected tab
+        switch selectedTaskType {
+        case .history:
+            viewModel.myCompletedTasks.insert(draft, at: 0)
+        case .current, .upcoming:
+            viewModel.myTasks.insert(draft, at: 0)
+        }
+
+        do {
+            let newTask = FezerTask(
+                title: draft.title,
+                description: nil,
+                categoryId: nil,
+                projectId: nil,
+                priority: .medium,
+                status: status,
+                assignedTo: nil,
+                assignedTeams: [],
+                createdBy: user.id,
+                dueDate: nil,
+                completedAt: status == .completed ? now : nil,
+                estimatedHours: nil,
+                actualHours: nil,
+                location: nil,
+                safetyRequirements: nil,
+                materialsNeeded: nil,
+                dependencies: nil,
+                instructions: nil
+            )
+
+            let _ = try await TaskService.shared.createTask(newTask)
+            await viewModel.refreshTasksData()
+        } catch {
+            // Optionally handle rollback or error UI
+        }
     }
     
     private func emptyStateView(icon: String, title: String, message: String) -> some View {
@@ -305,6 +420,52 @@ struct TaskListView: View {
             return true
         }
     }
+
+    // MARK: - Union helpers
+    private func unionTasks(for type: TaskType) -> [TaskDetailed] {
+        guard let me = AuthManager.shared.currentUser else { return [] }
+        let sharedIds = Set(viewModel.sharedWithMe.map { $0.id })
+        
+        func matchesType(_ task: TaskDetailed) -> Bool {
+            switch type {
+            case .history:
+                return task.status == .completed
+            case .current:
+                return task.status == .active || task.isOverdue
+            case .upcoming:
+                return task.status == .upcoming
+            }
+        }
+        
+        var pool: [TaskDetailed] = []
+        if filters.createdByMe {
+            pool += viewModel.createdByMe.filter(matchesType)
+        }
+        if filters.sharedWithMe {
+            // Explicitly shared collaborators
+            pool += viewModel.sharedWithMe.filter(matchesType)
+            // Plus tasks assigned to me but created by others
+            pool += viewModel.myTasks.filter { matchesType($0) && $0.assignedTo == me.id && $0.createdBy != me.id }
+            // Include overdue assigned to me and not mine
+            pool += viewModel.overdueTasks.filter { matchesType($0) && $0.assignedTo == me.id && $0.createdBy != me.id }
+        }
+        // Deduplicate by id
+        var seen = Set<UUID>()
+        var unique: [TaskDetailed] = []
+        for t in pool {
+            if !seen.contains(t.id) { seen.insert(t.id); unique.append(t) }
+        }
+        return unique
+    }
+    
+    private func isShared(_ task: TaskDetailed) -> Bool {
+        guard let me = AuthManager.shared.currentUser else { return false }
+        if task.createdBy == me.id { return false }
+        let sharedIds = Set(viewModel.sharedWithMe.map { $0.id })
+        if sharedIds.contains(task.id) { return true }
+        if task.assignedTo == me.id { return true }
+        return false
+    }
 } 
 
 // MARK: - Filters Types and View
@@ -315,6 +476,8 @@ struct TaskFilters: Equatable {
     var priorities: Set<FezerTaskPriority> = []
     var startDate: Date? = nil
     var endDate: Date? = nil
+    var createdByMe: Bool = true
+    var sharedWithMe: Bool = true
 }
 
 struct TaskFiltersView: View {
@@ -332,6 +495,10 @@ struct TaskFiltersView: View {
     var body: some View {
         let allProjectsId = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
         Form {
+            Section(header: Text("Include")) {
+                Toggle("Created by me", isOn: $filters.createdByMe)
+                Toggle("Shared with me", isOn: $filters.sharedWithMe)
+            }
             Section(header: Text("Project")) {
                 Picker("Project", selection: $selectedProjectId) {
                     Text("All Projects").tag(allProjectsId)

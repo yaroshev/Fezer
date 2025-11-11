@@ -11,12 +11,35 @@ class ProjectManager: ObservableObject {
     @Published var showingError = false
     @Published var searchText = ""
     @Published var includeInactive = false
+    // Filters
+    @Published var filterStatus: ProjectStatusFilter = .all
+    @Published var showOnlyUnassigned: Bool = false
+    @Published var selectedLocation: String? = nil
+    @Published var selectedLocations: Set<String> = []
     
     private let projectService = ProjectSupabaseService.shared
     
     private init() {}
     
     // MARK: - Public Methods
+    /// Return project if already cached, otherwise fetch from backend and cache it.
+    func getOrFetchProject(by id: UUID) async -> Project? {
+        if let existing = projects.first(where: { $0.id == id }) {
+            return existing
+        }
+        do {
+            if let fetched = try await projectService.fetchProject(id: id) {
+                // Cache for subsequent lookups
+                if !projects.contains(where: { $0.id == fetched.id }) {
+                    projects.append(fetched)
+                }
+                return fetched
+            }
+        } catch {
+            // Swallow and let caller fallback gracefully
+        }
+        return nil
+    }
     func loadProjects() async {
         print("🔍 ProjectManager: Starting loadProjects")
         isLoading = true
@@ -133,11 +156,32 @@ class ProjectManager: ObservableObject {
     
     // MARK: - Computed Properties
     var filteredProjects: [Project] {
-        if searchText.isEmpty {
-            return projects
+        var result = projects
+        // Apply status filter
+        switch filterStatus {
+        case .all:
+            break
+        case .activeOnly:
+            result = result.filter { $0.isActive }
+        case .inactiveOnly:
+            result = result.filter { !$0.isActive }
         }
-        
-        return projects.filter { project in
+        // Apply assignment filter
+        if showOnlyUnassigned {
+            result = result.filter { $0.assignedManagerId == nil }
+        }
+        // Apply location filters
+        if !selectedLocations.isEmpty {
+            result = result.filter { project in
+                guard let loc = project.location else { return false }
+                return selectedLocations.contains(loc)
+            }
+        } else if let location = selectedLocation, !location.isEmpty {
+            result = result.filter { $0.location == location }
+        }
+        // Apply search text filter last (against the locally filtered set)
+        guard !searchText.isEmpty else { return result }
+        return result.filter { project in
             project.name.localizedCaseInsensitiveContains(searchText) ||
             project.location?.localizedCaseInsensitiveContains(searchText) == true ||
             project.description?.localizedCaseInsensitiveContains(searchText) == true
@@ -162,3 +206,20 @@ class ProjectManager: ObservableObject {
         projects.first { $0.id == id }
     }
 } 
+
+// MARK: - Filter Types
+enum ProjectStatusFilter: String, CaseIterable, Identifiable {
+    case all
+    case activeOnly
+    case inactiveOnly
+    
+    var id: String { rawValue }
+    
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .activeOnly: return "Active"
+        case .inactiveOnly: return "Inactive"
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package com.example.fezer.auth
 
 import android.content.Context
+import com.example.fezer.core.model.FezerUser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import io.github.jan.supabase.postgrest.from
@@ -9,23 +10,12 @@ import io.github.jan.supabase.gotrue.providers.builtin.Email
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-
-data class UserModel(
-    val id: String,
-    val email: String,
-    val firstName: String?,
-    val lastName: String?,
-    val role: String,
-    val phoneNumber: String?,
-    val avatarUrl: String?,
-)
-
-val UserModel.isAdmin: Boolean get() = role == "admin" || role == "super_admin" || role == "developer"
+import java.util.UUID
 
 class AuthRepository(private val context: Context) {
     private val client by lazy { SupabaseClientManager.getInstance(context).client }
 
-    suspend fun signIn(email: String, password: String): UserModel = withContext(Dispatchers.IO) {
+    suspend fun signIn(email: String, password: String): FezerUser = withContext(Dispatchers.IO) {
         client.auth.signInWith(Email) {
             this.email = email
             this.password = password
@@ -45,7 +35,7 @@ class AuthRepository(private val context: Context) {
         return@withContext dbUser.toModel()
     }
 
-    suspend fun currentSessionUser(): UserModel? = withContext(Dispatchers.IO) {
+    suspend fun currentSessionUser(): FezerUser? = withContext(Dispatchers.IO) {
         val user = client.auth.currentUserOrNull() ?: return@withContext null
         val dbUser = client.from("api", "users").select(
             columns = Columns.raw(ColumnsStr)
@@ -54,6 +44,30 @@ class AuthRepository(private val context: Context) {
             single()
         }.decodeAs<ApiUser>()
         return@withContext dbUser.toModel()
+    }
+
+    suspend fun fetchUserById(userId: UUID): FezerUser? = withContext(Dispatchers.IO) {
+        runCatching {
+            client.from("api", "users").select(
+                columns = Columns.raw(ColumnsStr)
+            ) {
+                filter { eq("id", userId.toString()) }
+                limit(1)
+                single()
+            }.decodeAs<ApiUser>().toModel()
+        }.getOrNull()
+    }
+
+    suspend fun fetchUserByEmail(email: String): FezerUser? = withContext(Dispatchers.IO) {
+        runCatching {
+            client.from("api", "users").select(
+                columns = Columns.raw(ColumnsStr)
+            ) {
+                filter { eq("email", email) }
+                limit(1)
+                single()
+            }.decodeAs<ApiUser>().toModel()
+        }.getOrNull()
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
@@ -73,20 +87,31 @@ class AuthRepository(private val context: Context) {
         val bio: String? = null,
         val department: String? = null,
         val position: String? = null,
+        @SerialName("company_name") val companyName: String? = null,
+        @SerialName("start_date") val startDate: String? = null,
     ) {
-        fun toModel() = UserModel(
-            id = id,
-            email = email,
-            firstName = firstName,
-            lastName = lastName,
-            role = role,
-            phoneNumber = phoneNumber,
-            avatarUrl = avatarUrl,
-        )
+        fun toModel(): FezerUser {
+            val uuid = runCatching { UUID.fromString(id) }.getOrElse { UUID.nameUUIDFromBytes(id.toByteArray()) }
+            return FezerUser(
+                id = uuid,
+                email = email,
+                firstName = firstName,
+                lastName = lastName,
+                role = FezerUser.UserRole.from(role),
+                phoneNumber = phoneNumber,
+                avatarUrl = avatarUrl,
+                dateOfBirth = FezerUser.parseDate(dateOfBirth),
+                bio = bio,
+                department = department,
+                position = position,
+                companyName = companyName,
+                startDate = FezerUser.parseDate(startDate),
+            )
+        }
     }
 
     private companion object {
-        const val ColumnsStr = "id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position"
+        const val ColumnsStr = "id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, company_name, start_date"
     }
 }
 

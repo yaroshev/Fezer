@@ -102,7 +102,7 @@ class EmailService: ObservableObject {
         approvedBy adminUser: User
     ) async throws -> EmailRequest {
         let appName = "Fezer Management System"
-        let loginURL = "mfc://login" // Deep link to your app
+        let loginURL = "me.fezer://login" // Deep link to your app
         
         let subject = "Welcome to \(appName) - Your Account is Ready!"
         
