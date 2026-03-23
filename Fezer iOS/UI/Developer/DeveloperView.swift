@@ -2,8 +2,9 @@ import SwiftUI
 
 struct DeveloperView: View {
     let user: User
+    @EnvironmentObject private var scanCoordinator: ScanDeepLinkCoordinator
     @State private var selectedTab = 0
-    
+
     var body: some View {
         TabView(selection: $selectedTab) {
             DeveloperHomeTab(user: user)
@@ -18,6 +19,13 @@ struct DeveloperView: View {
             ProfileView(user: user)
                 .tabItem { Label("Profile", systemImage: "person.fill") }
                 .tag(3)
+        }
+        .fullScreenCover(item: Binding(
+            get: { scanCoordinator.scannerDestination },
+            set: { scanCoordinator.scannerDestination = $0 }
+        )) { dest in
+            ScannerView(user: user, initialScanCode: dest.code)
+                .onDisappear { scanCoordinator.clear() }
         }
     }
 }
@@ -45,22 +53,28 @@ struct DeveloperHomeTab: View {
                     // Quick Links
                     VStack(spacing: 12) {
                         DeveloperFeatureRow(
-                            title: "Feature Flags",
-                            description: "Toggle features per environment",
-                            icon: "flag.fill",
-                            destination: AnyView(FeatureFlagsView())
-                        )
-                        DeveloperFeatureRow(
-                            title: "Test Data Seeder",
-                            description: "Seed and reset demo data",
-                            icon: "shippingbox.fill",
-                            destination: AnyView(TestDataSeederView())
-                        )
-                        DeveloperFeatureRow(
                             title: "API Explorer",
-                            description: "Try queries against Supabase",
+                            description: "Query any table live against Supabase",
                             icon: "network",
                             destination: AnyView(APIExplorerView())
+                        )
+                        DeveloperFeatureRow(
+                            title: "System Cortex",
+                            description: "Live pulse, data explorer, query engine, anomaly scanner",
+                            icon: "brain.head.profile",
+                            destination: AnyView(SystemCortexView())
+                        )
+                        DeveloperFeatureRow(
+                            title: "DB Diagnostics",
+                            description: "Check tables, policies, RLS, and data integrity",
+                            icon: "stethoscope",
+                            destination: AnyView(DatabaseDiagnosticsView())
+                        )
+                        DeveloperFeatureRow(
+                            title: "Environment",
+                            description: "App info, backend config, and active session",
+                            icon: "gear",
+                            destination: AnyView(EnvironmentConfigView())
                         )
                     }
                     .padding(.horizontal, 20)
@@ -95,12 +109,17 @@ struct DeveloperToolsTab: View {
         NavigationView {
             List {
                 Section("Environment") {
-                    NavigationLink("Configurations", destination: EnvironmentConfigView())
-                    NavigationLink("Storage Browser", destination: StorageBrowserView())
+                    NavigationLink(destination: EnvironmentConfigView()) {
+                        Label("Environment Config", systemImage: "gear")
+                    }
                 }
                 Section("Data") {
-                    NavigationLink("Schema Introspection", destination: SchemaIntrospectionView())
-                    NavigationLink("Audit Logs", destination: AuditLogsView())
+                    NavigationLink(destination: APIExplorerView()) {
+                        Label("API Explorer", systemImage: "network")
+                    }
+                    NavigationLink(destination: DatabaseDiagnosticsView()) {
+                        Label("DB Diagnostics", systemImage: "stethoscope")
+                    }
                 }
             }
             .navigationTitle("Tools")
@@ -179,14 +198,6 @@ struct DeveloperFeatureRow: View {
     }
 }
 
-// MARK: - Placeholder subviews
-struct FeatureFlagsView: View { var body: some View { Text("Feature Flags").navigationTitle("Feature Flags") } }
-struct TestDataSeederView: View { var body: some View { Text("Test Data Seeder").navigationTitle("Test Data") } }
-struct APIExplorerView: View { var body: some View { Text("API Explorer").navigationTitle("API Explorer") } }
-struct EnvironmentConfigView: View { var body: some View { Text("Environment Config").navigationTitle("Environment") } }
-struct StorageBrowserView: View { var body: some View { Text("Storage Browser").navigationTitle("Storage") } }
-struct SchemaIntrospectionView: View { var body: some View { Text("Schema Introspection").navigationTitle("Schema") } }
-struct AuditLogsView: View { var body: some View { Text("Audit Logs").navigationTitle("Audit Logs") } }
 
 struct DeveloperView_Previews: PreviewProvider {
     static var previews: some View {
@@ -197,6 +208,7 @@ struct DeveloperView_Previews: PreviewProvider {
             lastName: "User",
             role: .developer
         ))
+        .environmentObject(ScanDeepLinkCoordinator())
     }
 }
 

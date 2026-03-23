@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Apple logo; white fill allows tint to work correctly in light/dark mode. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.59,13.18c0.03,2.42 2.14,3.22 2.16,3.23c-0.02,0.06 -0.34,1.19 -1.13,2.35c-0.69,1.0 -1.4,2.0 -2.53,2.02c-1.11,0.02 -1.47,-0.66 -2.74,-0.66c-1.27,0 -1.67,0.64 -2.72,0.68c-1.09,0.04 -1.92,-1.09 -2.61,-2.08C3.6,18.56 2.56,14.52 4.18,11.7c0.8,-1.39 2.23,-2.27 3.78,-2.29c1.06,-0.02 2.05,0.71 2.74,0.71c0.68,0 1.96,-0.88 3.31,-0.75c0.56,0.02 2.13,0.23 3.14,1.71c-0.08,0.05 -1.87,1.09 -1.85,3.1ZM14.37,7.86c0.58,-0.7 0.97,-1.68 0.86,-2.66c-0.84,0.03 -1.86,0.56 -2.46,1.26c-0.54,0.62 -1.01,1.62 -0.88,2.58c0.94,0.07 1.9,-0.48 2.48,-1.18Z" />
+</vector>

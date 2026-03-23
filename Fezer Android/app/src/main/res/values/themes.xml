@@ -1,56 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
     <style name="Theme.Fezer" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/fezer_primary</item>
-        <item name="colorPrimaryContainer">@color/fezer_primary_variant</item>
-        <item name="colorOnPrimary">@color/fezer_on_primary</item>
-
-        <item name="colorSecondary">@color/fezer_secondary</item>
-        <item name="colorSecondaryContainer">@color/fezer_secondary_variant</item>
-        <item name="colorOnSecondary">@color/fezer_on_secondary</item>
-
-        <item name="colorSurface">@color/fezer_surface</item>
-        <item name="colorOnSurface">@color/fezer_on_surface</item>
-        <item name="colorSurfaceVariant">@color/fezer_surface</item>
-        <item name="colorOnSurfaceVariant">@color/fezer_on_surface_variant</item>
-
-        <item name="android:colorBackground">@color/fezer_background</item>
-        <item name="colorOnBackground">@color/fezer_on_background</item>
-
-        <item name="colorOutline">@color/fezer_outline</item>
-        <item name="colorError">@color/fezer_error</item>
-        <item name="colorOnError">@color/fezer_on_primary</item>
-
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="fontFamily">sans-serif</item>
-
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/fezer_surface</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
-
-        <item name="android:textColor">@color/fezer_on_surface</item>
-        <item name="materialButtonStyle">@style/Widget.Fezer.Button.Primary</item>
-        <item name="materialButtonOutlinedStyle">@style/Widget.Fezer.Button.Outlined</item>
-        <item name="materialCardViewStyle">@style/Widget.Fezer.Card.Elevated</item>
-
-        <item name="textAppearanceDisplayLarge">@style/TextAppearance.Fezer.LargeTitle</item>
-        <item name="textAppearanceDisplayMedium">@style/TextAppearance.Fezer.Title1</item>
-        <item name="textAppearanceDisplaySmall">@style/TextAppearance.Fezer.Title2</item>
-
-        <item name="textAppearanceHeadlineLarge">@style/TextAppearance.Fezer.Title3</item>
-        <item name="textAppearanceHeadlineMedium">@style/TextAppearance.Fezer.Headline</item>
-        <item name="textAppearanceHeadlineSmall">@style/TextAppearance.Fezer.Body</item>
-
-        <item name="textAppearanceTitleLarge">@style/TextAppearance.Fezer.Headline</item>
-        <item name="textAppearanceTitleMedium">@style/TextAppearance.Fezer.Callout</item>
-        <item name="textAppearanceTitleSmall">@style/TextAppearance.Fezer.Subhead</item>
-
-        <item name="textAppearanceBodyLarge">@style/TextAppearance.Fezer.Body</item>
-        <item name="textAppearanceBodyMedium">@style/TextAppearance.Fezer.Callout</item>
-        <item name="textAppearanceBodySmall">@style/TextAppearance.Fezer.Subhead</item>
-
-        <item name="textAppearanceLabelLarge">@style/TextAppearance.Fezer.Footnote</item>
-        <item name="textAppearanceLabelMedium">@style/TextAppearance.Fezer.Caption1</item>
-        <item name="textAppearanceLabelSmall">@style/TextAppearance.Fezer.Caption2</item>
+        <item name="colorPrimary">@color/fezer_blue</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="android:statusBarColor">@color/fezer_system_background</item>
+        <item name="android:navigationBarColor">@color/fezer_system_background</item>
     </style>
 </resources>

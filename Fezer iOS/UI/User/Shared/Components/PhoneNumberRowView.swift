@@ -7,71 +7,58 @@ struct PhoneNumberRowView: View {
     let onSetPrimary: () -> Void
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Phone Type Icon
+        HStack(alignment: .center, spacing: 14) {
             Image(systemName: phoneNumber.phoneType.iconName)
-                .foregroundColor(.blue)
-                .frame(width: 20, height: 20)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, alignment: .center)
             
-            // Phone Details
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(phoneNumber.formattedNumber)
                         .font(.subheadline)
                         .fontWeight(.medium)
-                    
                     if phoneNumber.isPrimary {
-                        Text("PRIMARY")
-                            .font(.caption)
-                            .fontWeight(.bold)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
+                        Text("Primary")
+                            .font(.caption2)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.blue)
-                            .cornerRadius(4)
+                            .background(Capsule().fill(Color.blue))
                     }
-                    
                     Spacer()
                 }
-                
                 Text(phoneNumber.phoneType.displayName)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
             
-            // Action Buttons (when editing)
             if isEditing {
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     if !phoneNumber.isPrimary {
-                        Button("Set Primary") {
-                            onSetPrimary()
-                        }
-                        .font(.caption)
-                        .foregroundColor(.blue)
+                        Button("Primary") { onSetPrimary() }
+                            .font(.caption)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.blue)
                     }
-                    
                     Button(action: onDelete) {
                         Image(systemName: "trash")
-                            .foregroundColor(.red)
-                            .font(.caption)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.red)
                     }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if isEditing {
-                Button("Delete", role: .destructive) {
-                    onDelete()
-                }
-                
+                Button("Delete", role: .destructive) { onDelete() }
                 if !phoneNumber.isPrimary {
-                    Button("Set Primary") {
-                        onSetPrimary()
-                    }
-                    .tint(.blue)
+                    Button("Primary") { onSetPrimary() }
+                        .tint(.blue)
                 }
             }
         }

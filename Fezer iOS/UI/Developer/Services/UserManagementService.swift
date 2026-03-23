@@ -12,7 +12,7 @@ final class UserManagementService: ObservableObject {
     
     // MARK: - Queries
     func fetchAllUsers() async throws -> [User] {
-        let response = try await supabase.database
+        let response = try await supabase
             .schema("api")
             .from("users")
             .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
@@ -59,7 +59,7 @@ final class UserManagementService: ObservableObject {
             updatedAt: now
         )
         
-        let _ = try await supabase.database
+        let _ = try await supabase
             .schema("api")
             .from("users")
             .insert(insert)
@@ -82,7 +82,7 @@ final class UserManagementService: ObservableObject {
             updated_at: ISO8601DateFormatter().string(from: Date())
         )
 
-        let _ = try await supabase.database
+        let _ = try await supabase
             .schema("api")
             .from("users")
             .update(update)
@@ -93,7 +93,7 @@ final class UserManagementService: ObservableObject {
     func updateUserRole(userId: UUID, role: User.UserRole) async throws {
         struct RoleUpdate: Codable { let role: String; let updated_at: String }
         let update = RoleUpdate(role: role.rawValue, updated_at: ISO8601DateFormatter().string(from: Date()))
-        let _ = try await supabase.database
+        let _ = try await supabase
             .schema("api")
             .from("users")
             .update(update)

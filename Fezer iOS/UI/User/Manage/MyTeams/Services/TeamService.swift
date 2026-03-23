@@ -12,11 +12,59 @@ class TeamSupabaseService: ObservableObject {
     
     // MARK: - Team Management
     
-    /// Fetch all teams with member count
-    func fetchTeams() async throws -> [Team] {
-        print("🔍 TeamService: Fetching all teams")
+    /// Fetch teams from teams_with_counts view (no joins, avoids RLS on companies/users).
+    /// Use for Organization view — filters by created_by when no companyId.
+    func fetchTeamsFromView(for companyId: UUID? = nil, createdBy: UUID? = nil) async throws -> [Team] {
+        print("🔍 TeamService: fetchTeamsFromView entered, companyId=\(companyId?.uuidString ?? "nil"), createdBy=\(createdBy?.uuidString ?? "nil")")
         
-        let response: [TeamWithCreatorResponse] = try await supabase.database
+        var query = supabase
+            .schema(teamSchema)
+            .from("teams_with_counts")
+            .select("id, name, description, created_by, created_at, updated_at, company_id, member_count")
+
+        if let companyId {
+            query = query.eq("company_id", value: companyId.uuidString)
+        }
+        if let createdBy {
+            query = query.eq("created_by", value: createdBy.uuidString)
+        }
+
+        print("🔍 TeamService: Executing teams_with_counts query…")
+        let response: [TeamWithCountsResponse] = try await query
+            .order("created_at", ascending: false)
+            .execute()
+            .value
+        print("🔍 TeamService: teams_with_counts raw response count=\(response.count)")
+        
+        let teams = response.compactMap { r -> Team? in
+            guard let idStr = r.id, let id = UUID(uuidString: idStr),
+                  let createdByStr = r.created_by, let createdBy = UUID(uuidString: createdByStr),
+                  let createdAtStr = r.created_at, let updatedAtStr = r.updated_at,
+                  let name = r.name else { return nil }
+            let createdAt = Formatters.parseISO8601(createdAtStr)
+            let updatedAt = Formatters.parseISO8601(updatedAtStr)
+            return Team(
+                id: id,
+                name: name,
+                description: r.description,
+                createdAt: createdAt,
+                createdBy: createdBy,
+                updatedAt: updatedAt,
+                companyId: r.company_id.flatMap { UUID(uuidString: $0) },
+                companyName: nil,
+                createdByName: nil,
+                memberCount: r.member_count ?? 0
+            )
+        }
+        print("✅ TeamService: teams_with_counts returned \(teams.count) teams")
+        return teams
+    }
+    
+    /// Fetch all teams with member count (uses teams table with joins).
+    func fetchTeams(for companyId: UUID? = nil) async throws -> [Team] {
+        print("🔍 TeamService: Fetching teams\(companyId.map { " for company \($0)" } ?? "")")
+        
+        var query = supabase
             .schema(teamSchema)
             .from("teams")
             .select("""
@@ -30,6 +78,12 @@ class TeamSupabaseService: ObservableObject {
                 company:companies!teams_company_id_fkey(name),
                 creator:users!teams_created_by_fkey(first_name, last_name)
             """)
+
+        if let companyId {
+            query = query.eq("company_id", value: companyId.uuidString)
+        }
+
+        let response: [TeamWithCreatorResponse] = try await query
             .order("created_at", ascending: false)
             .execute()
             .value
@@ -76,7 +130,7 @@ class TeamSupabaseService: ObservableObject {
     func searchTeams(query: String) async throws -> [Team] {
         print("🔍 TeamService: Searching teams with query: '\(query)'")
         
-        let response: [TeamWithCreatorResponse] = try await supabase.database
+        let response: [TeamWithCreatorResponse] = try await supabase
             .schema(teamSchema)
             .from("teams")
             .select("""
@@ -148,7 +202,7 @@ class TeamSupabaseService: ObservableObject {
         )
         
         // Execute insert; no need to decode response – success is lack of error
-        try await supabase.database
+        try await supabase
             .schema(teamSchema)
             .from("teams")
             .insert(teamInsert)
@@ -169,7 +223,7 @@ class TeamSupabaseService: ObservableObject {
         )
         
         // Execute update; success indicated by lack of error
-        try await supabase.database
+        try await supabase
             .schema(teamSchema)
             .from("teams")
             .update(teamUpdate)
@@ -183,24 +237,16 @@ class TeamSupabaseService: ObservableObject {
     func deleteTeam(id: UUID) async throws {
         print("🔍 TeamService: Deleting team: \(id)")
         
-        // First remove all team members
-        try await supabase.database
+        // First remove all team members (project_teams not in clean-slate schema)
+        try await supabase
             .schema(teamSchema)
             .from("team_members")
             .delete()
             .eq("team_id", value: id.uuidString)
             .execute()
         
-        // Then remove all project assignments
-        try await supabase.database
-            .schema(teamSchema)
-            .from("project_teams")
-            .delete()
-            .eq("team_id", value: id.uuidString)
-            .execute()
-        
-        // Finally delete the team
-        try await supabase.database
+        // Delete the team
+        try await supabase
             .schema(teamSchema)
             .from("teams")
             .delete()
@@ -216,7 +262,7 @@ class TeamSupabaseService: ObservableObject {
     func fetchTeamMembers(for teamId: UUID) async throws -> [TeamMember] {
         print("🔍 TeamService: Fetching members for team: \(teamId)")
         
-        let response: [TeamMemberWithUserResponse] = try await supabase.database
+        let response: [TeamMemberWithUserResponse] = try await supabase
             .schema(teamSchema)
             .from("team_members")
             .select("""
@@ -225,7 +271,7 @@ class TeamSupabaseService: ObservableObject {
                 user_id,
                 role,
                 joined_at,
-                user:users!team_members_user_id_fkey(first_name, last_name, email, role)
+                user:users!team_members_user_id_fkey(first_name, last_name, email, role, avatar_url)
             """)
             .eq("team_id", value: teamId.uuidString)
             .order("joined_at", ascending: true)
@@ -253,7 +299,8 @@ class TeamSupabaseService: ObservableObject {
                 firstName: memberResponse.user?.first_name,
                 lastName: memberResponse.user?.last_name,
                 email: memberResponse.user?.email,
-                userRole: userRole
+                userRole: userRole,
+                avatarUrl: memberResponse.user?.avatar_url
             )
         }
         
@@ -274,7 +321,7 @@ class TeamSupabaseService: ObservableObject {
         )
         
         // We don't need to decode the response; the insert either succeeds or throws.
-        try await supabase.database
+        try await supabase
             .schema(teamSchema)
             .from("team_members")
             .insert(memberInsert)
@@ -289,7 +336,7 @@ class TeamSupabaseService: ObservableObject {
         
         let roleUpdate = TeamMemberRoleUpdate(role: newRole.rawValue)
         
-        _ = try await supabase.database
+        _ = try await supabase
             .schema(teamSchema)
             .from("team_members")
             .update(roleUpdate)
@@ -303,7 +350,7 @@ class TeamSupabaseService: ObservableObject {
     func removeTeamMember(memberId: UUID) async throws {
         print("🔍 TeamService: Removing member: \(memberId)")
         
-        _ = try await supabase.database
+        _ = try await supabase
             .schema(teamSchema)
             .from("team_members")
             .delete()
@@ -317,7 +364,7 @@ class TeamSupabaseService: ObservableObject {
     func fetchTeamMembershipsForUser(userId: UUID) async throws -> [TeamMember] {
         print("🔍 TeamService: Fetching team memberships for user: \(userId)")
         
-        let response: [TeamMemberResponse] = try await supabase.database
+        let response: [TeamMemberResponse] = try await supabase
             .schema(teamSchema)
             .from("team_members")
             .select("id, team_id, user_id, role, joined_at")
@@ -362,7 +409,7 @@ class TeamSupabaseService: ObservableObject {
         )
 
         // No decoding necessary – success is indicated by lack of error.
-        try await supabase.database
+        try await supabase
             .schema(teamSchema)
             .from("project_teams")
             .insert(assignmentInsert)
@@ -375,7 +422,7 @@ class TeamSupabaseService: ObservableObject {
     func removeTeamFromProject(assignmentId: UUID) async throws {
         print("🔍 TeamService: Removing team assignment: \(assignmentId)")
         
-        let _: [ProjectTeamResponse] = try await supabase.database
+        let _: [ProjectTeamResponse] = try await supabase
             .schema(teamSchema)
             .from("project_teams")
             .delete()
@@ -390,7 +437,7 @@ class TeamSupabaseService: ObservableObject {
     func fetchTeamsForProject(projectId: UUID) async throws -> [ProjectTeamAssignment] {
         print("🔍 TeamService: Fetching teams for project: \(projectId)")
         
-        let response: [ProjectTeamWithDetailsResponse] = try await supabase.database
+        let response: [ProjectTeamWithDetailsResponse] = try await supabase
             .schema(teamSchema)
             .from("project_teams")
             .select("""
@@ -448,7 +495,7 @@ class TeamSupabaseService: ObservableObject {
     func fetchProjectsForTeam(teamId: UUID) async throws -> [ProjectTeamAssignment] {
         print("🔍 TeamService: Fetching projects for team: \(teamId)")
 
-        let response: [ProjectTeamWithDetailsResponse] = try await supabase.database
+        let response: [ProjectTeamWithDetailsResponse] = try await supabase
             .schema(teamSchema)
             .from("project_teams")
             .select("""
@@ -502,233 +549,17 @@ class TeamSupabaseService: ObservableObject {
         return assignments
     }
     
-    // MARK: - Squad Management
-    
-    /// Fetch squads for a specific team
-    func fetchSquads(for teamId: UUID) async throws -> [Squad] {
-        print("🔍 TeamService: Fetching squads for team: \(teamId)")
-        
-        let response: [SquadWithDetailsResponse] = try await supabase.database
-            .schema(teamSchema)
-            .from("squads")
-            .select("""
-                id,
-                team_id,
-                name,
-                lead_id,
-                created_at,
-                created_by,
-                updated_at,
-                lead:users!squads_lead_id_fkey(first_name, last_name)
-            """)
-            .eq("team_id", value: teamId.uuidString)
-            .order("created_at", ascending: true)
-            .execute()
-            .value
-        
-        let squads = response.compactMap { squadResponse -> Squad? in
-            guard let id = UUID(uuidString: squadResponse.id),
-                  let teamId = UUID(uuidString: squadResponse.team_id),
-                  let createdBy = UUID(uuidString: squadResponse.created_by),
-                  let createdAt = iso8601Formatter.date(from: squadResponse.created_at),
-                  let updatedAt = iso8601Formatter.date(from: squadResponse.updated_at) else {
-                return nil
+    /// Fetch all projects a user is assigned to (via their team memberships)
+    func fetchProjectsForUser(userId: UUID) async throws -> [ProjectTeamAssignment] {
+        let memberships = try await fetchTeamMembershipsForUser(userId: userId)
+        var seen = Set<UUID>()
+        var result: [ProjectTeamAssignment] = []
+        for membership in memberships {
+            let assignments = try await fetchProjectsForTeam(teamId: membership.teamId)
+            for a in assignments where seen.insert(a.projectId).inserted {
+                result.append(a)
             }
-            
-            let leadId = squadResponse.lead_id.flatMap { UUID(uuidString: $0) }
-            
-            var leadName: String?
-            if let lead = squadResponse.lead {
-                if let first = lead.first_name, let last = lead.last_name {
-                    leadName = "\(first) \(last)"
-                } else if let first = lead.first_name {
-                    leadName = first
-                } else if let last = lead.last_name {
-                    leadName = last
-                }
-            }
-            
-            return Squad(
-                id: id,
-                teamId: teamId,
-                name: squadResponse.name,
-                leadId: leadId,
-                createdAt: createdAt,
-                createdBy: createdBy,
-                updatedAt: updatedAt,
-                leadName: leadName,
-                memberCount: squadResponse.member_count ?? 0
-            )
         }
-        
-        print("✅ TeamService: Successfully fetched \(squads.count) squads for team")
-        return squads
-    }
-    
-    /// Create a new squad
-    func createSquad(_ squad: Squad) async throws {
-        print("🔍 TeamService: Creating squad: \(squad.name)")
-        
-        let squadInsert = SquadInsert(
-            id: squad.id.uuidString,
-            team_id: squad.teamId.uuidString,
-            name: squad.name,
-            lead_id: squad.leadId?.uuidString,
-            created_at: iso8601Formatter.string(from: squad.createdAt),
-            created_by: squad.createdBy.uuidString,
-            updated_at: iso8601Formatter.string(from: squad.updatedAt)
-        )
-        
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squads")
-            .insert(squadInsert)
-            .execute()
-        
-        print("✅ TeamService: Successfully created squad: \(squad.name)")
-    }
-    
-    /// Update an existing squad
-    func updateSquad(_ squad: Squad) async throws {
-        print("🔍 TeamService: Updating squad: \(squad.name)")
-        
-        let squadUpdate = SquadUpdate(
-            name: squad.name,
-            lead_id: squad.leadId?.uuidString,
-            updated_at: iso8601Formatter.string(from: Date())
-        )
-        
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squads")
-            .update(squadUpdate)
-            .eq("id", value: squad.id.uuidString)
-            .execute()
-        
-        print("✅ TeamService: Successfully updated squad: \(squad.name)")
-    }
-    
-    /// Delete a squad
-    func deleteSquad(id: UUID) async throws {
-        print("🔍 TeamService: Deleting squad: \(id)")
-        
-        // First remove all squad members
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squad_members")
-            .delete()
-            .eq("squad_id", value: id.uuidString)
-            .execute()
-        
-        // Then delete the squad
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squads")
-            .delete()
-            .eq("id", value: id.uuidString)
-            .execute()
-        
-        print("✅ TeamService: Successfully deleted squad: \(id)")
-    }
-    
-    // MARK: - Squad Member Management
-    
-    /// Fetch squad members for a specific squad
-    func fetchSquadMembers(for squadId: UUID) async throws -> [SquadMember] {
-        print("🔍 TeamService: Fetching members for squad: \(squadId)")
-        
-        let response: [SquadMemberWithUserResponse] = try await supabase.database
-            .schema(teamSchema)
-            .from("squad_members")
-            .select("""
-                id,
-                squad_id,
-                user_id,
-                role,
-                joined_at,
-                user:users!squad_members_user_id_fkey(first_name, last_name, email, role)
-            """)
-            .eq("squad_id", value: squadId.uuidString)
-            .order("joined_at", ascending: true)
-            .execute()
-            .value
-        
-        let members = response.compactMap { memberResponse -> SquadMember? in
-            guard let id = UUID(uuidString: memberResponse.id),
-                  let squadId = UUID(uuidString: memberResponse.squad_id),
-                  let userId = UUID(uuidString: memberResponse.user_id),
-                  let role = SquadRole(rawValue: memberResponse.role),
-                  let joinedAt = iso8601Formatter.date(from: memberResponse.joined_at) else {
-                return nil
-            }
-            
-            let userRole = memberResponse.user?.role.flatMap { User.UserRole(rawValue: $0) }
-            
-            return SquadMember(
-                id: id,
-                squadId: squadId,
-                userId: userId,
-                role: role,
-                joinedAt: joinedAt,
-                firstName: memberResponse.user?.first_name,
-                lastName: memberResponse.user?.last_name,
-                email: memberResponse.user?.email,
-                userRole: userRole
-            )
-        }
-        
-        print("✅ TeamService: Successfully fetched \(members.count) members for squad")
-        return members
-    }
-    
-    /// Add a member to a squad
-    func addSquadMember(_ member: SquadMember) async throws {
-        print("🔍 TeamService: Adding member to squad: \(member.squadId)")
-        
-        let memberInsert = SquadMemberInsert(
-            id: member.id.uuidString,
-            squad_id: member.squadId.uuidString,
-            user_id: member.userId.uuidString,
-            role: member.role.rawValue,
-            joined_at: iso8601Formatter.string(from: member.joinedAt)
-        )
-        
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squad_members")
-            .insert(memberInsert)
-            .execute()
-        
-        print("✅ TeamService: Successfully added member to squad")
-    }
-    
-    /// Update squad member role
-    func updateSquadMemberRole(memberId: UUID, newRole: SquadRole) async throws {
-        print("🔍 TeamService: Updating squad member role: \(memberId) to \(newRole.rawValue)")
-        
-        let roleUpdate = SquadMemberRoleUpdate(role: newRole.rawValue)
-        
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squad_members")
-            .update(roleUpdate)
-            .eq("id", value: memberId.uuidString)
-            .execute()
-        
-        print("✅ TeamService: Successfully updated squad member role")
-    }
-    
-    /// Remove a member from a squad
-    func removeSquadMember(memberId: UUID) async throws {
-        print("🔍 TeamService: Removing squad member: \(memberId)")
-        
-        try await supabase.database
-            .schema(teamSchema)
-            .from("squad_members")
-            .delete()
-            .eq("id", value: memberId.uuidString)
-            .execute()
-        
-        print("✅ TeamService: Successfully removed member from squad")
+        return result.sorted { ($0.projectName ?? "") < ($1.projectName ?? "") }
     }
 } 

@@ -172,13 +172,13 @@ final class TaskParticipantsViewModel: ObservableObject {
             if let ownerId = task?.createdBy, let ownerUser = usersById[ownerId] {
                 uniqueUserIds.insert(ownerId)
                 uniqueEmails.insert(ownerUser.email.lowercased())
-                built.append(TaskParticipant(id: UUID(), userId: ownerId, displayName: ownerUser.displayName, email: ownerUser.email, avatarUrl: ownerUser.fullAvatarUrl, role: .owner))
+                built.append(TaskParticipant(id: UUID(), userId: ownerId, displayName: ownerUser.displayName, email: ownerUser.email, phoneNumber: ownerUser.phoneNumber, avatarUrl: ownerUser.fullAvatarUrl, role: .owner, managedCollaboratorPermissions: false))
             }
             if let assigneeId = task?.assignedTo, assigneeId != task?.createdBy, let assigneeUser = usersById[assigneeId] {
                 if !uniqueUserIds.contains(assigneeId) {
                     uniqueUserIds.insert(assigneeId)
                     uniqueEmails.insert(assigneeUser.email.lowercased())
-                    built.append(TaskParticipant(id: UUID(), userId: assigneeId, displayName: assigneeUser.displayName, email: assigneeUser.email, avatarUrl: assigneeUser.fullAvatarUrl, role: .editor))
+                    built.append(TaskParticipant(id: UUID(), userId: assigneeId, displayName: assigneeUser.displayName, email: assigneeUser.email, phoneNumber: assigneeUser.phoneNumber, avatarUrl: assigneeUser.fullAvatarUrl, role: .editor, managedCollaboratorPermissions: false))
                 }
             }
 
@@ -189,7 +189,19 @@ final class TaskParticipantsViewModel: ObservableObject {
                 uniqueUserIds.insert(collab.userId)
                 let emailLower = user?.email.lowercased()
                 if let e = emailLower { uniqueEmails.insert(e) }
-                built.append(TaskParticipant(id: collab.id, userId: collab.userId, displayName: user?.displayName ?? "User", email: user?.email, avatarUrl: user?.fullAvatarUrl, role: .editor))
+                built.append(TaskParticipant(
+                    id: collab.id,
+                    userId: collab.userId,
+                    displayName: user?.displayName ?? "User",
+                    email: user?.email,
+                    phoneNumber: user?.phoneNumber,
+                    avatarUrl: user?.fullAvatarUrl,
+                    role: .editor,
+                    managedCollaboratorPermissions: true,
+                    collaboratorCanEdit: collab.canEdit,
+                    collaboratorCanComplete: collab.canComplete,
+                    collaboratorCanLeave: collab.canLeave
+                ))
             }
 
             // Accepted invites by userId not yet in collaborators
@@ -200,7 +212,7 @@ final class TaskParticipantsViewModel: ObservableObject {
                 if let u = usersById[uid] {
                     uniqueUserIds.insert(uid)
                     uniqueEmails.insert(u.email.lowercased())
-                    built.append(TaskParticipant(id: UUID(), userId: uid, displayName: u.displayName, email: u.email, avatarUrl: u.fullAvatarUrl, role: .editor))
+                    built.append(TaskParticipant(id: UUID(), userId: uid, displayName: u.displayName, email: u.email, phoneNumber: u.phoneNumber, avatarUrl: u.fullAvatarUrl, role: .editor, managedCollaboratorPermissions: false))
                 }
             }
 
@@ -213,7 +225,7 @@ final class TaskParticipantsViewModel: ObservableObject {
                 if uniqueEmails.contains(lower) { continue }
                 if let user = try await SupabaseService.shared.fetchUserByEmail(email) {
                     uniqueEmails.insert(user.email.lowercased())
-                    built.append(TaskParticipant(id: UUID(), userId: user.id, displayName: user.displayName, email: user.email, avatarUrl: user.fullAvatarUrl, role: .editor))
+                    built.append(TaskParticipant(id: UUID(), userId: user.id, displayName: user.displayName, email: user.email, phoneNumber: user.phoneNumber, avatarUrl: user.fullAvatarUrl, role: .editor, managedCollaboratorPermissions: false))
                 }
             }
 
@@ -284,8 +296,40 @@ struct TaskParticipant: Identifiable, Hashable {
     let userId: UUID?
     let displayName: String
     let email: String?
+    let phoneNumber: String?
     let avatarUrl: String?
     var role: Role
+    /// True when this row maps to `api.task_collaborators` and granular toggles should sync to the backend.
+    let managedCollaboratorPermissions: Bool
+    let collaboratorCanEdit: Bool?
+    let collaboratorCanComplete: Bool?
+    let collaboratorCanLeave: Bool?
+
+    init(
+        id: UUID,
+        userId: UUID?,
+        displayName: String,
+        email: String?,
+        phoneNumber: String?,
+        avatarUrl: String?,
+        role: Role,
+        managedCollaboratorPermissions: Bool = false,
+        collaboratorCanEdit: Bool? = nil,
+        collaboratorCanComplete: Bool? = nil,
+        collaboratorCanLeave: Bool? = nil
+    ) {
+        self.id = id
+        self.userId = userId
+        self.displayName = displayName
+        self.email = email
+        self.phoneNumber = phoneNumber
+        self.avatarUrl = avatarUrl
+        self.role = role
+        self.managedCollaboratorPermissions = managedCollaboratorPermissions
+        self.collaboratorCanEdit = collaboratorCanEdit
+        self.collaboratorCanComplete = collaboratorCanComplete
+        self.collaboratorCanLeave = collaboratorCanLeave
+    }
 }
 
 struct TaskInvite: Identifiable, Hashable {

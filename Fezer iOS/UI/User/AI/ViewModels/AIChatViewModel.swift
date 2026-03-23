@@ -61,7 +61,7 @@ class AIChatViewModel: ObservableObject {
             if let selectedId,
                let updatedSelection = fetched.first(where: { $0.id == selectedId }) {
                 chat = updatedSelection
-            } else if selectedId != nil {
+            } else if selectedId != nil, messages.isEmpty {
                 chat = nil
             }
             return fetched
@@ -220,75 +220,21 @@ class AIChatViewModel: ObservableObject {
         isSending = true
         defer { isSending = false }
         do {
-            // Persist user message
+            let priorHistory = messages
+            
             let userMsg = try await chatService.sendUserMessage(chatId: chatId, content: trimmed, senderId: user.id)
             messages.append(userMsg)
             updateActiveChatPreview(content: userMsg.content, timestamp: userMsg.createdAt)
             
-            // Route: project count intent
-            if detectsProjectCount(trimmed) {
-                let count = try await chatService.countVisibleProjectsAccurate()
-                let answer = count == 1 ? "You have 1 project." : "You have \(count) projects."
-                let assistantMsg = try await chatService.sendAssistantMessage(chatId: chatId, content: answer)
-                messages.append(assistantMsg)
-                updateActiveChatPreview(content: assistantMsg.content, timestamp: assistantMsg.createdAt)
-                await refreshChats()
-                return
-            }
-            // Route: tasks assigned to me
-            if detectsMyTasks(trimmed) {
-                guard let me = AuthManager.shared.currentUser else { return }
-                let tasks = try await TaskService.shared.getMyTasks(userId: me.id, includeCompleted: false)
-                if tasks.isEmpty {
-                    let assistantMsg = try await chatService.sendAssistantMessage(chatId: chatId, content: "You have no tasks assigned to you.")
-                    messages.append(assistantMsg)
-                } else {
-                    let top = tasks.prefix(3).map { "• \($0.title)" }.joined(separator: "\n")
-                    let more = tasks.count > 3 ? "\n…and \(tasks.count - 3) more." : ""
-                    let reply = "You have \(tasks.count) assigned tasks. Top: \n\(top)\(more)"
-                    let assistantMsg = try await chatService.sendAssistantMessage(chatId: chatId, content: reply)
-                    messages.append(assistantMsg)
-                    updateActiveChatPreview(content: assistantMsg.content, timestamp: assistantMsg.createdAt)
-                }
-                await refreshChats()
-                return
-            }
-            
-            // Route: task execution via AIControlService with short chat history
-            let result = await aiControl.processPrompt(trimmed, history: messages)
+            let result = await aiControl.processPrompt(trimmed, history: priorHistory)
             let assistantMsg = try await chatService.sendAssistantMessage(chatId: chatId, content: result)
             messages.append(assistantMsg)
             updateActiveChatPreview(content: assistantMsg.content, timestamp: assistantMsg.createdAt)
-            await refreshChats()
         } catch {
             errorMessage = error.localizedDescription
         }
     }
     
-    private func detectsProjectCount(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        let patterns = [
-            "how many projects",
-            "number of projects",
-            "projects do i have",
-            "projects do we have",
-            "count my projects"
-        ]
-        return patterns.contains(where: { lower.contains($0) })
-    }
-
-    private func detectsMyTasks(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        let patterns = [
-            "assigned to me",
-            "my tasks",
-            "tasks for me",
-            "do i have a task",
-            "any tasks for me",
-            "what tasks do i have"
-        ]
-        return patterns.contains(where: { lower.contains($0) })
-    }
 }
 
 private extension AIChatViewModel {
@@ -321,7 +267,6 @@ private extension AIChatViewModel {
             lastMessageContent: content,
             lastMessageAt: timestamp
         )
-        chat = updated
         replaceChat(updated)
     }
 }

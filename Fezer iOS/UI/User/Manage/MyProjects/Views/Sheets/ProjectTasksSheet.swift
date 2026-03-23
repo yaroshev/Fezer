@@ -118,7 +118,14 @@ struct ProjectTasksSheet: View {
                         ForEach(historyTasks) { task in
                             if let user = AuthManager.shared.currentUser {
                                 NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                    TaskRowView(task: task, user: user, onTaskTap: {}, onTaskUpdate: { Task { await viewModel.refreshTasksData() } }, isTappable: false)
+                                    TaskRowView(
+                                        task: task,
+                                        user: user,
+                                        onTaskTap: {},
+                                        onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                        isTappable: false,
+                                        allowsSwipeActions: false
+                                    )
                                 }
                                 .buttonStyle(PlainButtonStyle())
                             }
@@ -131,7 +138,14 @@ struct ProjectTasksSheet: View {
                         ForEach(currentTasks) { task in
                             if let user = AuthManager.shared.currentUser {
                                 NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                    TaskRowView(task: task, user: user, onTaskTap: {}, onTaskUpdate: { Task { await viewModel.refreshTasksData() } }, isTappable: false)
+                                    TaskRowView(
+                                        task: task,
+                                        user: user,
+                                        onTaskTap: {},
+                                        onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                        isTappable: false,
+                                        allowsSwipeActions: false
+                                    )
                                 }
                                 .buttonStyle(PlainButtonStyle())
                             }
@@ -144,7 +158,14 @@ struct ProjectTasksSheet: View {
                         ForEach(upcoming) { task in
                             if let user = AuthManager.shared.currentUser {
                                 NavigationLink(destination: TaskDetailSheet(task: task)) {
-                                    TaskRowView(task: task, user: user, onTaskTap: {}, onTaskUpdate: { Task { await viewModel.refreshTasksData() } }, isTappable: false)
+                                    TaskRowView(
+                                        task: task,
+                                        user: user,
+                                        onTaskTap: {},
+                                        onTaskUpdate: { Task { await viewModel.refreshTasksData() } },
+                                        isTappable: false,
+                                        allowsSwipeActions: false
+                                    )
                                 }
                                 .buttonStyle(PlainButtonStyle())
                             }

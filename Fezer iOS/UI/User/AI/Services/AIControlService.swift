@@ -15,50 +15,47 @@ class AIControlService: ObservableObject {
     
     /// Process a user prompt with full conversation history and execute the appropriate commands
     func processPrompt(_ prompt: String, history: [ChatMessage] = []) async -> String {
-        // Heuristic quick replies (premade prompts) - only if no history
-        if history.isEmpty {
-            let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if ["hi", "hello", "hey", "yo"].contains(lower) || lower.hasPrefix("hi ") || lower.hasPrefix("hello ") {
-                return "Hi! What can I help you do today? I can create projects and tasks, assign work, and answer things like 'How many projects do I have?'."
-            }
-            if lower.contains("what can you do") || lower.contains("help") || lower == "?" {
-                return "I can: 1) create projects, 2) create/assign tasks, 3) tell you project/task stats, 4) find projects by name/address. Try: 'Create a task \"Pour concrete\" in Downtown Office and assign to John.'"
-            }
+        let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if ["hi", "hello", "hey", "yo"].contains(lower) || lower.hasPrefix("hi ") || lower.hasPrefix("hello ") {
+            return "Hi! I'm your Fezer assistant. I can create and list projects, create/assign/complete tasks, and answer questions about your work. Try: \"List my projects\" or \"Create a task 'Pour concrete' in Downtown Office and assign to John.\""
+        }
+        if lower.contains("what can you do") || lower.contains("help") || lower == "?" {
+            return "I can: **Create** projects and tasks. **List** projects and tasks (yours, by project, or all). **Assign** tasks to people. **Complete** or **update** tasks. **Delete** tasks. Try: \"List my tasks\" or \"Complete the task 'Install windows'\" or \"Create a project called New Building at 123 Main St.\""
         }
         
-        let apiKey = config.apiKey
+        guard let key = config.apiKey else {
+            return "AI unavailable: missing API key."
+        }
         
         isProcessing = true
         lastError = nil
         defer { isProcessing = false }
         
         do {
-            // If configured, try structured command parsing with full history
-            if let key = apiKey {
-                let command = try await parseCommand(from: prompt, history: history, apiKey: key)
-                if command.type == .unknown {
-                    // Answer conversationally with full history
-                    return try await respondConversationally(prompt, history: history, apiKey: key)
-                }
-                let result = try await executor.execute(command)
-                return result
-            } else {
-                // Not configured → explicit error, no canned fallback
-                return "AI unavailable: missing API key."
+            let parseResult = try await parseCommand(from: prompt, history: history, apiKey: key)
+            if parseResult.command.type == .unknown {
+                if let raw = parseResult.rawText { return raw }
+                return try await respondConversationally(prompt, history: history, apiKey: key)
             }
+            return try await executor.execute(parseResult.command)
         } catch {
-            // Parsing failed → try conversational answer with full history, else return explicit error
-            if let key = apiKey {
-                do { return try await respondConversationally(prompt, history: history, apiKey: key) } catch { /* swallow and fall through */ }
+            do {
+                return try await respondConversationally(prompt, history: history, apiKey: key)
+            } catch let fallbackError {
+                lastError = fallbackError.localizedDescription
+                return "AI error: \(fallbackError.localizedDescription)"
             }
-            lastError = error.localizedDescription
-            return "AI error: \(error.localizedDescription)"
         }
     }
     
     // MARK: - Command Parsing
     
-    private func parseCommand(from prompt: String, history: [ChatMessage] = [], apiKey: String) async throws -> AICommand {
+    private struct ParseResult {
+        let command: AICommand
+        let rawText: String?
+    }
+    
+    private func parseCommand(from prompt: String, history: [ChatMessage] = [], apiKey: String) async throws -> ParseResult {
         // Use Gemini API to parse the command
         let systemPrompt = """
         You are Fezer AI, a friendly, action-oriented assistant inside a construction management app.
@@ -68,24 +65,16 @@ class AIControlService: ObservableObject {
         
         Analyze the user's request and extract a command in JSON format with this structure:
         {
-            "type": "createProject" | "createTask" | "assignTask" | "unknown",
+            "type": "createProject" | "createTask" | "assignTask" | "listProjects" | "listTasks" | "completeTask" | "updateTask" | "deleteTask" | "unknown",
             "parameters": {
-                // For createProject:
-                "name": "project name",
-                "location": "address or location",
-                "description": "optional description"
-                
-                // For createTask:
-                "title": "task title",
-                "project": "project name" OR "projectAddress": "project address",
-                "description": "optional description",
-                "priority": "urgent" | "high" | "medium" | "low",
-                "person": "person name to assign to",
-                "dueDate": "ISO8601 date string"
-                
-                // For assignTask:
-                "task": "task title or description",
-                "person": "person name"
+                // createProject: "name", "location", "description"
+                // createTask: "title", "project" or "projectAddress", "description", "priority", "person", "dueDate"
+                // assignTask: "task", "person"
+                // listProjects: (no params)
+                // listTasks: "project" (optional), "mine" or "assignedTo": "me" (optional), "includeCompleted" (optional bool)
+                // completeTask: "task", "hoursLogged" (optional)
+                // updateTask: "task", "title", "status", "person" (optional - any to update)
+                // deleteTask: "task"
             }
         }
         
@@ -96,14 +85,14 @@ class AIControlService: ObservableObject {
         - For dates, use ISO8601 format: "2024-12-25T00:00:00Z"
         
         Examples:
-        - "Create a project called 'Downtown Office' at 123 Main St" 
-          → {"type": "createProject", "parameters": {"name": "Downtown Office", "location": "123 Main St"}}
-        - "Create a task 'Install windows' in the Downtown Office project" 
-          → {"type": "createTask", "parameters": {"title": "Install windows", "project": "Downtown Office"}}
-        - "Create a task at the project at 123 Main St to paint walls and assign it to John" 
-          → {"type": "createTask", "parameters": {"title": "paint walls", "projectAddress": "123 Main St", "person": "John"}}
-        - "Assign 'Install windows' to John Smith" 
-          → {"type": "assignTask", "parameters": {"task": "Install windows", "person": "John Smith"}}
+        - "How many projects do I have?" / "List my projects" → {"type": "listProjects", "parameters": {}}
+        - "List my tasks" / "What tasks are assigned to me?" → {"type": "listTasks", "parameters": {"mine": true}}
+        - "List tasks in Downtown Office" → {"type": "listTasks", "parameters": {"project": "Downtown Office"}}
+        - "Create a project called 'Downtown Office' at 123 Main St" → {"type": "createProject", "parameters": {"name": "Downtown Office", "location": "123 Main St"}}
+        - "Create a task 'Install windows' in Downtown Office" → {"type": "createTask", "parameters": {"title": "Install windows", "project": "Downtown Office"}}
+        - "Complete the task 'Install windows'" → {"type": "completeTask", "parameters": {"task": "Install windows"}}
+        - "Assign 'Install windows' to John Smith" → {"type": "assignTask", "parameters": {"task": "Install windows", "person": "John Smith"}}
+        - "Delete the task 'Old task'" → {"type": "deleteTask", "parameters": {"task": "Old task"}}
         
         Respond ONLY with valid JSON. No markdown, no explanations, just the JSON object.
         """
@@ -175,22 +164,23 @@ class AIControlService: ObservableObject {
               let commandDict = try? JSONSerialization.jsonObject(with: commandData) as? [String: Any],
               let typeString = commandDict["type"] as? String,
               let parameters = commandDict["parameters"] as? [String: Any] else {
-            throw AIError.invalidCommand
+            return ParseResult(command: AICommand(type: .unknown, parameters: [:]), rawText: cleanedText)
         }
         
         let commandType: AICommand.AICommandType
         switch typeString {
-        case "createProject":
-            commandType = .createProject
-        case "createTask":
-            commandType = .createTask
-        case "assignTask":
-            commandType = .assignTask
-        default:
-            commandType = .unknown
+        case "createProject": commandType = .createProject
+        case "createTask": commandType = .createTask
+        case "assignTask": commandType = .assignTask
+        case "listProjects": commandType = .listProjects
+        case "listTasks": commandType = .listTasks
+        case "completeTask": commandType = .completeTask
+        case "updateTask": commandType = .updateTask
+        case "deleteTask": commandType = .deleteTask
+        default: commandType = .unknown
         }
         
-        return AICommand(type: commandType, parameters: parameters)
+        return ParseResult(command: AICommand(type: commandType, parameters: parameters), rawText: cleanedText)
     }
 
     // MARK: - Conversational fallback

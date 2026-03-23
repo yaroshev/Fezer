@@ -14,7 +14,7 @@ class ProjectSupabaseService {
         let response = try await supabase
             .from("projects")
             .select("""
-                id, name, description, location, assigned_manager_id, is_active, created_at,
+                id, name, description, location, assigned_manager_id, company_id, is_active, created_at,
                 manager:assigned_manager_id(first_name, last_name)
             """)
             .eq("id", value: id.uuidString)
@@ -28,6 +28,7 @@ class ProjectSupabaseService {
                 let createdAt = ISO8601DateFormatter().date(from: record.created_at)
             else { return nil }
             let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+            let companyId = record.company_id.flatMap { UUID(uuidString: $0) }
             let managerName = record.manager.flatMap { manager in
                 let first = manager.first_name ?? ""
                 let last = manager.last_name ?? ""
@@ -40,6 +41,7 @@ class ProjectSupabaseService {
                 description: record.description,
                 location: record.location,
                 assignedManagerId: assignedManagerId,
+                companyId: companyId,
                 isActive: record.is_active,
                 createdAt: createdAt,
                 updatedAt: nil,
@@ -53,12 +55,14 @@ class ProjectSupabaseService {
                 let createdAt = ISO8601DateFormatter().date(from: record.created_at)
             else { return nil }
             let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+            let companyId = record.company_id.flatMap { UUID(uuidString: $0) }
             return Project(
                 id: pid,
                 name: record.name,
                 description: record.description,
                 location: record.location,
                 assignedManagerId: assignedManagerId,
+                companyId: companyId,
                 isActive: record.is_active,
                 createdAt: createdAt,
                 updatedAt: nil
@@ -72,12 +76,11 @@ class ProjectSupabaseService {
     func fetchProjects(includeInactive: Bool = false) async throws -> [Project] {
         print("Fetching projects (includeInactive: \(includeInactive))")
         
-        // Fetch projects with manager information
         let response = if !includeInactive {
             try await supabase
                 .from("projects")
                 .select("""
-                    id, name, description, location, assigned_manager_id, is_active, created_at,
+                    id, name, description, location, assigned_manager_id, company_id, is_active, created_at,
                     manager:assigned_manager_id(first_name, last_name)
                 """)
                 .eq("is_active", value: true)
@@ -87,14 +90,13 @@ class ProjectSupabaseService {
             try await supabase
                 .from("projects")
                 .select("""
-                    id, name, description, location, assigned_manager_id, is_active, created_at,
+                    id, name, description, location, assigned_manager_id, company_id, is_active, created_at,
                     manager:assigned_manager_id(first_name, last_name)
                 """)
                 .order("created_at", ascending: false)
                 .execute()
         }
         
-        // Try to decode with manager info first, fallback to basic response
         if let projectRecords = try? JSONDecoder().decode([ProjectWithManagerResponse].self, from: response.data) {
             return projectRecords.compactMap { record in
                 guard 
@@ -105,6 +107,7 @@ class ProjectSupabaseService {
                 }
                 
                 let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+                let companyId = record.company_id.flatMap { UUID(uuidString: $0) }
                 let managerName = record.manager.flatMap { manager in
                     let firstName = manager.first_name ?? ""
                     let lastName = manager.last_name ?? ""
@@ -117,6 +120,7 @@ class ProjectSupabaseService {
                     description: record.description,
                     location: record.location,
                     assignedManagerId: assignedManagerId,
+                    companyId: companyId,
                     isActive: record.is_active,
                     createdAt: createdAt,
                     updatedAt: nil,
@@ -124,7 +128,6 @@ class ProjectSupabaseService {
                 )
             }
         } else if let projectRecords = try? JSONDecoder().decode([ProjectResponse].self, from: response.data) {
-            // Fallback to basic response without manager info
             return projectRecords.compactMap { record in
                 guard 
                     let id = UUID(uuidString: record.id),
@@ -134,6 +137,7 @@ class ProjectSupabaseService {
                 }
                 
                 let assignedManagerId = record.assigned_manager_id.flatMap { UUID(uuidString: $0) }
+                let companyId = record.company_id.flatMap { UUID(uuidString: $0) }
                 
                 return Project(
                     id: id,
@@ -141,6 +145,7 @@ class ProjectSupabaseService {
                     description: record.description,
                     location: record.location,
                     assignedManagerId: assignedManagerId,
+                    companyId: companyId,
                     isActive: record.is_active,
                     createdAt: createdAt,
                     updatedAt: nil
@@ -162,6 +167,7 @@ class ProjectSupabaseService {
             description: project.description,
             location: project.location,
             assigned_manager_id: project.assignedManagerId?.uuidString,
+            company_id: project.companyId?.uuidString,
             is_active: project.isActive,
             created_at: ISO8601DateFormatter().string(from: project.createdAt)
         )
@@ -183,6 +189,7 @@ class ProjectSupabaseService {
             description: project.description,
             location: project.location,
             assignedManagerId: project.assignedManagerId,
+            companyId: project.companyId,
             isActive: project.isActive
         )
         
@@ -272,11 +279,14 @@ class ProjectSupabaseService {
                 return nil
             }
             
+            let companyId = record.company_id.flatMap { UUID(uuidString: $0) }
+            
             return Project(
                 id: id,
                 name: record.name,
                 description: record.description,
                 location: record.location,
+                companyId: companyId,
                 isActive: record.is_active,
                 createdAt: createdAt,
                 updatedAt: nil

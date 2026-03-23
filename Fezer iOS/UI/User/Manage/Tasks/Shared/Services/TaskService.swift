@@ -293,9 +293,13 @@ class TaskService: ObservableObject {
                 title: task.title,
                 description: task.description,
                 categoryId: task.categoryId,
+                projectId: task.projectId,
+                companyId: task.companyId,
+                locationId: task.locationId,
                 priority: task.priority,
                 status: task.status,
                 assignedTo: task.assignedTo,
+                startDate: task.startDate,
                 dueDate: task.dueDate,
                 completedAt: task.completedAt,
                 estimatedHours: task.estimatedHours,
@@ -330,12 +334,18 @@ class TaskService: ObservableObject {
         }
     }
     
-    /// Delete a task
+    /// Delete a task and all its descendants recursively
     func deleteTask(id: UUID) async throws {
         print("TaskService: Deleting task: \(id)")
         
         do {
-            // First, delete related task updates, attachments, and checklist items
+            // Recursively delete all child tasks first
+            let children = try await fetchChildTasks(parentId: id)
+            for child in children {
+                try await deleteTask(id: child.id)
+            }
+
+            // Delete related data for this task
             async let deleteUpdates = supabase
                 .from("task_updates")
                 .delete()
@@ -354,12 +364,10 @@ class TaskService: ObservableObject {
                 .eq("task_id", value: id.uuidString)
                 .execute()
             
-            // Wait for all deletions to complete
             let _ = try await deleteUpdates
             let _ = try await deleteAttachments  
             let _ = try await deleteChecklistItems
             
-            // Finally, delete the task itself
             let _ = try await supabase
                 .from("tasks")
                 .delete()
@@ -380,7 +388,7 @@ class TaskService: ObservableObject {
         
         do {
             let taskUpdate = TaskUpdateData(
-                status: .active, assignedTo: userId // Automatically move to active when assigned
+                status: .active, assignedTo: userId
             )
             
             let _ = try await supabase
@@ -393,6 +401,60 @@ class TaskService: ObservableObject {
             
         } catch {
             print("❌ TaskService: Error assigning task: \(error)")
+            throw TaskError.updateFailed(error.localizedDescription)
+        }
+    }
+    
+    /// Unassign current user from a task (leave)
+    func unassignTask(taskId: UUID) async throws {
+        print("TaskService: Unassigning task \(taskId)")
+        
+        struct UnassignPayload: Codable {
+            let assigned_to: String?
+            let status: String
+            let updated_at: String
+        }
+        
+        let payload = UnassignPayload(
+            assigned_to: nil,
+            status: FezerTaskStatus.upcoming.legacyValue,
+            updated_at: ISO8601DateFormatter().string(from: Date())
+        )
+        
+        do {
+            let _ = try await supabase
+                .from("tasks")
+                .update(payload)
+                .eq("id", value: taskId.uuidString)
+                .execute()
+            
+            print("✅ TaskService: Unassigned task successfully")
+        } catch {
+            print("❌ TaskService: Error unassigning task: \(error)")
+            throw TaskError.updateFailed(error.localizedDescription)
+        }
+    }
+    
+    /// Update assignee permissions for a task
+    func updateTaskPermissions(taskId: UUID, canEdit: Bool, canComplete: Bool, canLeave: Bool) async throws {
+        print("TaskService: Updating permissions for task \(taskId)")
+        
+        let update = TaskUpdateData(
+            assigneeCanEdit: canEdit,
+            assigneeCanComplete: canComplete,
+            assigneeCanLeave: canLeave
+        )
+        
+        do {
+            let _ = try await supabase
+                .from("tasks")
+                .update(update)
+                .eq("id", value: taskId.uuidString)
+                .execute()
+            
+            print("✅ TaskService: Updated task permissions successfully")
+        } catch {
+            print("❌ TaskService: Error updating task permissions: \(error)")
             throw TaskError.updateFailed(error.localizedDescription)
         }
     }
@@ -545,6 +607,15 @@ class TaskService: ObservableObject {
 
     func setTaskPriority(taskId: UUID, priority: FezerTaskPriority) async throws {
         let update = TaskUpdateData(priority: priority)
+        let _ = try await supabase
+            .from("tasks")
+            .update(update)
+            .eq("id", value: taskId.uuidString)
+            .execute()
+    }
+
+    func setTaskProject(taskId: UUID, projectId: UUID?) async throws {
+        let update = TaskUpdateData(projectId: projectId)
         let _ = try await supabase
             .from("tasks")
             .update(update)
@@ -752,6 +823,27 @@ class TaskService: ObservableObject {
         )
     }
     
+    /// Fetch tasks assigned to any of the given users (e.g. team members). Excludes completed by default.
+    func fetchTasksAssignedToUsers(_ userIds: [UUID], includeCompleted: Bool = false) async throws -> [TaskDetailed] {
+        guard !userIds.isEmpty else { return [] }
+        let ids = userIds.map { $0.uuidString }
+        var queryBuilder = supabase
+            .from("tasks_detailed")
+            .select("*")
+            .eq("is_active", value: true)
+            .in("assigned_to", value: ids)
+        if !includeCompleted {
+            queryBuilder = queryBuilder.neq("status", value: FezerTaskStatus.completed.rawValue)
+        }
+        let response = try await queryBuilder
+            .order("priority", ascending: false)
+            .order("due_date", ascending: true)
+            .order("created_at", ascending: false)
+            .execute()
+        let taskResponses = try JSONDecoder().decode([TaskDetailedResponse].self, from: response.data)
+        return taskResponses.compactMap { TaskDetailed.fromResponse($0) }
+    }
+
     /// Get tasks by status
     func getTasksByStatus(_ status: FezerTaskStatus, projectId: UUID? = nil) async throws -> [TaskDetailed] {
         print("TaskService: Fetching tasks with status: \(status.displayName)")
@@ -776,7 +868,42 @@ class TaskService: ObservableObject {
             includeCompleted: true
         )
     }
+    
+    /// Get all tasks assigned to a user across all projects
+    func getTasksForUserAllProjects(userId: UUID, includeCompleted: Bool = true) async throws -> [TaskDetailed] {
+        print("TaskService: Fetching all tasks for user \(userId)")
+        return try await fetchTasks(
+            projectId: nil,
+            assignedTo: userId,
+            status: nil,
+            priority: nil,
+            categoryId: nil,
+            includeCompleted: includeCompleted
+        )
+    }
 
+    // MARK: - Sub-tasks (parent/child hierarchy)
+    
+    /// Fetch child tasks for a parent task
+    func fetchChildTasks(parentId: UUID) async throws -> [TaskDetailed] {
+        let response = try await supabase
+            .from("tasks_detailed")
+            .select("*")
+            .eq("is_active", value: true)
+            .eq("parent_task_id", value: parentId.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+        let taskResponses = try JSONDecoder().decode([TaskDetailedResponse].self, from: response.data)
+        return taskResponses.compactMap { TaskDetailed.fromResponse($0) }
+    }
+    
+    /// Count of completed vs total child tasks for a parent
+    func fetchChildTaskProgress(parentId: UUID) async throws -> (completed: Int, total: Int) {
+        let children = try await fetchChildTasks(parentId: parentId)
+        let completed = children.filter { $0.status == .completed }.count
+        return (completed, children.count)
+    }
+    
     // MARK: - Task Checklist Items
     
     /// Fetch checklist items for a task
@@ -801,6 +928,7 @@ class TaskService: ObservableObject {
                 
                 let completedBy = item.completed_by.flatMap { UUID(uuidString: $0) }
                 let completedAt = item.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+                let assignedTo = item.owner_id.flatMap { UUID(uuidString: $0) }
                 
                 return TaskChecklistItem(
                     id: id,
@@ -809,7 +937,9 @@ class TaskService: ObservableObject {
                     isCompleted: item.is_completed,
                     completedBy: completedBy,
                     completedAt: completedAt,
+                    assignedTo: assignedTo,
                     sortOrder: item.sort_order,
+                    comment: item.comment,
                     createdAt: createdAt
                 )
             }
@@ -854,6 +984,7 @@ class TaskService: ObservableObject {
             
             let completedBy = itemResponse.completed_by.flatMap { UUID(uuidString: $0) }
             let completedAt = itemResponse.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+            let assignedTo = itemResponse.owner_id.flatMap { UUID(uuidString: $0) }
             
             let createdItem = TaskChecklistItem(
                 id: id,
@@ -862,7 +993,9 @@ class TaskService: ObservableObject {
                 isCompleted: itemResponse.is_completed,
                 completedBy: completedBy,
                 completedAt: completedAt,
+                assignedTo: assignedTo,
                 sortOrder: itemResponse.sort_order,
+                comment: itemResponse.comment,
                 createdAt: createdAt
             )
             
@@ -872,6 +1005,49 @@ class TaskService: ObservableObject {
         } catch {
             print("❌ TaskService: Error adding checklist item: \(error)")
             throw TaskError.createFailed(error.localizedDescription)
+        }
+    }
+    
+    /// Batch-add checklist items in a single request
+    func addChecklistItems(_ items: [TaskChecklistItem]) async throws -> [TaskChecklistItem] {
+        guard !items.isEmpty else { return [] }
+        
+        let inserts = items.map { item in
+            FezerTaskChecklistItemInsert(
+                id: item.id.uuidString,
+                task_id: item.taskId.uuidString,
+                item_text: item.itemText,
+                is_completed: item.isCompleted,
+                sort_order: item.sortOrder,
+                created_at: iso8601Formatter.string(from: item.createdAt)
+            )
+        }
+        
+        let response = try await supabase
+            .from("task_checklist_items")
+            .insert(inserts)
+            .select()
+            .execute()
+        
+        let rows = try JSONDecoder().decode([FezerTaskChecklistItemResponse].self, from: response.data)
+        let isoFormatter = ISO8601DateFormatter()
+        
+        return rows.compactMap { r in
+            guard let id = UUID(uuidString: r.id),
+                  let taskId = UUID(uuidString: r.task_id),
+                  let createdAt = isoFormatter.date(from: r.created_at) else { return nil }
+            return TaskChecklistItem(
+                id: id,
+                taskId: taskId,
+                itemText: r.item_text,
+                isCompleted: r.is_completed,
+                completedBy: r.completed_by.flatMap { UUID(uuidString: $0) },
+                completedAt: r.completed_at.flatMap { isoFormatter.date(from: $0) },
+                assignedTo: r.owner_id.flatMap { UUID(uuidString: $0) },
+                sortOrder: r.sort_order,
+                comment: r.comment,
+                createdAt: createdAt
+            )
         }
     }
     
@@ -905,6 +1081,7 @@ class TaskService: ObservableObject {
             
             let completedByUser = itemResponse.completed_by.flatMap { UUID(uuidString: $0) }
             let completedAt = itemResponse.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+            let assignedTo = itemResponse.owner_id.flatMap { UUID(uuidString: $0) }
             
             let updatedItem = TaskChecklistItem(
                 id: id,
@@ -913,7 +1090,9 @@ class TaskService: ObservableObject {
                 isCompleted: itemResponse.is_completed,
                 completedBy: completedByUser,
                 completedAt: completedAt,
+                assignedTo: assignedTo,
                 sortOrder: itemResponse.sort_order,
+                comment: itemResponse.comment,
                 createdAt: createdAt
             )
             
@@ -926,6 +1105,255 @@ class TaskService: ObservableObject {
         }
     }
     
+    /// Update checklist item text
+    func updateChecklistItem(_ item: TaskChecklistItem, itemText: String) async throws -> TaskChecklistItem {
+        let updateData = FezerTaskChecklistItemTextUpdate(item_text: itemText)
+        let response = try await supabase
+            .from("task_checklist_items")
+            .update(updateData)
+            .eq("id", value: item.id.uuidString)
+            .select()
+            .single()
+            .execute()
+        let itemResponse = try JSONDecoder().decode(FezerTaskChecklistItemResponse.self, from: response.data)
+        guard let id = UUID(uuidString: itemResponse.id),
+              let taskId = UUID(uuidString: itemResponse.task_id),
+              let createdAt = ISO8601DateFormatter().date(from: itemResponse.created_at) else {
+            throw TaskError.invalidData
+        }
+        let completedBy = itemResponse.completed_by.flatMap { UUID(uuidString: $0) }
+        let completedAt = itemResponse.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+        let assignedTo = itemResponse.owner_id.flatMap { UUID(uuidString: $0) }
+        return TaskChecklistItem(
+            id: id,
+            taskId: taskId,
+            itemText: itemResponse.item_text,
+            isCompleted: itemResponse.is_completed,
+            completedBy: completedBy,
+            completedAt: completedAt,
+            assignedTo: assignedTo,
+            sortOrder: itemResponse.sort_order,
+            comment: itemResponse.comment,
+            createdAt: createdAt
+        )
+    }
+    
+    /// Assign checklist item to a user
+    func assignChecklistItem(_ item: TaskChecklistItem, to userId: UUID?) async throws -> TaskChecklistItem {
+        let updateData = FezerTaskChecklistItemAssignUpdate(owner_id: userId?.uuidString)
+        let response = try await supabase
+            .from("task_checklist_items")
+            .update(updateData)
+            .eq("id", value: item.id.uuidString)
+            .select()
+            .single()
+            .execute()
+        let itemResponse = try JSONDecoder().decode(FezerTaskChecklistItemResponse.self, from: response.data)
+        guard let id = UUID(uuidString: itemResponse.id),
+              let taskId = UUID(uuidString: itemResponse.task_id),
+              let createdAt = ISO8601DateFormatter().date(from: itemResponse.created_at) else {
+            throw TaskError.invalidData
+        }
+        let completedBy = itemResponse.completed_by.flatMap { UUID(uuidString: $0) }
+        let completedAt = itemResponse.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+        let assignedTo = itemResponse.owner_id.flatMap { UUID(uuidString: $0) }
+        return TaskChecklistItem(
+            id: id,
+            taskId: taskId,
+            itemText: itemResponse.item_text,
+            isCompleted: itemResponse.is_completed,
+            completedBy: completedBy,
+            completedAt: completedAt,
+            assignedTo: assignedTo,
+            sortOrder: itemResponse.sort_order,
+            comment: itemResponse.comment,
+            createdAt: createdAt
+        )
+    }
+    
+    /// Update checklist item comment
+    func updateChecklistItemComment(_ item: TaskChecklistItem, comment: String?) async throws -> TaskChecklistItem {
+        let updateData = FezerTaskChecklistItemCommentUpdate(comment: comment)
+        let response = try await supabase
+            .from("task_checklist_items")
+            .update(updateData)
+            .eq("id", value: item.id.uuidString)
+            .select()
+            .single()
+            .execute()
+        let itemResponse = try JSONDecoder().decode(FezerTaskChecklistItemResponse.self, from: response.data)
+        guard let id = UUID(uuidString: itemResponse.id),
+              let taskId = UUID(uuidString: itemResponse.task_id),
+              let createdAt = ISO8601DateFormatter().date(from: itemResponse.created_at) else {
+            throw TaskError.invalidData
+        }
+        let completedBy = itemResponse.completed_by.flatMap { UUID(uuidString: $0) }
+        let completedAt = itemResponse.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+        let assignedTo = itemResponse.owner_id.flatMap { UUID(uuidString: $0) }
+        return TaskChecklistItem(
+            id: id,
+            taskId: taskId,
+            itemText: itemResponse.item_text,
+            isCompleted: itemResponse.is_completed,
+            completedBy: completedBy,
+            completedAt: completedAt,
+            assignedTo: assignedTo,
+            sortOrder: itemResponse.sort_order,
+            comment: itemResponse.comment,
+            createdAt: createdAt
+        )
+    }
+
+    /// Delete checklist item (and its attachments from storage)
+    func deleteChecklistItem(_ item: TaskChecklistItem) async throws {
+        let attachments = try await fetchChecklistItemAttachments(for: item.id)
+        for att in attachments {
+            try? await deleteChecklistItemAttachment(att)
+        }
+        try await supabase
+            .from("task_checklist_items")
+            .delete()
+            .eq("id", value: item.id.uuidString)
+            .execute()
+    }
+
+    // MARK: - Checklist Item Attachments
+
+    func fetchChecklistItemAttachments(for checklistItemId: UUID) async throws -> [TaskChecklistItemAttachment] {
+        let response = try await supabase
+            .from("task_checklist_item_attachments")
+            .select("*")
+            .eq("checklist_item_id", value: checklistItemId.uuidString)
+            .order("created_at", ascending: true)
+            .execute()
+        let rows = try JSONDecoder().decode([FezerTaskChecklistItemAttachmentResponse].self, from: response.data)
+        let isoFormatter = ISO8601DateFormatter()
+        return rows.compactMap { r in
+            guard let id = UUID(uuidString: r.id),
+                  let checklistItemId = UUID(uuidString: r.checklist_item_id),
+                  let createdAt = isoFormatter.date(from: r.created_at) else { return nil }
+            return TaskChecklistItemAttachment(
+                id: id,
+                checklistItemId: checklistItemId,
+                fileName: r.file_name,
+                filePath: r.file_path,
+                fileType: r.file_type,
+                fileSize: r.file_size,
+                uploadedBy: r.uploaded_by.flatMap { UUID(uuidString: $0) },
+                createdAt: createdAt
+            )
+        }
+    }
+
+    func uploadChecklistItemAttachment(
+        checklistItemId: UUID,
+        fileData: Data,
+        fileName: String,
+        fileType: String
+    ) async throws -> TaskChecklistItemAttachment {
+        guard let session = try? await SupabaseService.shared.getCurrentSession(),
+              let authUserId = UUID(uuidString: session.user.id.uuidString) else {
+            throw TaskError.unauthorized
+        }
+        let safeFileName = fileName.replacingOccurrences(of: "/", with: "_")
+        let uniqueFileName = "\(UUID().uuidString)_\(safeFileName)"
+        let filePath = "task_checklist_items/\(checklistItemId.uuidString)/\(uniqueFileName)"
+        let storage = SupabaseService.shared.supabaseClient.storage
+        let _ = try await storage
+            .from("task-attachments")
+            .upload(path: filePath, file: fileData, options: FileOptions(upsert: false))
+        let attachment = TaskChecklistItemAttachment(
+            checklistItemId: checklistItemId,
+            fileName: safeFileName,
+            filePath: filePath,
+            fileType: fileType,
+            fileSize: Int64(fileData.count),
+            uploadedBy: authUserId
+        )
+        struct ChecklistItemAttachmentInsert: Encodable {
+            let id: String
+            let checklist_item_id: String
+            let file_name: String
+            let file_path: String
+            let file_type: String
+            let file_size: Int64
+            let uploaded_by: String
+            let created_at: String
+        }
+        let insert = ChecklistItemAttachmentInsert(
+            id: attachment.id.uuidString,
+            checklist_item_id: checklistItemId.uuidString,
+            file_name: attachment.fileName,
+            file_path: attachment.filePath,
+            file_type: attachment.fileType,
+            file_size: attachment.fileSize,
+            uploaded_by: authUserId.uuidString,
+            created_at: iso8601Formatter.string(from: attachment.createdAt)
+        )
+        let response = try await supabase
+            .from("task_checklist_item_attachments")
+            .insert(insert)
+            .select()
+            .single()
+            .execute()
+        let r = try JSONDecoder().decode(FezerTaskChecklistItemAttachmentResponse.self, from: response.data)
+        guard let id = UUID(uuidString: r.id),
+              let cid = UUID(uuidString: r.checklist_item_id),
+              let createdAt = ISO8601DateFormatter().date(from: r.created_at) else {
+            throw TaskError.invalidData
+        }
+        return TaskChecklistItemAttachment(
+            id: id,
+            checklistItemId: cid,
+            fileName: r.file_name,
+            filePath: r.file_path,
+            fileType: r.file_type,
+            fileSize: r.file_size,
+            uploadedBy: r.uploaded_by.flatMap { UUID(uuidString: $0) },
+            createdAt: createdAt
+        )
+    }
+
+    func deleteChecklistItemAttachment(_ attachment: TaskChecklistItemAttachment) async throws {
+        let storage = SupabaseService.shared.supabaseClient.storage
+        _ = try? await storage
+            .from("task-attachments")
+            .remove(paths: [attachment.filePath])
+        try await supabase
+            .from("task_checklist_item_attachments")
+            .delete()
+            .eq("id", value: attachment.id.uuidString)
+            .execute()
+    }
+
+    // MARK: - Bulk Checklist Operations
+
+    func deleteChecklistItems(ids: [UUID]) async throws {
+        guard !ids.isEmpty else { return }
+        let idStrings = ids.map { $0.uuidString }
+        try await supabase
+            .from("task_checklist_items")
+            .delete()
+            .in("id", value: idStrings)
+            .execute()
+    }
+
+    func setChecklistItemsCompletion(ids: [UUID], completed: Bool, completedBy: UUID) async throws {
+        guard !ids.isEmpty else { return }
+        let idStrings = ids.map { $0.uuidString }
+        let now = iso8601Formatter.string(from: Date())
+        let updateData = FezerTaskChecklistItemUpdate(
+            is_completed: completed,
+            completed_by: completed ? completedBy.uuidString : nil,
+            completed_at: completed ? now : nil
+        )
+        try await supabase
+            .from("task_checklist_items")
+            .update(updateData)
+            .in("id", value: idStrings)
+            .execute()
+    }
+
     /// Upload a file/image as a task attachment
     struct TaskAttachmentInsert: Encodable {
         let id: String
@@ -1305,6 +1733,21 @@ class TaskShareService {
         let _ = try await supabase
             .from("task_collaborators")
             .delete()
+            .eq("id", value: collaboratorId.uuidString)
+            .execute()
+    }
+
+    /// Updates `can_edit` / `can_complete` / `can_leave` for one collaborator row (see migration `task_collaborators_permissions`).
+    func updateCollaboratorPermissions(collaboratorId: UUID, canEdit: Bool, canComplete: Bool, canLeave: Bool) async throws {
+        struct Patch: Encodable {
+            let can_edit: Bool
+            let can_complete: Bool
+            let can_leave: Bool
+        }
+        let patch = Patch(can_edit: canEdit, can_complete: canComplete, can_leave: canLeave)
+        let _ = try await supabase
+            .from("task_collaborators")
+            .update(patch)
             .eq("id", value: collaboratorId.uuidString)
             .execute()
     }

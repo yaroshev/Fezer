@@ -1,0 +1,65 @@
+default_platform(:android)
+
+platform :android do
+  desc "Build release AAB"
+  lane :build do
+    gradle(
+      project_dir: ".",
+      task: "bundle",
+      build_type: "Release",
+    )
+  end
+
+  desc "Upload latest AAB to Play Store (closed testing / alpha)"
+  lane :deploy_closed do
+    supply(
+      aab: "app/build/outputs/bundle/release/app-release.aab",
+      track: "alpha",
+      json_key: File.expand_path("../fezer-471501-6aa04e649c11.json", __dir__),
+      release_status: "draft",
+      track_promote_release_status: "draft",
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Upload AAB to Play Store (internal track - works for draft apps)"
+  lane :deploy_internal do
+    supply(
+      aab: "app/build/outputs/bundle/release/app-release.aab",
+      track: "internal",
+      json_key: File.expand_path("../fezer-471501-6aa04e649c11.json", __dir__),
+      release_status: "draft",
+      track_promote_release_status: "draft",
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Upload AAB to Play Store (production)"
+  lane :deploy do
+    supply(
+      aab: "app/build/outputs/bundle/release/app-release.aab",
+      track: "production",
+      json_key: File.expand_path("../fezer-471501-6aa04e649c11.json", __dir__),
+      release_status: "draft",
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+    )
+  end
+
+  desc "Build and deploy to internal track"
+  lane :release_internal do
+    build
+    deploy_internal
+  end
+
+  desc "Build and deploy to production"
+  lane :release do
+    build
+    deploy
+  end
+end

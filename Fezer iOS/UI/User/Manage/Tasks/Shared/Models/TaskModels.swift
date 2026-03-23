@@ -53,11 +53,15 @@ struct FezerTask: Identifiable, Codable, Hashable {
     var description: String?
     var categoryId: UUID?
     var projectId: UUID?
+    var parentTaskId: UUID?
+    var companyId: UUID?
+    var locationId: UUID?
     var priority: FezerTaskPriority
     var status: FezerTaskStatus
     var assignedTo: UUID?
     var assignedTeams: [UUID]
     let createdBy: UUID
+    var startDate: Date?
     var dueDate: Date?
     var completedAt: Date?
     var estimatedHours: Double?
@@ -72,6 +76,14 @@ struct FezerTask: Identifiable, Codable, Hashable {
     let createdAt: Date
     var updatedAt: Date?
     var isActive: Bool
+    
+    var isParentTask: Bool { parentTaskId == nil }
+    var isPersonal: Bool { companyId == nil }
+    
+    // Assignee permissions (set by task creator)
+    var assigneeCanEdit: Bool
+    var assigneeCanComplete: Bool
+    var assigneeCanLeave: Bool
     
     // Additional computed properties
     var isOverdue: Bool {
@@ -113,11 +125,15 @@ struct FezerTask: Identifiable, Codable, Hashable {
         description: String? = nil,
         categoryId: UUID? = nil,
         projectId: UUID? = nil,
+        parentTaskId: UUID? = nil,
+        companyId: UUID? = nil,
+        locationId: UUID? = nil,
         priority: FezerTaskPriority = .medium,
         status: FezerTaskStatus = .upcoming,
         assignedTo: UUID? = nil,
         assignedTeams: [UUID] = [],
         createdBy: UUID,
+        startDate: Date? = nil,
         dueDate: Date? = nil,
         completedAt: Date? = nil,
         estimatedHours: Double? = nil,
@@ -131,18 +147,25 @@ struct FezerTask: Identifiable, Codable, Hashable {
         templateId: UUID? = nil,
         createdAt: Date = Date(),
         updatedAt: Date? = nil,
-        isActive: Bool = true
+        isActive: Bool = true,
+        assigneeCanEdit: Bool = false,
+        assigneeCanComplete: Bool = true,
+        assigneeCanLeave: Bool = false
     ) {
         self.id = id
         self.title = title
         self.description = description
         self.categoryId = categoryId
         self.projectId = projectId
+        self.parentTaskId = parentTaskId
+        self.companyId = companyId
+        self.locationId = locationId
         self.priority = priority
         self.status = status
         self.assignedTo = assignedTo
         self.assignedTeams = assignedTeams
         self.createdBy = createdBy
+        self.startDate = startDate
         self.dueDate = dueDate
         self.completedAt = completedAt
         self.estimatedHours = estimatedHours
@@ -157,6 +180,9 @@ struct FezerTask: Identifiable, Codable, Hashable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.isActive = isActive
+        self.assigneeCanEdit = assigneeCanEdit
+        self.assigneeCanComplete = assigneeCanComplete
+        self.assigneeCanLeave = assigneeCanLeave
     }
 }
 
@@ -166,6 +192,7 @@ enum FezerTaskPriority: String, Codable, CaseIterable {
     case medium = "medium"
     case high = "high"
     case urgent = "urgent"
+    case extreme = "extreme"
     
     var displayName: String {
         switch self {
@@ -177,6 +204,8 @@ enum FezerTaskPriority: String, Codable, CaseIterable {
             return "High"
         case .urgent:
             return "Urgent"
+        case .extreme:
+            return "Extreme"
         }
     }
     
@@ -190,11 +219,14 @@ enum FezerTaskPriority: String, Codable, CaseIterable {
             return "orange"
         case .urgent:
             return "red"
+        case .extreme:
+            return "red"
         }
     }
     
     var sortOrder: Int {
         switch self {
+        case .extreme: return 5
         case .urgent: return 4
         case .high: return 3
         case .medium: return 2
@@ -338,6 +370,7 @@ enum FezerTaskUpdateType: String, Codable, CaseIterable {
     case photo = "photo"
     case completion = "completion"
     case issue = "issue"
+    case workSession = "work_session"
     
     var displayName: String {
         switch self {
@@ -355,6 +388,8 @@ enum FezerTaskUpdateType: String, Codable, CaseIterable {
             return "Completed"
         case .issue:
             return "Issue"
+        case .workSession:
+            return "Work Session"
         }
     }
     
@@ -374,6 +409,8 @@ enum FezerTaskUpdateType: String, Codable, CaseIterable {
             return "checkmark.circle"
         case .issue:
             return "exclamationmark.circle"
+        case .workSession:
+            return "timer"
         }
     }
 }
@@ -428,7 +465,9 @@ struct TaskChecklistItem: Identifiable, Codable, Hashable {
     var isCompleted: Bool
     var completedBy: UUID?
     var completedAt: Date?
+    var assignedTo: UUID?
     var sortOrder: Int
+    var comment: String?
     let createdAt: Date
     
     init(
@@ -438,7 +477,9 @@ struct TaskChecklistItem: Identifiable, Codable, Hashable {
         isCompleted: Bool = false,
         completedBy: UUID? = nil,
         completedAt: Date? = nil,
+        assignedTo: UUID? = nil,
         sortOrder: Int = 0,
+        comment: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -447,7 +488,48 @@ struct TaskChecklistItem: Identifiable, Codable, Hashable {
         self.isCompleted = isCompleted
         self.completedBy = completedBy
         self.completedAt = completedAt
+        self.assignedTo = assignedTo
         self.sortOrder = sortOrder
+        self.comment = comment
+        self.createdAt = createdAt
+    }
+}
+
+// MARK: - Task Checklist Item Attachment Model
+struct TaskChecklistItemAttachment: Identifiable, Codable, Hashable {
+    let id: UUID
+    let checklistItemId: UUID
+    var fileName: String
+    var filePath: String
+    var fileType: String
+    var fileSize: Int64
+    let uploadedBy: UUID?
+    let createdAt: Date
+    
+    var displayFileSize: String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useMB, .useKB, .useBytes]
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: fileSize)
+    }
+    
+    init(
+        id: UUID = UUID(),
+        checklistItemId: UUID,
+        fileName: String,
+        filePath: String,
+        fileType: String,
+        fileSize: Int64,
+        uploadedBy: UUID? = nil,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.checklistItemId = checklistItemId
+        self.fileName = fileName
+        self.filePath = filePath
+        self.fileType = fileType
+        self.fileSize = fileSize
+        self.uploadedBy = uploadedBy
         self.createdAt = createdAt
     }
 }
@@ -459,10 +541,14 @@ struct TaskDetailed: Identifiable, Codable, Hashable {
     var description: String?
     var categoryId: UUID?
     var projectId: UUID?
+    var parentTaskId: UUID?
+    var companyId: UUID?
+    var locationId: UUID?
     var priority: FezerTaskPriority
     var status: FezerTaskStatus
     var assignedTo: UUID?
     let createdBy: UUID
+    var startDate: Date?
     var dueDate: Date?
     var completedAt: Date?
     var estimatedHours: Double?
@@ -484,6 +570,18 @@ struct TaskDetailed: Identifiable, Codable, Hashable {
     var projectLocation: String?
     var assignedFullName: String?
     var creatorFullName: String?
+    var companyName: String?
+    var locationName: String?
+    var locationCode: String?
+    var locationTypeName: String?
+    var locationPath: String?
+    
+    var isPersonal: Bool { companyId == nil }
+    
+    // Assignee permissions (set by task creator)
+    var assigneeCanEdit: Bool = false
+    var assigneeCanComplete: Bool = true
+    var assigneeCanLeave: Bool = false
     
     var assignedUserDisplayName: String? {
         return assignedFullName
@@ -513,6 +611,18 @@ struct TaskDetailed: Identifiable, Codable, Hashable {
     
     var priorityColor: String {
         priority.color
+    }
+
+    /// Matches the default single-tap “+” quick task; sorted first within its priority bucket until the user changes title, notes, dates, category, project, assignee, or priority.
+    var isDefaultDraftTask: Bool {
+        let desc = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard desc.isEmpty else { return false }
+        return title.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("New Task") == .orderedSame
+            && dueDate == nil && startDate == nil
+            && categoryId == nil && projectId == nil
+            && parentTaskId == nil
+            && assignedTo == nil
+            && priority == .medium
     }
 }
 
@@ -558,10 +668,14 @@ struct TaskResponse: Codable {
     let description: String?
     let category_id: String?
     let project_id: String?
+    let parent_task_id: String?
+    let company_id: String?
+    let location_id: String?
     let priority: String
     let status: String
     let assigned_to: String?
     let created_by: String
+    let start_date: String?
     let due_date: String?
     let completed_at: String?
     let estimated_hours: Double?
@@ -576,6 +690,9 @@ struct TaskResponse: Codable {
     let created_at: String
     let updated_at: String?
     let is_active: Bool
+    let assignee_can_edit: Bool?
+    let assignee_can_complete: Bool?
+    let assignee_can_leave: Bool?
 }
 
 // Task Detailed Response - Updated with new fields
@@ -585,10 +702,14 @@ struct TaskDetailedResponse: Codable {
     let description: String?
     let category_id: String?
     let project_id: String?
+    let company_id: String?
+    let location_id: String?
+    let parent_task_id: String?
     let priority: String
     let status: String
     let assigned_to: String?
     let created_by: String
+    let start_date: String?
     let due_date: String?
     let completed_at: String?
     let estimated_hours: Double?
@@ -610,7 +731,15 @@ struct TaskDetailedResponse: Codable {
     let project_location: String?
     let assigned_full_name: String?
     let creator_full_name: String?
+    let company_name: String?
+    let location_name: String?
+    let location_code: String?
+    let location_type_name: String?
+    let location_path: String?
     let assigned_teams: [TaskTeamResponse]?
+    let assignee_can_edit: Bool?
+    let assignee_can_complete: Bool?
+    let assignee_can_leave: Bool?
 }
 
 // Task Team Assignment Response
@@ -701,7 +830,21 @@ struct FezerTaskChecklistItemResponse: Codable {
     let is_completed: Bool
     let completed_by: String?
     let completed_at: String?
+    let owner_id: String?
     let sort_order: Int
+    let comment: String?
+    let created_at: String
+}
+
+// Fezer Task Checklist Item Attachment Response
+struct FezerTaskChecklistItemAttachmentResponse: Codable {
+    let id: String
+    let checklist_item_id: String
+    let file_name: String
+    let file_path: String
+    let file_type: String
+    let file_size: Int64
+    let uploaded_by: String?
     let created_at: String
 }
 
@@ -745,6 +888,10 @@ struct TaskCollaborator: Identifiable, Codable, Hashable {
     let taskId: UUID
     let userId: UUID
     let createdAt: Date
+    /// Granular permissions for this collaborator row (api.task_collaborators).
+    let canEdit: Bool
+    let canComplete: Bool
+    let canLeave: Bool
 }
 
 // MARK: - Database Response Models (Sharing)
@@ -766,6 +913,9 @@ struct TaskCollaboratorResponse: Codable {
     let task_id: String
     let user_id: String
     let created_at: String
+    let can_edit: Bool?
+    let can_complete: Bool?
+    let can_leave: Bool?
 }
 
 // MARK: - Insert Payloads (Sharing)
@@ -782,11 +932,47 @@ struct TaskShareInviteInsert: Codable {
     let expires_at: String?
 }
 
-struct TaskCollaboratorInsert: Codable {
+struct TaskCollaboratorInsert: Encodable {
     let id: String
     let task_id: String
     let user_id: String
     let created_at: String
+    let can_edit: Bool?
+    let can_complete: Bool?
+    let can_leave: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, task_id, user_id, created_at, can_edit, can_complete, can_leave
+    }
+
+    init(
+        id: String,
+        task_id: String,
+        user_id: String,
+        created_at: String,
+        can_edit: Bool? = nil,
+        can_complete: Bool? = nil,
+        can_leave: Bool? = nil
+    ) {
+        self.id = id
+        self.task_id = task_id
+        self.user_id = user_id
+        self.created_at = created_at
+        self.can_edit = can_edit
+        self.can_complete = can_complete
+        self.can_leave = can_leave
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(task_id, forKey: .task_id)
+        try c.encode(user_id, forKey: .user_id)
+        try c.encode(created_at, forKey: .created_at)
+        try c.encodeIfPresent(can_edit, forKey: .can_edit)
+        try c.encodeIfPresent(can_complete, forKey: .can_complete)
+        try c.encodeIfPresent(can_leave, forKey: .can_leave)
+    }
 }
 
 // MARK: - Converters (Sharing)
@@ -824,7 +1010,19 @@ extension TaskCollaborator {
               let createdAt = ISO8601DateFormatter().date(from: r.created_at) else {
             return nil
         }
-        return TaskCollaborator(id: id, taskId: taskId, userId: userId, createdAt: createdAt)
+        // Defaults match migration / manage sheet baselines for pre-migration or sparse API rows
+        let canEdit = r.can_edit ?? false
+        let canComplete = r.can_complete ?? true
+        let canLeave = r.can_leave ?? true
+        return TaskCollaborator(
+            id: id,
+            taskId: taskId,
+            userId: userId,
+            createdAt: createdAt,
+            canEdit: canEdit,
+            canComplete: canComplete,
+            canLeave: canLeave
+        )
     }
 }
 
@@ -856,10 +1054,14 @@ struct TaskInsert: Codable {
     let description: String?
     let category_id: String?
     let project_id: String?
+    let parent_task_id: String?
+    let company_id: String?
+    let location_id: String?
     let priority: String
     let status: String
     let assigned_to: String?
     let created_by: String
+    let start_date: String?
     let due_date: String?
     let completed_at: String?
     let estimated_hours: Double?
@@ -873,6 +1075,9 @@ struct TaskInsert: Codable {
     let template_id: String?
     let created_at: String
     let is_active: Bool
+    let assignee_can_edit: Bool
+    let assignee_can_complete: Bool
+    let assignee_can_leave: Bool
     
     init(from task: FezerTask) {
         self.id = task.id.uuidString
@@ -880,10 +1085,14 @@ struct TaskInsert: Codable {
         self.description = task.description
         self.category_id = task.categoryId?.uuidString
         self.project_id = task.projectId?.uuidString
+        self.company_id = task.companyId?.uuidString
+        self.parent_task_id = task.parentTaskId?.uuidString
+        self.location_id = task.locationId?.uuidString
         self.priority = task.priority.rawValue
-        self.status = task.status.legacyValue // Use legacy value for database compatibility
+        self.status = task.status.legacyValue
         self.assigned_to = task.assignedTo?.uuidString
         self.created_by = task.createdBy.uuidString
+        self.start_date = task.startDate.map { ISO8601DateFormatter().string(from: $0) }
         self.due_date = task.dueDate.map { ISO8601DateFormatter().string(from: $0) }
         self.completed_at = task.completedAt.map { ISO8601DateFormatter().string(from: $0) }
         self.estimated_hours = task.estimatedHours
@@ -897,6 +1106,9 @@ struct TaskInsert: Codable {
         self.template_id = task.templateId?.uuidString
         self.created_at = ISO8601DateFormatter().string(from: task.createdAt)
         self.is_active = task.isActive
+        self.assignee_can_edit = task.assigneeCanEdit
+        self.assignee_can_complete = task.assigneeCanComplete
+        self.assignee_can_leave = task.assigneeCanLeave
     }
 }
 
@@ -1033,15 +1245,31 @@ struct FezerTaskChecklistItemUpdate: Codable {
     let completed_at: String?
 }
 
+struct FezerTaskChecklistItemTextUpdate: Codable {
+    let item_text: String
+}
+
+struct FezerTaskChecklistItemAssignUpdate: Codable {
+    let owner_id: String?
+}
+
+struct FezerTaskChecklistItemCommentUpdate: Codable {
+    let comment: String?
+}
+
 // MARK: - Database Update Models
 
 struct TaskUpdateData: Codable {
     let title: String?
     let description: String?
     let category_id: String?
+    let project_id: String?
+    let company_id: String?
+    let location_id: String?
     let priority: String?
     let status: String?
     let assigned_to: String?
+    let start_date: String?
     let due_date: String?
     let completed_at: String?
     let estimated_hours: Double?
@@ -1053,15 +1281,22 @@ struct TaskUpdateData: Codable {
     let dependencies: String?
     let instructions: String?
     let template_id: String?
+    let assignee_can_edit: Bool?
+    let assignee_can_complete: Bool?
+    let assignee_can_leave: Bool?
     let updated_at: String
     
     init(
         title: String? = nil,
         description: String? = nil,
         categoryId: UUID? = nil,
+        projectId: UUID? = nil,
+        companyId: UUID? = nil,
+        locationId: UUID? = nil,
         priority: FezerTaskPriority? = nil,
         status: FezerTaskStatus? = nil,
         assignedTo: UUID? = nil,
+        startDate: Date? = nil,
         dueDate: Date? = nil,
         completedAt: Date? = nil,
         estimatedHours: Double? = nil,
@@ -1072,14 +1307,21 @@ struct TaskUpdateData: Codable {
         materialsNeeded: String? = nil,
         dependencies: String? = nil,
         instructions: String? = nil,
-        templateId: UUID? = nil
+        templateId: UUID? = nil,
+        assigneeCanEdit: Bool? = nil,
+        assigneeCanComplete: Bool? = nil,
+        assigneeCanLeave: Bool? = nil
     ) {
         self.title = title
         self.description = description
         self.category_id = categoryId?.uuidString
+        self.project_id = projectId?.uuidString
+        self.company_id = companyId?.uuidString
+        self.location_id = locationId?.uuidString
         self.priority = priority?.rawValue
-        self.status = status?.legacyValue // Use legacy value for database compatibility
+        self.status = status?.legacyValue
         self.assigned_to = assignedTo?.uuidString
+        self.start_date = startDate.map { ISO8601DateFormatter().string(from: $0) }
         self.due_date = dueDate.map { ISO8601DateFormatter().string(from: $0) }
         self.completed_at = completedAt.map { ISO8601DateFormatter().string(from: $0) }
         self.estimated_hours = estimatedHours
@@ -1091,6 +1333,9 @@ struct TaskUpdateData: Codable {
         self.dependencies = dependencies
         self.instructions = instructions
         self.template_id = templateId?.uuidString
+        self.assignee_can_edit = assigneeCanEdit
+        self.assignee_can_complete = assigneeCanComplete
+        self.assignee_can_leave = assigneeCanLeave
         self.updated_at = ISO8601DateFormatter().string(from: Date())
     }
 }
@@ -1317,10 +1562,15 @@ extension FezerTask {
         
         let categoryId = response.category_id.flatMap { UUID(uuidString: $0) }
         let projectId = response.project_id.flatMap { UUID(uuidString: $0) }
+        let parentTaskId = response.parent_task_id.flatMap { UUID(uuidString: $0) }
+        let companyId = response.company_id.flatMap { UUID(uuidString: $0) }
         let assignedTo = response.assigned_to.flatMap { UUID(uuidString: $0) }
+        let startDate = response.start_date.flatMap { ISO8601DateFormatter().date(from: $0) }
         let dueDate = response.due_date.flatMap { ISO8601DateFormatter().date(from: $0) }
         let completedAt = response.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
         let updatedAt = response.updated_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+        
+        let locationId = response.location_id.flatMap { UUID(uuidString: $0) }
         
         return FezerTask(
             id: id,
@@ -1328,11 +1578,14 @@ extension FezerTask {
             description: response.description,
             categoryId: categoryId,
             projectId: projectId,
+            companyId: companyId,
+            locationId: locationId,
             priority: priority,
             status: status,
             assignedTo: assignedTo,
             assignedTeams: [],
             createdBy: createdBy,
+            startDate: startDate,
             dueDate: dueDate,
             completedAt: completedAt,
             estimatedHours: response.estimated_hours,
@@ -1346,7 +1599,10 @@ extension FezerTask {
             templateId: response.template_id.flatMap { UUID(uuidString: $0) },
             createdAt: createdAt,
             updatedAt: updatedAt,
-            isActive: response.is_active
+            isActive: response.is_active,
+            assigneeCanEdit: response.assignee_can_edit ?? false,
+            assigneeCanComplete: response.assignee_can_complete ?? true,
+            assigneeCanLeave: response.assignee_can_leave ?? false
         )
     }
 }
@@ -1366,12 +1622,15 @@ extension TaskDetailed {
             return nil
         }
         
-        // Handle legacy status values
         let status = FezerTaskStatus.fromLegacyStatus(response.status)
         
         let categoryId = response.category_id.flatMap { UUID(uuidString: $0) }
         let projectId = response.project_id.flatMap { UUID(uuidString: $0) }
+        let parentTaskId = response.parent_task_id.flatMap { UUID(uuidString: $0) }
+        let companyId = response.company_id.flatMap { UUID(uuidString: $0) }
+        let locationId = response.location_id.flatMap { UUID(uuidString: $0) }
         let assignedTo = response.assigned_to.flatMap { UUID(uuidString: $0) }
+        let startDate = response.start_date.flatMap { ISO8601DateFormatter().date(from: $0) }
         let dueDate = response.due_date.flatMap { ISO8601DateFormatter().date(from: $0) }
         let completedAt = response.completed_at.flatMap { ISO8601DateFormatter().date(from: $0) }
         let updatedAt = response.updated_at.flatMap { ISO8601DateFormatter().date(from: $0) }
@@ -1382,10 +1641,13 @@ extension TaskDetailed {
             description: response.description,
             categoryId: categoryId,
             projectId: projectId,
+            companyId: companyId,
+            locationId: locationId,
             priority: priority,
             status: status,
             assignedTo: assignedTo,
             createdBy: createdBy,
+            startDate: startDate,
             dueDate: dueDate,
             completedAt: completedAt,
             estimatedHours: response.estimated_hours,
@@ -1404,7 +1666,15 @@ extension TaskDetailed {
             projectName: response.project_name,
             projectLocation: response.project_location,
             assignedFullName: response.assigned_full_name,
-            creatorFullName: response.creator_full_name
+            creatorFullName: response.creator_full_name,
+            companyName: response.company_name,
+            locationName: response.location_name,
+            locationCode: response.location_code,
+            locationTypeName: response.location_type_name,
+            locationPath: response.location_path,
+            assigneeCanEdit: response.assignee_can_edit ?? false,
+            assigneeCanComplete: response.assignee_can_complete ?? true,
+            assigneeCanLeave: response.assignee_can_leave ?? false
         )
     }
 }
@@ -1470,5 +1740,78 @@ extension TaskAttachment {
             description: response.description,
             createdAt: createdAt
         )
+    }
+}
+
+// MARK: - Spacetime Extensions
+
+import SwiftUI
+
+extension TaskDetailed {
+
+    var spatialLabel: String? {
+        if let path = locationPath, !path.isEmpty { return path }
+        if let name = locationName, !name.isEmpty { return name }
+        if let loc = location, !loc.isEmpty { return loc }
+        if let projLoc = projectLocation, !projLoc.isEmpty { return projLoc }
+        if let proj = projectName, !proj.isEmpty { return proj }
+        return nil
+    }
+
+    var temporalLabel: String? {
+        guard let due = dueDate else { return nil }
+        if status == .completed { return nil }
+        let now = Date()
+        let delta = due.timeIntervalSince(now)
+
+        if delta < 0 {
+            let elapsed = -delta
+            if elapsed < 3600 { return "\(Int(elapsed / 60))m overdue" }
+            if elapsed < 86400 { return "\(Int(elapsed / 3600))h overdue" }
+            return "\(Int(elapsed / 86400))d overdue"
+        }
+
+        if delta < 3600 { return "Due in \(max(1, Int(delta / 60)))m" }
+        if delta < 86400 { return "Due in \(Int(delta / 3600))h" }
+
+        let cal = Calendar.current
+        if cal.isDateInTomorrow(due) {
+            let f = DateFormatter(); f.dateFormat = "h:mm a"
+            return "Due tomorrow, \(f.string(from: due))"
+        }
+        if cal.isDate(due, equalTo: now, toGranularity: .weekOfYear) {
+            let f = DateFormatter(); f.dateFormat = "EEEE"
+            return "Due \(f.string(from: due))"
+        }
+        let f = DateFormatter(); f.dateFormat = "MMM d"
+        return "Due \(f.string(from: due))"
+    }
+
+    var temporalColor: Color {
+        guard let due = dueDate, status != .completed else { return .secondary }
+        let delta = due.timeIntervalSince(Date())
+        if delta < 0 { return .red }
+        if delta < 7200 { return .orange }
+        return .secondary
+    }
+
+    var pathProgress: Double {
+        guard let p = progress else { return 0 }
+        return max(0, min(p / 100, 1))
+    }
+
+    var priorityDotColor: Color {
+        switch priority {
+        case .low: return .gray
+        case .medium: return .blue
+        case .high: return .orange
+        case .urgent: return .red
+        case .extreme: return .red
+        }
+    }
+
+    /// Task can be shared only when due date and location are set.
+    var isShareable: Bool {
+        dueDate != nil && locationId != nil
     }
 } 

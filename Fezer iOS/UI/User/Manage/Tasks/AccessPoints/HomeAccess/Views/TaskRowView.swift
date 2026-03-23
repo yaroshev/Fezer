@@ -1,6 +1,6 @@
 import SwiftUI
+import UIKit
 
-// MARK: - Task Row View
 struct TaskRowView: View {
     let task: TaskDetailed
     let user: User
@@ -8,18 +8,22 @@ struct TaskRowView: View {
     let onTaskUpdate: () -> Void
     let isTappable: Bool
     let isSharedWithMe: Bool
-    
+    let allowsSwipeActions: Bool
+    var participantSnapshots: [TaskRowParticipantSnapshot]
+
     @StateObject private var taskManager = TaskManagerService.shared
-    @State private var showingActionSheet = false
     @State private var isUpdating = false
-    
+    @Environment(\.colorScheme) private var colorScheme
+
     init(
         task: TaskDetailed,
         user: User,
         onTaskTap: @escaping () -> Void,
         onTaskUpdate: @escaping () -> Void,
         isTappable: Bool = true,
-        isSharedWithMe: Bool = false
+        isSharedWithMe: Bool = false,
+        allowsSwipeActions: Bool = true,
+        participantSnapshots: [TaskRowParticipantSnapshot] = []
     ) {
         self.task = task
         self.user = user
@@ -27,254 +31,227 @@ struct TaskRowView: View {
         self.onTaskUpdate = onTaskUpdate
         self.isTappable = isTappable
         self.isSharedWithMe = isSharedWithMe
+        self.allowsSwipeActions = allowsSwipeActions
+        self.participantSnapshots = participantSnapshots
     }
 
     var body: some View {
         Group {
-            if isTappable {
-                Button(action: onTaskTap) {
-                    rowContentView()
-                }
-                .buttonStyle(PlainButtonStyle())
+            if allowsSwipeActions {
+                rowContent
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button {
+                            Task {
+                                let ok: Bool
+                                switch task.status {
+                                case .active:
+                                    ok = await taskManager.completeTask(task)
+                                case .upcoming, .completed:
+                                    ok = await taskManager.activateTask(task)
+                                default:
+                                    ok = await taskManager.completeTask(task)
+                                }
+                                if ok { onTaskUpdate() }
+                            }
+                        } label: {
+                            switch task.status {
+                            case .active:
+                                Label("Complete", systemImage: "checkmark.circle")
+                            case .upcoming, .completed:
+                                Label("Activate", systemImage: "play.circle")
+                            default:
+                                Label("Complete", systemImage: "checkmark.circle")
+                            }
+                        }
+                        .tint(task.status == .active ? .green : .blue)
+
+                        Button(role: .destructive) {
+                            Task {
+                                if await taskManager.deleteTask(task) { onTaskUpdate() }
+                            }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
             } else {
-                rowContentView()
+                rowContent
             }
         }
         .disabled(isUpdating)
-        .opacity(isUpdating ? 0.6 : 1.0)
+        .opacity(isUpdating ? 0.5 : 1)
     }
 
-    // MARK: - Row Content
-    private func rowContentView() -> some View {
-        VStack(spacing: 0) {
-                // Main task content
-                VStack(alignment: .leading, spacing: 12) {
-                    // Top row: Title and Priority
-                    HStack(alignment: .top, spacing: 12) {
-                        // Status indicator and title
-                        HStack(alignment: .center, spacing: 10) {
-                            Circle()
-                                .fill(statusColor)
-                                .frame(width: 8, height: 8)
-                            
-                            Text(task.title)
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(.primary)
-                                .lineLimit(1)
-                        }
-                        
-                        Spacer()
-                        
-                        // Priority badge
-                        PriorityBadge(priority: task.priority)
-                    }
-                    
-                    // Shared/Assignment marker
-                    if isSharedWithMe {
-                        HStack(spacing: 6) {
-                            Image(systemName: task.assignedTo == user.id ? "person.fill.checkmark" : "person.badge.plus")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.blue)
-                            Text(task.assignedTo == user.id ? "My assignment" : "Shared with you")
-                                .font(.caption2)
-                                .foregroundColor(.blue)
-                                .padding(.vertical, 2)
-                                .padding(.horizontal, 6)
-                                .background(Capsule().fill(Color.blue.opacity(0.12)))
-                        }
-                    }
-                    
-                    // Description if available
-                    if let description = task.description, !description.isEmpty {
-                        Text(description)
-                            .font(.system(size: 15))
-                            .foregroundColor(.secondary)
-                            .lineLimit(2)
-                    }
-                    
-                    // Bottom row: Metadata
-                    HStack(alignment: .center, spacing: 16) {
-                        // Due date with icon
-                        if let dueDate = task.dueDate {
-                            HStack(spacing: 4) {
-                                Image(systemName: "calendar")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(task.isOverdue ? .red : .secondary)
-                                Text(formatDueDate(dueDate))
-                                    .font(.system(size: 13, weight: task.isOverdue ? .medium : .regular))
-                                    .foregroundColor(task.isOverdue ? .red : .secondary)
-                            }
-                        }
-                        
-                        // Project if available
-                        if let projectName = task.projectName {
-                            HStack(spacing: 4) {
-                                Image(systemName: "building.2")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.blue.opacity(0.8))
-                                Text(projectName)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        
-                        // Assigned to
-                        if let assignedName = task.assignedFullName {
-                            HStack(spacing: 4) {
-                                Image(systemName: "person")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                                Text(assignedName)
-                                    .font(.system(size: 13))
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                        
-                        Spacer()
-                    }
-                }
-                .padding(.leading, isSharedWithMe ? 10 : 8)
-                .padding(.trailing, 8)
-                .padding(.vertical, 12)
-                
-                // Progress section when progress value exists
-                if let _ = task.progress {
-                    progressBar
-                }
-            }
-            .frame(minHeight: 92)
-            .background(Color(.secondarySystemGroupedBackground))
-            .cornerRadius(12)
-            .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(borderColor, lineWidth: task.isOverdue ? 1.5 : 0.5)
-                    .opacity(task.isOverdue ? 1.0 : 0.1)
-            )
-            .overlay(alignment: .leading) {
-                if isSharedWithMe {
-                    Rectangle()
-                        .fill(Color.blue)
-                        .frame(width: 4)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button {
-                    Task {
-                        let success: Bool
-                        switch task.status {
-                        case .active:
-                            success = await taskManager.completeTask(task)
-                        case .upcoming, .completed:
-                            success = await taskManager.activateTask(task)
-                        default:
-                            success = await taskManager.completeTask(task)
-                        }
-                        if success { onTaskUpdate() }
-                    }
-                } label: {
-                    switch task.status {
-                    case .active:
-                        Label("Complete", systemImage: "checkmark.circle")
-                    case .upcoming, .completed:
-                        Label("Activate", systemImage: "play.circle")
-                    default:
-                        Label("Complete", systemImage: "checkmark.circle")
-                    }
-                }
-                .tint(task.status == .active ? .green : .blue)
+    // MARK: - Flat Row (inventory-style)
 
-                Button(role: .destructive) {
-                    Task {
-                        let success = await taskManager.deleteTask(task)
-                        if success { onTaskUpdate() }
+    private var rowContent: some View {
+        rowInner
+    }
+
+    private var isExtreme: Bool {
+        task.priority == .extreme && task.status != .completed
+    }
+
+    private var rowInner: some View {
+        HStack(spacing: 14) {
+            creatorAvatar
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(task.title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(isExtreme ? Color(.systemRed) : task.priorityDotColor)
+                        .frame(width: 7, height: 7)
+                    Text(task.priority.displayName)
+                        .foregroundStyle(isExtreme ? Color(.systemRed) : task.priorityDotColor)
+                        .fontWeight(isExtreme ? .semibold : .regular)
+                    if let temporal = task.temporalLabel {
+                        Text("·").foregroundStyle(.quaternary)
+                        Text(temporal)
+                            .foregroundStyle(task.temporalColor)
                     }
-                } label: {
-                    Label("Delete", systemImage: "trash")
+                }
+                .font(.subheadline)
+
+                if task.pathProgress > 0 {
+                    TaskRowPathProgressBar(progress: task.pathProgress, colorScheme: colorScheme)
                 }
             }
-    }
-    
-    // MARK: - Progress Bar
-    private var progressBar: some View {
-        VStack(spacing: 0) {
-            Divider()
-            
-            HStack {
-                Text("Progress")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                
-                Spacer()
-                
-                if let progress = task.progress {
-                    Text("\(Int(progress))%")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+
+            Spacer(minLength: 8)
+
+            if participantSnapshots.count > 1 {
+                HStack(spacing: 3) {
+                    Image(systemName: "person.2")
+                        .font(.caption2.weight(.medium))
+                    Text("\(participantSnapshots.count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
                 }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            
-            if let progress = task.progress {
-                let clamped = max(0.0, min(progress, 100.0))
-                ProgressView(value: clamped / 100.0)
-                    .progressViewStyle(LinearProgressViewStyle(tint: progressColor))
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                .foregroundStyle(Color(.tertiaryLabel))
             }
         }
-    }
-    
-    // MARK: - Computed Properties
-    private var statusColor: Color {
-        switch task.status {
-        case .upcoming: return .gray
-        case .active: return .blue
-        case .completed: return .green
-        case .onHold: return .orange
-        case .cancelled: return .red
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if isTappable { onTaskTap() }
         }
     }
-    
-    private var borderColor: Color {
-        if task.isOverdue {
-            return .red
+
+    // MARK: - Creator Avatar
+
+    private var creatorAvatar: some View {
+        ZStack {
+            if let snap = creatorSnapshot,
+               let url = snap.avatarUrl, !url.isEmpty {
+                AsyncImageView(url: url, size: 44, cornerRadius: 10)
+            } else {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(task.priorityDotColor.gradient)
+                Text(creatorInitials)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
         }
-        return .blue
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
-    
-    private var progressColor: Color {
-        guard let progress = task.progress else { return .blue }
-        let clamped = max(0.0, min(progress, 100.0))
-        if clamped >= 70 { return .green } // turn green after 70%
-        if clamped <= 25 { return .red }
-        return .orange
+
+    private var creatorSnapshot: TaskRowParticipantSnapshot? {
+        participantSnapshots.first(where: { $0.userId == task.createdBy })
+            ?? participantSnapshots.first
     }
-    
-    // MARK: - Helper Methods
-private func formatDueDate(_ date: Date) -> String {
-    let calendar = Calendar.current
-    let now = Date()
-    
-    if calendar.isDateInToday(date) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        return "Today, " + formatter.string(from: date)
-    } else if calendar.isDateInTomorrow(date) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "h:mm a"
-        return "Tomorrow, " + formatter.string(from: date)
-    } else if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEEE, h:mm a"
-        return formatter.string(from: date)
-    } else {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, h:mm a"
-        return formatter.string(from: date)
+
+    private var creatorInitials: String {
+        if let snap = creatorSnapshot { return snap.initials }
+        let name = task.creatorFullName ?? "?"
+        let parts = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(separator: " ").filter { !$0.isEmpty }
+        if parts.count >= 2 {
+            return String(parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
+        }
+        if name.count >= 2 { return String(name.prefix(2)).uppercased() }
+        return name.isEmpty ? "?" : String(name.prefix(1)).uppercased()
     }
 }
+
+// MARK: - Task list path progress (muted blue → green)
+
+private struct TaskRowPathProgressBar: View {
+    let progress: Double
+    let colorScheme: ColorScheme
+
+    var body: some View {
+        GeometryReader { geo in
+            let clamped = min(1, max(0, progress))
+            let fillWidth = max(0, geo.size.width * clamped)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color(.tertiarySystemFill))
+                    .opacity(0.45)
+                    .frame(width: geo.size.width, height: 3)
+                Capsule()
+                    .fill(Color(UIColor.fezer_paleProgressFill(progress: CGFloat(clamped), isDark: colorScheme == .dark)))
+                    .frame(width: fillWidth > 0 ? max(fillWidth, 2.5) : 0, height: 3)
+            }
+            .frame(width: geo.size.width, height: 3, alignment: .leading)
+        }
+        .frame(height: 3)
+        .animation(.easeInOut(duration: 0.25), value: progress)
+    }
+}
+
+private extension UIColor {
+    /// Soft blue at 0% → soft green at 100%, low chroma so the bar stays secondary to the row.
+    static func fezer_paleProgressFill(progress: CGFloat, isDark: Bool) -> UIColor {
+        let t = min(1, max(0, progress))
+        if isDark {
+            let r1: CGFloat = 0.38, g1: CGFloat = 0.52, b1: CGFloat = 0.68
+            let r2: CGFloat = 0.40, g2: CGFloat = 0.58, b2: CGFloat = 0.50
+            return UIColor(
+                red: r1 + (r2 - r1) * t,
+                green: g1 + (g2 - g1) * t,
+                blue: b1 + (b2 - b1) * t,
+                alpha: 0.68
+            )
+        } else {
+            let r1: CGFloat = 0.58, g1: CGFloat = 0.72, b1: CGFloat = 0.88
+            let r2: CGFloat = 0.58, g2: CGFloat = 0.80, b2: CGFloat = 0.64
+            return UIColor(
+                red: r1 + (r2 - r1) * t,
+                green: g1 + (g2 - g1) * t,
+                blue: b1 + (b2 - b1) * t,
+                alpha: 0.72
+            )
+        }
+    }
+}
+
+// MARK: - Progress Ring (kept for potential reuse)
+
+struct PathProgressRing: View {
+    let progress: Double
+    let size: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color(.quaternarySystemFill), lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(ringColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(Int(progress * 100))")
+                .font(.system(size: size * 0.32, weight: .bold, design: .rounded))
+                .foregroundColor(.secondary)
+        }
+        .frame(width: size, height: size)
+    }
+
+    private var ringColor: Color {
+        Color(UIColor.fezer_paleProgressFill(progress: CGFloat(min(1, max(0, progress))), isDark: colorScheme == .dark))
+    }
 }

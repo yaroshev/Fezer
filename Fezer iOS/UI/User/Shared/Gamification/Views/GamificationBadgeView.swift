@@ -6,15 +6,21 @@ struct GamificationBadgeView: View {
 
     var body: some View {
         Button(action: onTap) {
-            Text("\(manager.totalPoints)")
-                .font(.headline)
-                .monospacedDigit()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color(.systemGray6))
-                )
+            HStack(spacing: 6) {
+                Text("\(manager.totalPoints)")
+                    .font(.system(size: 15, weight: .semibold))
+                    .monospacedDigit()
+                Text("Score")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
     }

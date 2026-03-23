@@ -191,26 +191,26 @@ extension HomeView {
 
     func instantCreateTeam(at coord: CLLocationCoordinate2D, address: String?) {
         Task {
-            let ok = await TeamManager.shared.createTeam(Team(name: "New Team", description: nil, createdBy: user.id))
-            if ok {
-                await MainActor.run {
-                    let pin = HomeMapPin(id: UUID(), coordinate: coord, kind: .team)
-                    homePins.append(pin)
-                    selectedHomePin = pin
-                }
-                do {
-                    try await PinsService.shared.insertPin(
-                        id: selectedHomePin?.id ?? UUID(),
-                        pinType: "team",
-                        icon: nil,
-                        color: nil,
-                        location: address,
-                        latitude: coord.latitude,
-                        longitude: coord.longitude,
-                        createdBy: user.id
-                    )
-                } catch { print("Failed to persist team pin: \(error)") }
+            let companies = (try? await CompanySupabaseService.shared.fetchCompanies()) ?? []
+            guard companies.count == 1, let companyId = companies.first?.id else { return }
+            guard await TeamManager.shared.createTeamInstant(companyId: companyId) != nil else { return }
+            await MainActor.run {
+                let pin = HomeMapPin(id: UUID(), coordinate: coord, kind: .team)
+                homePins.append(pin)
+                selectedHomePin = pin
             }
+            do {
+                try await PinsService.shared.insertPin(
+                    id: selectedHomePin?.id ?? UUID(),
+                    pinType: "team",
+                    icon: nil,
+                    color: nil,
+                    location: address,
+                    latitude: coord.latitude,
+                    longitude: coord.longitude,
+                    createdBy: user.id
+                )
+            } catch { print("Failed to persist team pin: \(error)") }
         }
     }
 

@@ -17,23 +17,22 @@ class TaskWidgetViewModel: ObservableObject {
     @Published var unreadTaskCount = 0
     @Published var myTasks: [TaskDetailed] = []
     
-    // MARK: - Computed Properties for Widget State
-    var hasActiveTasks: Bool {
-        return !myTasks.isEmpty
-    }
-    
-    var hasUnreadTasks: Bool {
-        return unreadTaskCount > 0
-    }
-    
-    var taskCount: Int {
-        return myTasks.count
-    }
-    
-    var taskCountText: String {
-        let count = taskCount
-        let taskWord = count == 1 ? "task" : "tasks"
-        return "\(count) active \(taskWord)"
+    var hasActiveTasks: Bool { !myTasks.isEmpty }
+    var hasUnreadTasks: Bool { unreadTaskCount > 0 }
+    var taskCount: Int { myTasks.count }
+    var remainingCount: Int { max(0, myTasks.count - 1) }
+
+    var nextTask: TaskDetailed? {
+        myTasks
+            .filter { $0.status == .active || $0.status == .upcoming }
+            .sorted { a, b in
+                if a.isOverdue != b.isOverdue { return a.isOverdue }
+                if a.priority.sortOrder != b.priority.sortOrder { return a.priority.sortOrder > b.priority.sortOrder }
+                let aDue = a.dueDate ?? .distantFuture
+                let bDue = b.dueDate ?? .distantFuture
+                return aDue < bDue
+            }
+            .first
     }
     
     // MARK: - Widget Data Loading

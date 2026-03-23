@@ -113,6 +113,9 @@ Network Trash Folder
 Temporary Items
 .apdisk
 
+# Full / production DB SQL dumps (PII; never commit)
+Fezer Database/production_*dump*.sql
+
 # Supabase
 supabase/.env
 supabase/.env.local
@@ -127,3 +130,12 @@ node_modules/
 # iOS build logs and secrets
 Fezer iOS/build-ios.log
 Fezer iOS/*.p8
+
+# Local / IDE noise
+Fezer Android/.kotlin/errors/
+logcat-monitor.txt
+Icon?
+Fezer iOS/.build_tmp/
+Fezer iOS/.tmp/
+Fezer iOS/.home/
+Fezer iOS/DerivedDataCursor/

@@ -252,6 +252,29 @@ class ClockInOutSupabaseService {
             throw error
         }
     }
+
+    /// Fetch active (clocked-in) sessions for multiple users. Returns map of userId -> active session.
+    func fetchActiveSessionsForUsers(userIds: [UUID]) async throws -> [UUID: ClockInSession] {
+        guard !userIds.isEmpty else { return [:] }
+        var result: [UUID: ClockInSession] = [:]
+        await withTaskGroup(of: (UUID, ClockInSession?).self) { group in
+            for userId in userIds {
+                group.addTask {
+                    do {
+                        let sessions = try await self.fetchUserSessions(userId: userId)
+                        let active = sessions.first { $0.isActive }
+                        return (userId, active)
+                    } catch {
+                        return (userId, nil)
+                    }
+                }
+            }
+            for await (userId, session) in group {
+                if let session { result[userId] = session }
+            }
+        }
+        return result
+    }
     
     // MARK: - Projects (Delegated to ProjectSupabaseService)
     func fetchProjects() async throws -> [Project] {

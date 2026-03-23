@@ -4,7 +4,7 @@ const SMTP_HOSTNAME = Deno.env.get('SMTP_HOSTNAME') || 'smtp.gmail.com'
 const SMTP_PORT = parseInt(Deno.env.get('SMTP_PORT') || '587')
 const SMTP_USERNAME = Deno.env.get('SMTP_USERNAME')
 const SMTP_PASSWORD = Deno.env.get('SMTP_PASSWORD')
-const FROM_EMAIL = Deno.env.get('FROM_EMAIL') || 'noreply@mfc.com'
+const FROM_EMAIL = Deno.env.get('FROM_EMAIL') || 'noreply@fezer.com'
 
 interface EmailRequest {
   to: string

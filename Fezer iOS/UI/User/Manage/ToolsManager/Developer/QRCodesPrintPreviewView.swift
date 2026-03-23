@@ -1,5 +1,4 @@
 import SwiftUI
-import CoreImage.CIFilterBuiltins
 
 // MARK: - QR Codes Print Preview View
 struct QRCodesPrintPreviewView: View {
@@ -117,9 +116,71 @@ struct QRCodesPrintPreviewView: View {
     // MARK: - Methods
     
     private func printQRCodes() {
-        // TODO: Implement actual printing functionality
-        print("Printing \(tools.count) QR codes across \(pageGroups.count) pages")
-        dismiss()
+        let pageRect = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let topMargin: CGFloat = 36
+        let sideMargin: CGFloat = 36
+        let bottomMargin: CGFloat = 48
+        let cols = 2
+        let rows = max(codesPerPage / cols, 1)
+        let cellW = (pageRect.width - sideMargin * 2) / CGFloat(cols)
+        let cellH = (pageRect.height - topMargin - bottomMargin) / CGFloat(rows)
+
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let pdfData = renderer.pdfData { ctx in
+            for page in pageGroups {
+                ctx.beginPage()
+                for (i, tool) in page.enumerated() {
+                    let col = i % cols
+                    let row = i / cols
+                    let origin = CGPoint(x: sideMargin + CGFloat(col) * cellW,
+                                         y: topMargin + CGFloat(row) * cellH)
+                    drawLabel(tool: tool, at: origin, size: CGSize(width: cellW, height: cellH))
+                }
+            }
+        }
+
+        let printInfo = UIPrintInfo(dictionary: nil)
+        printInfo.jobName = "QR Codes (\(tools.count) tools)"
+        printInfo.outputType = .general
+
+        let controller = UIPrintInteractionController.shared
+        controller.printInfo = printInfo
+        controller.printingItem = pdfData
+        controller.present(animated: true) { _, completed, _ in
+            if completed { dismiss() }
+        }
+    }
+
+    private func drawLabel(tool: Tool, at origin: CGPoint, size: CGSize) {
+        let inset = CGRect(origin: origin, size: size).insetBy(dx: 8, dy: 8)
+        let qrString = tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))"
+        let qrSide = min(inset.width - 16, inset.height - 48)
+
+        if let img = QRCodeService.generateImage(for: qrString, size: qrSide, includeLogo: true) {
+            img.draw(in: CGRect(x: inset.midX - qrSide / 2,
+                                y: inset.minY + 4,
+                                width: qrSide, height: qrSide))
+        }
+
+        let centered = NSMutableParagraphStyle()
+        centered.alignment = .center
+        centered.lineBreakMode = .byTruncatingTail
+
+        let nameAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+            .paragraphStyle: centered
+        ]
+        let codeAttrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 8),
+            .foregroundColor: UIColor.gray,
+            .paragraphStyle: centered
+        ]
+
+        let ty = inset.minY + qrSide + 10
+        (tool.name as NSString).draw(in: CGRect(x: inset.minX, y: ty, width: inset.width, height: 14),
+                                     withAttributes: nameAttrs)
+        (qrString as NSString).draw(in: CGRect(x: inset.minX, y: ty + 14, width: inset.width, height: 12),
+                                    withAttributes: codeAttrs)
     }
 }
 
@@ -170,7 +231,7 @@ struct QRCodePrintCard: View {
     var body: some View {
         VStack(spacing: 12) {
             // QR Code
-            if let qrImage = generateQRCode(from: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))") {
+            if let qrImage = QRCodeService.generateImage(for: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))", size: 120, includeLogo: true) {
                 Image(uiImage: qrImage)
                     .interpolation(.none)
                     .resizable()
@@ -218,24 +279,6 @@ struct QRCodePrintCard: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color(.systemGray4), lineWidth: 0.5)
         )
-    }
-    
-    private func generateQRCode(from string: String) -> UIImage? {
-        let data = string.data(using: String.Encoding.ascii)
-        
-        if let filter = CIFilter(name: "CIQRCodeGenerator") {
-            filter.setValue(data, forKey: "inputMessage")
-            let transform = CGAffineTransform(scaleX: 10, y: 10) // Higher scale for printing
-            
-            if let output = filter.outputImage?.transformed(by: transform) {
-                let context = CIContext()
-                if let cgImage = context.createCGImage(output, from: output.extent) {
-                    return UIImage(cgImage: cgImage)
-                }
-            }
-        }
-        
-        return nil
     }
 }
 

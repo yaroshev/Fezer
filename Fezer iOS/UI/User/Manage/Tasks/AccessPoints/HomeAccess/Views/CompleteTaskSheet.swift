@@ -274,17 +274,23 @@ struct EditTaskSheet: View {
     @State private var title: String
     @State private var description: String
     @State private var priority: FezerTaskPriority
+    @State private var startDate: Date
+    @State private var hasStartDate: Bool
     @State private var dueDate: Date
     @State private var hasDueDate: Bool
     @State private var location: String
     @State private var estimatedHours: Double
     @State private var isUpdating = false
+    /// When the task had no server start, only the first time "Set start date" is turned on do we snap to `Date()` so toggling off/on does not discard a user-chosen value.
+    @State private var didApplyOptionalStartDefault = false
     
     init(task: TaskDetailed) {
         self.task = task
         _title = State(initialValue: task.title)
         _description = State(initialValue: task.description ?? "")
         _priority = State(initialValue: task.priority)
+        _startDate = State(initialValue: task.startDate ?? Date())
+        _hasStartDate = State(initialValue: task.startDate != nil)
         _dueDate = State(initialValue: task.dueDate ?? Date().addingTimeInterval(86400))
         _hasDueDate = State(initialValue: task.dueDate != nil)
         _location = State(initialValue: task.location ?? "")
@@ -366,19 +372,57 @@ struct EditTaskSheet: View {
                         }
                     }
                     
-                    // Schedule
+                    // Schedule — start (left) and due (right) when both enabled
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Schedule")
                             .font(.headline)
                             .fontWeight(.semibold)
-                        
-                        Toggle("Set Due Date", isOn: $hasDueDate)
+
+                        Toggle("Set start date", isOn: $hasStartDate)
                             .font(.subheadline)
                             .fontWeight(.medium)
-                        
-                        if hasDueDate {
-                            DatePicker("Due Date", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
-                                .font(.subheadline)
+                        Toggle("Set due date", isOn: $hasDueDate)
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+
+                        if hasStartDate && hasDueDate {
+                            HStack(alignment: .top, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Start")
+                                        .font(.subheadline)
+                                        .fontWeight(.medium)
+                                    DatePicker("", selection: $startDate, displayedComponents: [.date, .hourAndMinute])
+                                        .labelsHidden()
+                                        .font(.subheadline)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Due")
+                                        .font(.subheadline)
+                                        .fontWeight(.medium)
+                                    DatePicker("", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+                                        .labelsHidden()
+                                        .font(.subheadline)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        } else if hasStartDate {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Start date")
+                                    .font(.subheadline)
+                                    .fontWeight(.medium)
+                                DatePicker("Start", selection: $startDate, displayedComponents: [.date, .hourAndMinute])
+                                    .font(.subheadline)
+                            }
+                        } else if hasDueDate {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Due date")
+                                    .font(.subheadline)
+                                    .fontWeight(.medium)
+                                DatePicker("Due", selection: $dueDate, displayedComponents: [.date, .hourAndMinute])
+                                    .font(.subheadline)
+                            }
                         }
                     }
                     
@@ -404,6 +448,11 @@ struct EditTaskSheet: View {
                     .disabled(title.isEmpty || isUpdating)
                 }
             }
+            .onChange(of: hasStartDate) { _, isOn in
+                guard isOn, task.startDate == nil, !didApplyOptionalStartDefault else { return }
+                startDate = Date()
+                didApplyOptionalStartDefault = true
+            }
         }
     }
     
@@ -415,10 +464,14 @@ struct EditTaskSheet: View {
         updatedTask.title = title
         updatedTask.description = description.isEmpty ? nil : description
         updatedTask.priority = priority
+        updatedTask.startDate = hasStartDate ? startDate : nil
         updatedTask.dueDate = hasDueDate ? dueDate : nil
         updatedTask.location = location.isEmpty ? nil : location
         updatedTask.estimatedHours = estimatedHours
-        
+        if hasStartDate, updatedTask.status != .completed, updatedTask.status != .cancelled {
+            updatedTask.status = startDate > Date() ? .upcoming : .active
+        }
+
         let success = await taskManager.updateTask(updatedTask)
         
         if success {
@@ -438,10 +491,12 @@ struct CompleteTaskSheet_Previews: PreviewProvider {
             description: "Set up forms for concrete foundation pour",
             categoryId: nil,
             projectId: nil,
+            parentTaskId: nil,
             priority: .high,
                                     status: .active,
             assignedTo: UUID(),
             createdBy: UUID(),
+            startDate: nil,
             dueDate: Date(),
             completedAt: nil,
             estimatedHours: 8.0,

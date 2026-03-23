@@ -2,119 +2,76 @@ import SwiftUI
 
 struct UserTabView: View {
 	let user: User
-	@State private var selectedTab = 0
-	
-	var body: some View {
-		TabView(selection: $selectedTab) {
-			// Home Tab
-			HomeView(user: user, selectedTab: $selectedTab)
-				.tabItem {
-					Label("Home", systemImage: "house.fill")
-				}
-				.tag(0)
-			
-			// Manage Tab
-			UserManageView(user: user)
-				.tabItem {
-					Label("Manage", systemImage: "gearshape.2")
-				}
-				.tag(1)
-			
-			// AI Tab
-			AIView(user: user)
-				.tabItem {
-					Label("AI", systemImage: "sparkles")
-				}
-				.tag(2)
+	@EnvironmentObject private var scanCoordinator: ScanDeepLinkCoordinator
+	@StateObject private var tasksViewPresenter = TasksViewPresenter()
+	@StateObject private var inventoryViewPresenter = InventoryViewPresenter()
+	@State private var showAIChat = false
 
-			// Profile Tab
-            ProfileView(user: user)
-				.tabItem {
-					Label("Profile", systemImage: "person.fill")
+	var body: some View {
+		ZStack {
+			TabbedHomeContainerView(user: user)
+				.onReceive(NotificationCenter.default.publisher(for: NotificationNames.switchToAITab)) { _ in
+					showAIChat = true
 				}
-				.tag(3)
+				.onReceive(NotificationCenter.default.publisher(for: NotificationNames.switchToHomeTab)) { _ in
+					showAIChat = false
+				}
+
+			if tasksViewPresenter.isPresented {
+				TasksViewOverlay(onDismiss: { tasksViewPresenter.dismiss() })
+					.transition(.asymmetric(
+						insertion: .move(edge: .trailing).combined(with: .opacity),
+						removal: .move(edge: .trailing).combined(with: .opacity)
+					))
+					.zIndex(1000)
+			}
+
+			if inventoryViewPresenter.isPresented {
+				InventoryViewOverlay(onDismiss: { inventoryViewPresenter.dismiss() })
+					.transition(.asymmetric(
+						insertion: .move(edge: .trailing).combined(with: .opacity),
+						removal: .move(edge: .trailing).combined(with: .opacity)
+					))
+					.zIndex(1000)
+			}
 		}
-		.onAppear {
-			UITabBar.appearance().backgroundColor = UIColor.systemBackground
+		.fullScreenCover(isPresented: $showAIChat) {
+			AIView(user: user)
 		}
-		.onReceive(NotificationCenter.default.publisher(for: NotificationNames.switchToHomeTab)) { _ in
-			selectedTab = 0
-		}
-        // Removed forcing tab bar visibility so child views (e.g., TaskDetailSheet) can hide it
+		.environmentObject(tasksViewPresenter)
+		.environmentObject(inventoryViewPresenter)
+		.animation(.easeInOut(duration: 0.3), value: tasksViewPresenter.isPresented)
+		.animation(.easeInOut(duration: 0.3), value: inventoryViewPresenter.isPresented)
 	}
 }
 
-struct UserManageView_Placeholder: View { // Temporary placeholder if needed
-	let user: User
-	
+// MARK: - Tasks View Overlay (slide-from-right, covers tab bar)
+
+private struct TasksViewOverlay: View {
+	let onDismiss: () -> Void
+
 	var body: some View {
-        NavigationStack {
-            ScrollView {
-				VStack(spacing: 16) {
-					// Header
-					VStack(spacing: 12) {
-						Text("Manage")
-							.font(.system(size: 32, weight: .bold, design: .rounded))
-							.foregroundColor(.primary)
-						Text("Organize your workspace")
-							.font(.system(size: 16, weight: .medium))
-							.foregroundColor(.secondary)
-					}
-					.padding(.top, 30)
-					.padding(.bottom, 20)
-
-					// Navigation buttons - centered
-					VStack(spacing: 16) {
-						NavigationLink(destination: MyAvailabilityView(user: user)) {
-							NavigateRowButton(
-								title: "Time",
-								description: "View and manage availability",
-								systemImage: "calendar",
-								color: .green
-							)
-						}
-						.buttonStyle(PlainButtonStyle())
-						
-						NavigationLink(destination: MyProjectsView()) {
-							NavigateRowButton(
-								title: "Projects",
-								description: "Create and manage work projects",
-								systemImage: "building.2",
-								color: .blue
-							)
-						}
-						.buttonStyle(PlainButtonStyle())
-						
-						NavigationLink(destination: MyInventoryView()) {
-							NavigateRowButton(
-								title: "Warehouse",
-								description: "Manage tools and materials",
-								systemImage: "building.2.crop.circle",
-								color: .orange
-							)
-						}
-						.buttonStyle(PlainButtonStyle())
-
-
-						
-						NavigationLink(destination: EmptyView()) {
-							NavigateRowButton(
-								title: "People",
-								description: "Manage teams and employees",
-								systemImage: "person.3.sequence",
-								color: .pink
-							)
-						}
-						.buttonStyle(PlainButtonStyle())
-					}
-					.padding(.horizontal, 20)
-					
-					Spacer(minLength: 8)
-                }
-            }
-            .scrollDismissesKeyboard(.interactively)
-			.toolbar(.hidden, for: .navigationBar)
+		NavigationStack {
+			TasksView(onDismiss: onDismiss)
 		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(Color(.systemGroupedBackground))
+		.ignoresSafeArea()
+	}
+}
+
+// MARK: - Inventory View Overlay (slide-from-right, covers tab bar)
+
+private struct InventoryViewOverlay: View {
+	let onDismiss: () -> Void
+
+	var body: some View {
+		NavigationStack {
+			WarehouseView(onDismiss: onDismiss)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.background(Color(.systemGroupedBackground))
+		.ignoresSafeArea()
 	}
 }
 
@@ -127,5 +84,6 @@ struct UserTabView_Previews: PreviewProvider {
 			lastName: "Smith",
 			role: .user
 		))
+		.environmentObject(ScanDeepLinkCoordinator())
 	}
 } 

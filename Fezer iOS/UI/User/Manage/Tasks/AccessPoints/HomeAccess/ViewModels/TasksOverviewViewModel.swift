@@ -89,11 +89,18 @@ class TasksOverviewViewModel: ObservableObject {
             return
         }
         do {
-            // Load a unified set of tasks visible to the current user: created by, assigned to, or explicitly shared
-            let visible = try await taskService.fetchVisibleTasks(
+            var visible = try await taskService.fetchVisibleTasks(
                 for: currentUser.id,
                 includeCompleted: false
             )
+            let now = Date()
+            for i in visible.indices {
+                if visible[i].status == .upcoming, let start = visible[i].startDate, start <= now {
+                    visible[i].status = .active
+                    let taskId = visible[i].id
+                    Task { try? await taskService.setTaskStatus(taskId: taskId, status: .active) }
+                }
+            }
             myTasks = visible
         } catch {
             print("❌ TasksOverviewViewModel: Error loading visible tasks: \(error)")

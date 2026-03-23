@@ -3,6 +3,7 @@ import SwiftUI
 /// Entry view for the new Project Details flow.
 struct ProjectDetailsView: View {
     @StateObject private var viewModel: ProjectDetailsViewModel
+    @Environment(\.updateTabInfo) var updateTabInfo
     @State private var isModeMenuExpanded: Bool = false
     @State private var showAddBlueprintSheet: Bool = false
     // Selected phase for the PM phase switcher
@@ -11,10 +12,12 @@ struct ProjectDetailsView: View {
     @State private var showAttendanceSheet: Bool = false
     @State private var showTasksSheet: Bool = false
     @State private var showTeamsSheet: Bool = false
+    @State private var showLocationsSheet: Bool = false
 
     // Phase creation / editing sheets
     @State private var showingCreatePhase: Bool = false
     @State private var editingPhase: ProjectPhase? = nil
+    @State private var showAssignCompanySheet: Bool = false
 
     init(project: Project) {
         let manager = ModeManager()
@@ -189,6 +192,12 @@ struct ProjectDetailsView: View {
         }
         .navigationBarHidden(true)
         .toolbar(viewModel.modeManager.activeMode == .clear ? .hidden : .visible, for: .tabBar)
+        .onAppear {
+            updateTabInfo?(viewModel.project.name, "building.2.fill")
+        }
+        .onChange(of: viewModel.project.name) { newName in
+            updateTabInfo?(newName, "building.2.fill")
+        }
         // Bottom inset – stats bar slides up when in Manager mode
         .safeAreaInset(edge: .bottom) {
             Group {
@@ -197,7 +206,8 @@ struct ProjectDetailsView: View {
                         project: viewModel.project,
                         onShowAttendance: { showAttendanceSheet = true },
                         onShowTasks: { showTasksSheet = true },
-                        onShowTeams: { showTeamsSheet = true }
+                        onShowTeams: { showTeamsSheet = true },
+                        onShowLocations: { showLocationsSheet = true }
                     )
                     .transition(.move(edge: .bottom))
                     .blur(radius: isModeMenuExpanded ? 8 : 0)
@@ -227,6 +237,9 @@ struct ProjectDetailsView: View {
         .sheet(isPresented: $showTeamsSheet) {
             ProjectTeamsSheet(project: viewModel.project)
         }
+        .sheet(isPresented: $showLocationsSheet) {
+            locationsSheet
+        }
         .sheet(isPresented: $showingCreatePhase, onDismiss: {
             Task { try? await viewModel.refreshBlueprints(phaseId: selectedPhase?.id) }
         }) {
@@ -236,6 +249,58 @@ struct ProjectDetailsView: View {
             Task { try? await viewModel.refreshBlueprints(phaseId: selectedPhase?.id) }
         }) { phase in
             NewPhaseSheet(project: viewModel.project, mode: .edit(phase))
+        }
+    }
+
+    // MARK: - Locations Sheet
+
+    @ViewBuilder
+    private var locationsSheet: some View {
+        let project = viewModel.project
+        if let companyId = project.companyId {
+            NavigationStack {
+                LocationsView(
+                    projectId: project.id,
+                    companyId: companyId,
+                    projectName: project.name,
+                    onDismiss: { showLocationsSheet = false }
+                )
+            }
+        } else {
+            NavigationStack {
+                VStack(spacing: 16) {
+                    Spacer()
+                    Image(systemName: "building.2.crop.circle")
+                        .font(.system(size: 48))
+                        .foregroundStyle(.tertiary)
+                    Text("Company Required")
+                        .font(.title3.bold())
+                    Text("Assign this project to a company before adding locations.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button {
+                        showAssignCompanySheet = true
+                    } label: {
+                        Label("Assign Company", systemImage: "building.2")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 8)
+                    Spacer()
+                }
+                .padding()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { showLocationsSheet = false }
+                    }
+                }
+                .sheet(isPresented: $showAssignCompanySheet, onDismiss: {
+                    Task { await viewModel.refreshProject() }
+                }) {
+                    EditProjectSheet(project: viewModel.project)
+                }
+            }
         }
     }
 }

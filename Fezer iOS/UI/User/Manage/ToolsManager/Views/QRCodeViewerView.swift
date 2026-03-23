@@ -1,30 +1,32 @@
 import SwiftUI
-import CoreImage.CIFilterBuiltins
 
 // MARK: - QR Code Viewer View
 struct QRCodeViewerView: View {
     let tool: Tool
     @Environment(\.dismiss) private var dismiss
     @State private var showingPrintOptions = false
+    @State private var showingDesigner = false
+    @State private var showingPrintComposer = false
     
     var body: some View {
         NavigationView {
-            VStack(spacing: 24) {
-                // Header
-                headerSection
-                
-                // QR Code Display
-                qrCodeSection
-                
-                // Tool Information
-                toolInfoSection
-                
-                Spacer()
-                
-                // Action Buttons
-                actionButtonsSection
+            ScrollView {
+                VStack(spacing: 24) {
+                    // Header
+                    headerSection
+                    
+                    // QR Code Display
+                    qrCodeSection
+                    
+                    // Tool Information
+                    toolInfoSection
+                    
+                    // Action Buttons
+                    actionButtonsSection
+                }
+                .padding(20)
+                .padding(.bottom, 20)
             }
-            .padding(20)
             .background(Color(.systemGroupedBackground))
             .navigationTitle("QR Code")
             .navigationBarTitleDisplayMode(.inline)
@@ -38,6 +40,20 @@ struct QRCodeViewerView: View {
         }
         .sheet(isPresented: $showingPrintOptions) {
             QRCodePrintOptionsView(tool: tool)
+        }
+        .sheet(isPresented: $showingDesigner) {
+            QRCodeDesignerView(
+                code: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))",
+                itemName: tool.name,
+                itemCode: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))"
+            )
+        }
+        .sheet(isPresented: $showingPrintComposer) {
+            QRPrintComposerView(
+                code: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))",
+                itemName: tool.name,
+                itemCode: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))"
+            )
         }
     }
     
@@ -64,7 +80,7 @@ struct QRCodeViewerView: View {
     private var qrCodeSection: some View {
         VStack(spacing: 16) {
             // Large QR Code
-            QRCodeImageView(qrCode: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))")
+            QRCodeImageView(qrCode: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))", includeLogo: true)
                 .frame(width: 250, height: 250)
                 .background(Color.white)
                 .cornerRadius(20)
@@ -118,6 +134,26 @@ struct QRCodeViewerView: View {
     
     private var actionButtonsSection: some View {
         VStack(spacing: 12) {
+            // Customize Design Button
+            Button {
+                showingDesigner = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "paintbrush.fill")
+                        .font(.title3)
+
+                    Text("Customize Design")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Color.blue)
+                .cornerRadius(16)
+            }
+            .buttonStyle(PlainButtonStyle())
+
             // Print QR Code Button
             Button {
                 showingPrintOptions = true
@@ -138,6 +174,30 @@ struct QRCodeViewerView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
+            // Print Custom Layout Button
+            Button {
+                showingPrintComposer = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "rectangle.grid.1x2.fill")
+                        .font(.title3)
+
+                    Text("Print Custom Layout")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                }
+                .foregroundColor(.blue)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Color.blue.opacity(0.1))
+                .cornerRadius(16)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(Color.blue, lineWidth: 1)
+                )
+            }
+            .buttonStyle(PlainButtonStyle())
+
             // Share QR Code Button
             Button {
                 shareQRCode()
@@ -167,7 +227,7 @@ struct QRCodeViewerView: View {
     // MARK: - Actions
     
     private func shareQRCode() {
-        guard let qrImage = generateHighResQRCode(from: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))") else {
+        guard let qrImage = QRCodeService.generateImage(for: tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))", size: 400, includeLogo: true) else {
             return
         }
         
@@ -179,23 +239,6 @@ struct QRCodeViewerView: View {
         }
     }
     
-    private func generateHighResQRCode(from string: String) -> UIImage? {
-        let data = string.data(using: String.Encoding.ascii)
-        
-        if let filter = CIFilter(name: "CIQRCodeGenerator") {
-            filter.setValue(data, forKey: "inputMessage")
-            let transform = CGAffineTransform(scaleX: 10, y: 10) // High resolution for printing
-            
-            if let output = filter.outputImage?.transformed(by: transform) {
-                let context = CIContext()
-                if let cgImage = context.createCGImage(output, from: output.extent) {
-                    return UIImage(cgImage: cgImage)
-                }
-            }
-        }
-        
-        return nil
-    }
 }
 
 // MARK: - QR Code Print Options View
@@ -359,14 +402,58 @@ struct QRCodePrintOptionsView: View {
     }
     
     private func printQRCode() {
-        // TODO: Implement actual printing functionality
-        print("🖨️ Printing \(printQuantity) QR code(s) for tool: \(tool.name)")
-        print("📏 Size: \(selectedPrintSize.rawValue)")
-        print("📋 Include tool info: \(includeToolInfo)")
-        
-        // For now, just dismiss the sheet
-        dismiss()
+        guard let label = renderPrintableLabel() else { return }
+
+        let printInfo = UIPrintInfo(dictionary: nil)
+        printInfo.jobName = "QR Code – \(tool.name)"
+        printInfo.outputType = .photo
+
+        let controller = UIPrintInteractionController.shared
+        controller.printInfo = printInfo
+        controller.printingItems = Array(repeating: label, count: printQuantity)
+        controller.present(animated: true) { _, completed, _ in
+            if completed { dismiss() }
+        }
     }
+
+    private func renderPrintableLabel() -> UIImage? {
+        let qrString = tool.qrCode ?? "TOOL-\(tool.id.uuidString.prefix(8))"
+        guard let qrImage = QRCodeService.generateImage(for: qrString, size: selectedPrintSize.size, includeLogo: true) else { return nil }
+
+        let qrPx = selectedPrintSize.size
+        let pad: CGFloat = 16
+        let textBlock: CGFloat = includeToolInfo ? 48 : 0
+        let w = qrPx + pad * 2
+        let h = qrPx + pad * 2 + textBlock
+
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: w, height: h))
+        return renderer.image { _ in
+            UIColor.white.setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: w, height: h))
+            qrImage.draw(in: CGRect(x: pad, y: pad, width: qrPx, height: qrPx))
+
+            if includeToolInfo {
+                let centered = NSMutableParagraphStyle()
+                centered.alignment = .center
+                centered.lineBreakMode = .byTruncatingTail
+
+                let nameAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 11, weight: .semibold),
+                    .paragraphStyle: centered
+                ]
+                let codeAttrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: 9),
+                    .foregroundColor: UIColor.gray,
+                    .paragraphStyle: centered
+                ]
+
+                let ty = pad + qrPx + 6
+                (tool.name as NSString).draw(in: CGRect(x: pad, y: ty, width: qrPx, height: 16), withAttributes: nameAttrs)
+                (qrString as NSString).draw(in: CGRect(x: pad, y: ty + 16, width: qrPx, height: 14), withAttributes: codeAttrs)
+            }
+        }
+    }
+
 }
 
 // MARK: - Supporting Views

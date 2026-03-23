@@ -49,6 +49,14 @@ enum NotificationType: String, Codable, CaseIterable {
     case accessDenied = "access_denied"
     case teamInvite = "team_invite"
     case projectAssigned = "project_assigned"
+    case toolDamaged = "tool_damaged"
+    case toolReportedLost = "tool_reported_lost"
+    case companyInviteAccepted = "company_invite_accepted"
+    case joinRequestApproved = "join_request_approved"
+    case joinRequestDenied = "join_request_denied"
+    case joinRequestReceived = "join_request_received"
+    case toolShared = "tool_shared"
+    case toolAccessGranted = "tool_access_granted"
     
     var displayName: String {
         switch self {
@@ -82,6 +90,22 @@ enum NotificationType: String, Codable, CaseIterable {
             return "Team Invite"
         case .projectAssigned:
             return "Project Assigned"
+        case .toolDamaged:
+            return "Tool Damaged"
+        case .toolReportedLost:
+            return "Tool Reported Lost"
+        case .companyInviteAccepted:
+            return "Invitation Accepted"
+        case .joinRequestApproved:
+            return "Join Request Approved"
+        case .joinRequestDenied:
+            return "Join Request Denied"
+        case .joinRequestReceived:
+            return "Join Request"
+        case .toolShared:
+            return "Tool Shared"
+        case .toolAccessGranted:
+            return "Tool Access Granted"
         }
     }
     
@@ -117,6 +141,22 @@ enum NotificationType: String, Codable, CaseIterable {
             return "person.2"
         case .projectAssigned:
             return "folder.badge.plus"
+        case .toolDamaged:
+            return "wrench.and.screwdriver"
+        case .toolReportedLost:
+            return "exclamationmark.triangle"
+        case .companyInviteAccepted:
+            return "person.badge.checkmark"
+        case .joinRequestApproved:
+            return "checkmark.circle.fill"
+        case .joinRequestDenied:
+            return "xmark.circle.fill"
+        case .joinRequestReceived:
+            return "person.badge.plus"
+        case .toolShared:
+            return "square.and.arrow.up"
+        case .toolAccessGranted:
+            return "lock.open.fill"
         }
     }
     
@@ -152,6 +192,22 @@ enum NotificationType: String, Codable, CaseIterable {
             return "indigo"
         case .projectAssigned:
             return "pink"
+        case .toolDamaged:
+            return "orange"
+        case .toolReportedLost:
+            return "red"
+        case .companyInviteAccepted:
+            return "green"
+        case .joinRequestApproved:
+            return "green"
+        case .joinRequestDenied:
+            return "red"
+        case .joinRequestReceived:
+            return "blue"
+        case .toolShared:
+            return "indigo"
+        case .toolAccessGranted:
+            return "green"
         }
     }
 }

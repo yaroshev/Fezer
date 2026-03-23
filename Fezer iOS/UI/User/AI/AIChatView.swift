@@ -9,6 +9,7 @@ struct AIChatView: View {
     @State private var showRenameSheet: Bool = false
     @State private var renameText: String = ""
     @State private var pendingDeleteChat: Chat?
+    @State private var pendingRenameChat: Chat?
     @State private var showDeleteConfirmation: Bool = false
     @State private var bannerMessage: String?
     @State private var bannerTask: Task<Void, Never>?
@@ -58,28 +59,34 @@ struct AIChatView: View {
             Text("This removes the entire conversation history.")
         }
         .sheet(isPresented: $showRenameSheet) { renameSheet }
-        .sheet(isPresented: $showChatPicker) {
-            ChatListSheet(
-                vm: vm,
-                onCreate: { title in
-                    if let _ = await vm.createChat(initialTitle: title) {
-                        await MainActor.run { showChatPicker = false }
-                        return true
+        .overlay {
+            if horizontalSizeClass == .compact {
+                ChatListDrawer(
+                    isPresented: $showChatPicker,
+                    vm: vm,
+                    onCreate: { title in
+                        if let _ = await vm.createChat(initialTitle: title) {
+                            return true
+                        }
+                        return false
+                    },
+                    onSelect: { chat in
+                        Task {
+                            await vm.selectChat(chat)
+                            showChatPicker = false
+                        }
+                    },
+                    onDelete: { chat in
+                        pendingDeleteChat = chat
+                        showDeleteConfirmation = true
+                    },
+                    onRename: { chat in
+                        renameText = chat.title ?? "Assistant"
+                        pendingRenameChat = chat
+                        showRenameSheet = true
                     }
-                    return false
-                },
-                onSelect: { chat in
-                    Task {
-                        await vm.selectChat(chat)
-                        showChatPicker = false
-                    }
-                },
-                onDelete: { chat in
-                    pendingDeleteChat = chat
-                    showDeleteConfirmation = true
-                },
-                onDismiss: { showChatPicker = false }
-            )
+                )
+            }
         }
         .overlay(alignment: .top) {
             if let bannerMessage {
@@ -108,6 +115,11 @@ struct AIChatView: View {
                 onDelete: { chat in
                     pendingDeleteChat = chat
                     showDeleteConfirmation = true
+                },
+                onRename: { chat in
+                    renameText = chat.title ?? "Assistant"
+                    pendingRenameChat = chat
+                    showRenameSheet = true
                 }
             )
         } detail: {
@@ -115,11 +127,6 @@ struct AIChatView: View {
                 ChatDetailPane(vm: vm, input: $input, onSend: sendMessage)
                     .navigationTitle(vm.chat?.title ?? "Select a Chat")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItemGroup(placement: .primaryAction) {
-                            conversationMenu
-                        }
-                    }
             }
         }
         .navigationSplitViewStyle(.balanced)
@@ -137,70 +144,62 @@ struct AIChatView: View {
                         } label: {
                             if vm.isLoadingChats {
                                 ProgressView()
+                                    .scaleEffect(0.9)
                             } else {
-                                Image(systemName: "line.3.horizontal")
+                                Image(systemName: "list.bullet")
+                                    .font(.body.weight(.medium))
                             }
                         }
                         .accessibilityLabel("Chats")
                     }
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        conversationMenu
+                        Button {
+                            Task { _ = await vm.createChat() }
+                        } label: {
+                            Image(systemName: "square.and.pencil")
+                                .font(.body.weight(.medium))
+                        }
+                        .accessibilityLabel("New chat")
                     }
                 }
         }
     }
     
-    private var conversationMenu: some View {
-        Menu {
-            Button {
-                guard let current = vm.chat else { return }
-                renameText = current.title ?? "Assistant"
-                showRenameSheet = true
-            } label: {
-                Label("Rename Chat", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                if let chat = vm.chat {
-                    pendingDeleteChat = chat
-                    showDeleteConfirmation = true
-                }
-            } label: {
-                Label("Delete Chat", systemImage: "trash")
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .disabled(vm.chat == nil)
-        .accessibilityLabel("Chat options")
-    }
     
     private var isRenameDisabled: Bool {
         let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let current = vm.chat?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let chat = pendingRenameChat ?? vm.chat
+        let current = chat?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty || trimmed == current
     }
     
     private var renameSheet: some View {
         NavigationStack {
             Form {
-                Section(header: Text("Title")) {
+                Section {
                     TextField("Chat title", text: $renameText)
                 }
             }
             .navigationTitle("Rename Chat")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { showRenameSheet = false }
+                    Button("Cancel") {
+                        showRenameSheet = false
+                        pendingRenameChat = nil
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         Task {
-                            guard let id = vm.chat?.id else { return }
+                            let chat = pendingRenameChat ?? vm.chat
+                            guard let id = chat?.id else { return }
                             let trimmed = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let current = vm.chat?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            let current = chat?.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                             guard !trimmed.isEmpty, trimmed != current else { return }
                             _ = await vm.renameChat(chatId: id, to: trimmed)
                             showRenameSheet = false
+                            pendingRenameChat = nil
                         }
                     }
                     .disabled(isRenameDisabled)
@@ -233,11 +232,11 @@ private struct ChatDetailPane: View {
                 isEnabled: vm.chat != nil,
                 onSend: onSend
             )
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Color(.systemBackground))
         .contentShape(Rectangle())
         .onTapGesture { UIApplication.shared.dismissKeyboard() }
     }
@@ -249,20 +248,21 @@ private struct ChatMessagesList: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     switch state {
                     case .noSelection(let message):
                         EmptyPlaceholder(icon: "text.bubble", title: "Pick a conversation", subtitle: message)
                     case .empty(let message):
-                        EmptyPlaceholder(icon: "sparkles", title: "Ask AI anything.", subtitle: message)
+                        EmptyPlaceholder(icon: "sparkles", title: "Ask AI anything", subtitle: message)
                     case .loading:
                         HStack {
                             Spacer()
                             ProgressView()
                                 .progressViewStyle(.circular)
+                                .scaleEffect(0.9)
                             Spacer()
                         }
-                        .padding(.top, 40)
+                        .padding(.top, 80)
                     case .messages(let messages):
                         ForEach(messages) { message in
                             ChatMessageRow(
@@ -272,26 +272,46 @@ private struct ChatMessagesList: View {
                                 }
                             )
                             .id(message.id)
-                            .transition(.move(edge: message.senderType == .user ? .trailing : .leading).combined(with: .opacity))
                         }
                         if vm.isSending {
                             TypingBubble()
+                                .id("typing")
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 20)
+                .padding(.bottom, 8)
             }
             .background(Color(.systemBackground))
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .animation(.spring(response: 0.35, dampingFraction: 0.9), value: vm.messages.count)
             .onChange(of: vm.messages.count) { _ in
-                if let last = vm.messages.last {
-                    withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                DispatchQueue.main.async {
+                    scrollToBottom(proxy: proxy, animated: false)
+                }
+            }
+            .onChange(of: vm.isSending) { sending in
+                if sending {
+                    scrollToBottom(proxy: proxy, animated: false)
+                } else {
+                    DispatchQueue.main.async {
+                        scrollToBottom(proxy: proxy, animated: false)
+                    }
+                }
+            }
+            .onChange(of: vm.chat?.id) { _ in
+                DispatchQueue.main.async {
+                    scrollToBottom(proxy: proxy, animated: false)
                 }
             }
         }
+    }
+    
+    private func scrollToBottom(proxy: ScrollViewProxy, animated: Bool = false) {
+        let target: AnyHashable? = vm.isSending ? "typing" : vm.messages.last?.id
+        guard let target else { return }
+        proxy.scrollTo(target, anchor: .bottom)
     }
     
     private enum ContentState {
@@ -310,7 +330,7 @@ private struct ChatMessagesList: View {
             return .loading
         }
         if vm.messages.isEmpty {
-            return .empty("Try: “Summarize my active projects.”")
+            return .empty("Try: \"List my projects\" or \"Create a task 'Install windows' in Downtown Office.\"")
         }
         return .messages(vm.messages)
     }
@@ -326,14 +346,23 @@ private struct ChatComposer: View {
         input.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
+    private var canSend: Bool {
+        isEnabled && !trimmed.isEmpty && !isSending
+    }
+    
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            TextField("Ask AI…", text: $input, axis: .vertical)
+            TextField("Message Fezer…", text: $input, axis: .vertical)
                 .lineLimit(1...6)
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(14)
+                .font(.body)
+                .padding(.vertical, 14)
+                .padding(.horizontal, 18)
+                .background(Color(.systemBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 24)
+                        .strokeBorder(Color(.separator).opacity(0.5), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 24))
                 .disabled(!isEnabled || isSending)
             
             Button {
@@ -342,21 +371,21 @@ private struct ChatComposer: View {
                 if isSending {
                     ProgressView()
                         .progressViewStyle(.circular)
-                        .frame(width: 20, height: 20)
-                        .padding(10)
-                        .background(Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(14)
+                        .tint(.white)
+                        .scaleEffect(0.9)
+                        .frame(width: 44, height: 44)
+                        .background(Color.accentColor)
+                        .clipShape(Circle())
                 } else {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white)
-                        .padding(12)
-                        .background(isEnabled && !trimmed.isEmpty ? Color.blue : Color.gray.opacity(0.6))
-                        .cornerRadius(14)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(canSend ? Color.accentColor : Color(.tertiarySystemFill))
+                        .clipShape(Circle())
                 }
             }
-            .disabled(!isEnabled || trimmed.isEmpty || isSending)
+            .disabled(!canSend)
         }
     }
 }
@@ -365,31 +394,50 @@ private struct ChatMessageRow: View {
     let message: ChatMessage
     let onDelete: () -> Void
     
+    private var isUser: Bool { message.senderType == .user }
+    
     var body: some View {
-        HStack {
-            if message.senderType == .user { Spacer(minLength: 0) }
-            VStack(alignment: message.senderType == .user ? .trailing : .leading, spacing: 6) {
-                Text(message.content)
-                    .font(.body)
-                    .foregroundColor(message.senderType == .user ? .white : .primary)
-                    .padding(14)
-                    .background(message.senderType == .user ? Color.blue : Color(.secondarySystemBackground))
-                    .cornerRadius(18)
+        HStack(alignment: .top, spacing: 0) {
+            if isUser { Spacer(minLength: 48) }
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+                Group {
+                    if isUser {
+                        Text(message.content)
+                    } else if let md = try? AttributedString(markdown: message.content, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
+                        Text(md)
+                    } else {
+                        Text(message.content)
+                    }
+                }
+                .font(.body)
+                .foregroundColor(isUser ? .white : .primary)
+                .textSelection(.enabled)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(
+                    RoundedRectangle(cornerRadius: 20)
+                        .fill(isUser ? Color.accentColor : Color(.tertiarySystemFill))
+                )
+                
                 Text(message.createdAt, style: .time)
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
-            .frame(maxWidth: 600, alignment: message.senderType == .user ? .trailing : .leading)
+            .frame(maxWidth: 300, alignment: isUser ? .trailing : .leading)
             .contextMenu {
+                Button {
+                    UIPasteboard.general.string = message.content
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc")
+                }
                 Button(role: .destructive) {
                     onDelete()
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
             }
-            if message.senderType != .user { Spacer(minLength: 0) }
+            if !isUser { Spacer(minLength: 48) }
         }
-        .padding(.horizontal, 4)
     }
 }
 
@@ -398,28 +446,26 @@ private struct TypingBubble: View {
     
     var body: some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    ForEach(0..<3, id: \.self) { index in
-                        Circle()
-                            .fill(Color.primary.opacity(0.2))
-                            .frame(width: 8, height: 8)
-                            .scaleEffect(animate ? 1 : 0.6)
-                            .animation(
-                                .easeInOut(duration: 0.8)
-                                    .repeatForever()
-                                    .delay(Double(index) * 0.15),
-                                value: animate
-                            )
-                    }
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(Color.secondary.opacity(0.5))
+                        .frame(width: 6, height: 6)
+                        .scaleEffect(animate ? 1 : 0.7)
+                        .animation(
+                            .easeInOut(duration: 0.6)
+                                .repeatForever()
+                                .delay(Double(index) * 0.12),
+                            value: animate
+                        )
                 }
-                .padding(12)
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(18)
             }
-            Spacer()
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(Color(.tertiarySystemFill))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            Spacer(minLength: 48)
         }
-        .padding(.horizontal, 4)
         .onAppear { animate = true }
     }
 }
@@ -430,19 +476,22 @@ private struct EmptyPlaceholder: View {
     let subtitle: String
     
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 20) {
             Image(systemName: icon)
-                .font(.system(size: 42, weight: .regular))
-                .foregroundColor(.secondary)
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(.tertiary)
             Text(title)
-                .font(.headline)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(.primary)
                 .multilineTextAlignment(.center)
             Text(subtitle)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .lineSpacing(4)
         }
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
         .padding(.top, 80)
     }
 }
@@ -471,12 +520,13 @@ private struct ChatCreateRow: View {
                 Task { await submit() }
             } label: {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
             }
             .disabled(isWorking)
             .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
     }
     
     private func submit() async {
@@ -498,6 +548,7 @@ private struct ChatSidebar: View {
     let onCreate: (String?) async -> Bool
     let onSelect: (Chat) -> Void
     let onDelete: (Chat) -> Void
+    let onRename: (Chat) -> Void
     @State private var draftTitle: String = ""
     
     var body: some View {
@@ -518,16 +569,25 @@ private struct ChatSidebar: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else if vm.chats.isEmpty {
                     Text("No chats yet")
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(vm.chats) { chat in
                         ChatListRow(chat: chat, isSelected: vm.chat?.id == chat.id)
                             .tag(chat)
-                    }
-                    .onDelete { indexSet in
-                        for index in indexSet {
-                            onDelete(vm.chats[index])
-                        }
+                            .swipeActions(edge: .leading) {
+                                Button {
+                                    onRename(chat)
+                                } label: {
+                                    Label("Rename", systemImage: "pencil")
+                                }
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    onDelete(chat)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
                     }
                 }
             }
@@ -540,57 +600,78 @@ private struct ChatSidebar: View {
     }
 }
 
-private struct ChatListSheet: View {
+private struct ChatListDrawer: View {
+    @Binding var isPresented: Bool
     @ObservedObject var vm: AIChatViewModel
     let onCreate: (String?) async -> Bool
     let onSelect: (Chat) -> Void
     let onDelete: (Chat) -> Void
-    let onDismiss: () -> Void
+    let onRename: (Chat) -> Void
     @State private var draftTitle: String = ""
     
+    private let drawerWidth: CGFloat = 320
+    
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ChatCreateRow(draftTitle: $draftTitle, onCreate: onCreate)
-                }
-                Section {
-                    if vm.isLoadingChats && vm.chats.isEmpty {
-                        HStack { Spacer(); ProgressView(); Spacer() }
-                    } else if vm.chats.isEmpty {
-                        Text("No chats yet")
-                            .foregroundColor(.secondary)
-                    } else {
-                        ForEach(vm.chats) { chat in
-                            Button {
-                                onSelect(chat)
-                            } label: {
-                                ChatListRow(chat: chat, isSelected: vm.chat?.id == chat.id)
-                            }
-                            .buttonStyle(.plain)
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    onDelete(chat)
+        ZStack(alignment: .leading) {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+                .onTapGesture { isPresented = false }
+            
+            NavigationStack {
+                List {
+                    Section {
+                        ChatCreateRow(draftTitle: $draftTitle, onCreate: onCreate)
+                    }
+                    Section {
+                        if vm.isLoadingChats && vm.chats.isEmpty {
+                            HStack { Spacer(); ProgressView(); Spacer() }
+                        } else if vm.chats.isEmpty {
+                            Text("No chats yet")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(vm.chats) { chat in
+                                Button {
+                                    onSelect(chat)
                                 } label: {
-                                    Label("Delete", systemImage: "trash")
+                                    ChatListRow(chat: chat, isSelected: vm.chat?.id == chat.id)
+                                }
+                                .buttonStyle(.plain)
+                                .swipeActions(edge: .leading) {
+                                    Button {
+                                        onRename(chat)
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
+                                    }
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    Button(role: .destructive) {
+                                        onDelete(chat)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            .listStyle(.insetGrouped)
-            .navigationTitle("Chats")
-            .refreshable {
-                await vm.refreshChats()
-            }
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { onDismiss() }
+                .listStyle(.insetGrouped)
+                .navigationTitle("Chats")
+                .refreshable {
+                    await vm.refreshChats()
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { isPresented = false }
+                    }
                 }
             }
+            .frame(width: drawerWidth)
+            .background(Color(.systemBackground))
+            .offset(x: isPresented ? 0 : -drawerWidth)
         }
-        .presentationDetents([.medium, .large])
+        .opacity(isPresented ? 1 : 0)
+        .animation(.easeInOut(duration: 0.25), value: isPresented)
+        .allowsHitTesting(isPresented)
     }
 }
 
@@ -599,19 +680,19 @@ private struct ChatListRow: View {
     let isSelected: Bool
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(chat.title?.isEmpty == false ? chat.title! : "Assistant")
                 .font(.body.weight(isSelected ? .semibold : .regular))
-                .foregroundColor(.primary)
+                .foregroundStyle(.primary)
                 .lineLimit(1)
             if let last = chat.lastMessageContent, !last.isEmpty {
                 Text(last)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -622,16 +703,15 @@ private struct ErrorBanner: View {
     
     var body: some View {
         Text(message)
-            .font(.subheadline.weight(.semibold))
-            .foregroundColor(.white)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.vertical, 12)
             .background(
                 Capsule()
-                    .fill(Color.red.opacity(0.92))
-                    .shadow(color: Color.black.opacity(0.2), radius: 10, y: 6)
+                    .fill(Color.red.opacity(0.9))
             )
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
     }
 }

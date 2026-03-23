@@ -1,10 +1,13 @@
 import Foundation
 import Supabase
+import AuthenticationServices
 
 class SupabaseService {
     static let shared = SupabaseService()
     
     private let client: SupabaseClient
+	private let supabaseBaseURL: URL
+	private let supabaseAnonKey: String
     
     // Public getter for other services to access the client
     var supabaseClient: SupabaseClient {
@@ -20,6 +23,8 @@ class SupabaseService {
         // let supabaseURL = URL(string: "http://127.0.0.1:54321")!
         // let supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
         
+		self.supabaseBaseURL = supabaseURL
+		self.supabaseAnonKey = supabaseKey
         client = SupabaseClient(
             supabaseURL: supabaseURL,
             supabaseKey: supabaseKey
@@ -41,7 +46,8 @@ class SupabaseService {
         do {
             _ = try await client.auth.signInWithOAuth(
                 provider: .google,
-                redirectTo: url
+                redirectTo: url,
+                queryParams: [("prompt", "select_account")]
             )
             print("SupabaseService: Google OAuth flow returned to app")
         } catch {
@@ -50,7 +56,7 @@ class SupabaseService {
         }
     }
 
-    // OAuth sign-in/up with Apple (iOS)
+    // OAuth sign-in/up with Apple (iOS) - web flow, no native user info
     func signInWithApple(redirectURL: URL? = nil) async throws {
         let url = redirectURL ?? defaultRedirectURL()
         print("SupabaseService: Starting Apple OAuth, redirectTo=\(url.absoluteString)")
@@ -64,6 +70,32 @@ class SupabaseService {
             print("SupabaseService: Apple OAuth error: \(error)")
             throw error
         }
+    }
+
+    /// Native Sign in with Apple using ID token. Returns session and optional Apple profile (name, email) for first-time sign-in.
+    func signInWithAppleIdToken(
+        idToken: String,
+        fullName: PersonNameComponents?,
+        email: String?
+    ) async throws -> (session: Session, appleProfile: AppleProfileData?) {
+        print("SupabaseService: Native Apple sign-in with ID token")
+        let session = try await client.auth.signInWithIdToken(
+            credentials: OpenIDConnectCredentials(
+                provider: .apple,
+                idToken: idToken
+            )
+        )
+        let profile: AppleProfileData? = {
+            guard let fullName = fullName else { return nil }
+            let given = fullName.givenName ?? ""
+            let family = fullName.familyName ?? ""
+            let first = given.trimmingCharacters(in: .whitespaces)
+            let last = family.trimmingCharacters(in: .whitespaces)
+            if first.isEmpty && last.isEmpty { return nil }
+            return AppleProfileData(firstName: first.isEmpty ? nil : first, lastName: last.isEmpty ? nil : last, email: email)
+        }()
+        print("SupabaseService: Native Apple sign-in succeeded, profile=\(profile != nil ? "yes" : "no")")
+        return (session, profile)
     }
 
     // MARK: - Helpers
@@ -135,7 +167,7 @@ class SupabaseService {
         let query = client.database
             .schema("api")
             .from("users")
-            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
+            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, deactivated_at")
             .eq("email", value: email)
             .limit(1)
         do {
@@ -148,6 +180,16 @@ class SupabaseService {
                     formatter.dateFormat = "yyyy-MM-dd"
                     dateOfBirth = formatter.date(from: dobString)
                 }
+                var deactivatedAt: Date?
+                if let raw = first.deactivated_at {
+                    let iso = ISO8601DateFormatter()
+                    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    deactivatedAt = iso.date(from: raw)
+                    if deactivatedAt == nil {
+                        iso.formatOptions = [.withInternetDateTime]
+                        deactivatedAt = iso.date(from: raw)
+                    }
+                }
                 return User(
                     id: UUID(uuidString: first.id) ?? UUID(),
                     email: first.email,
@@ -159,7 +201,8 @@ class SupabaseService {
                     dateOfBirth: dateOfBirth,
                     bio: first.bio,
                     department: first.department,
-                    position: first.position
+                    position: first.position,
+                    deactivatedAt: deactivatedAt
                 )
             }
             // Fallback to generic JSON parsing
@@ -191,7 +234,7 @@ class SupabaseService {
         let query = client.database
             .schema("api")
             .from("users")
-            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position")
+            .select("id, email, first_name, last_name, role, phone_number, avatar_url, date_of_birth, bio, department, position, deactivated_at")
             .eq("id", value: userId)
             .single()
         
@@ -202,12 +245,22 @@ class SupabaseService {
             
             // First try to decode with the new structure including names
             if let userResponse = try? JSONDecoder().decode(UserResponseWithNames.self, from: response.data) {
-                // Parse date of birth
                 var dateOfBirth: Date?
                 if let dobString = userResponse.date_of_birth {
                     let formatter = DateFormatter()
                     formatter.dateFormat = "yyyy-MM-dd"
                     dateOfBirth = formatter.date(from: dobString)
+                }
+                
+                var deactivatedAt: Date?
+                if let raw = userResponse.deactivated_at {
+                    let iso = ISO8601DateFormatter()
+                    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    deactivatedAt = iso.date(from: raw)
+                    if deactivatedAt == nil {
+                        iso.formatOptions = [.withInternetDateTime]
+                        deactivatedAt = iso.date(from: raw)
+                    }
                 }
                 
                 let user = User(
@@ -221,7 +274,8 @@ class SupabaseService {
                     dateOfBirth: dateOfBirth,
                     bio: userResponse.bio,
                     department: userResponse.department,
-                    position: userResponse.position
+                    position: userResponse.position,
+                    deactivatedAt: deactivatedAt
                 )
                 print("SupabaseService: Successfully decoded user with names: \(user.displayName) with role: \(user.role)")
                 return user
@@ -299,56 +353,87 @@ class SupabaseService {
         }
     }
 
-    // MARK: - Account Deletion
-    /// Requests server-side account deletion for the currently authenticated user.
-    /// Implementation tries Edge Function `delete-account` first, then falls back to an RPC if present.
-    func requestAccountDeletion() async throws {
-        // Ensure we have a session
+    // MARK: - Account Deactivation (soft-delete with 30-day recovery)
+    
+    func requestAccountDeactivation() async throws {
         guard let session = try await getCurrentSession() else {
             throw AuthError.invalidSession
         }
-        let accessToken = session.accessToken
-        // Build Edge Function URL: {supabaseURL}/functions/v1/delete-account
-        // The base URL is not exposed; reconstruct from client's configuration via reflection of provided URL
-        // We know the URL used during init
-        let baseURL = URL(string: "https://bpnwodgubpmhhkpoygip.supabase.co")!
-        let functionURL = baseURL.appendingPathComponent("functions/v1/delete-account")
-
-        var request = URLRequest(url: functionURL)
-        request.httpMethod = "POST"
-        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["reason": "user_initiated"], options: [])
-
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                print("SupabaseService: Edge function delete-account responded with \(http.statusCode)")
-                return
-            } else {
-                let body = String(data: data, encoding: .utf8) ?? ""
-                print("SupabaseService: Edge function delete-account failed: \(response) body=\(body)")
-                // Try RPC fallback
-                try await requestAccountDeletionViaRPC()
-            }
-        } catch {
-            print("SupabaseService: Network error calling delete-account function, attempting RPC: \(error)")
-            try await requestAccountDeletionViaRPC()
-        }
-    }
-
-    private func requestAccountDeletionViaRPC() async throws {
+        let uid = session.user.id.uuidString
         do {
             let _ = try await client.database
                 .schema("api")
-                .rpc("delete_user_cascade")
+                .rpc("deactivate_user", params: ["uid": uid])
                 .execute()
-            print("SupabaseService: RPC delete_user_cascade executed")
+            print("SupabaseService: Account deactivated for \(uid)")
         } catch {
-            print("SupabaseService: RPC delete_user_cascade failed: \(error)")
+            print("SupabaseService: deactivate_user RPC failed: \(error)")
             throw error
         }
     }
+    
+    func requestAccountReactivation(userId: String) async throws {
+        do {
+            let _ = try await client.database
+                .schema("api")
+                .rpc("reactivate_user", params: ["uid": userId])
+                .execute()
+            print("SupabaseService: Account reactivated for \(userId)")
+        } catch {
+            print("SupabaseService: reactivate_user RPC failed: \(error)")
+            throw error
+        }
+    }
+
+	// MARK: - Password Change (In-App)
+	/// Change password by verifying the current password, then updating to a new one.
+	func changePassword(email: String, oldPassword: String, newPassword: String) async throws {
+		// 1) Verify old password by re-authenticating
+		var userId: String = ""
+		do {
+			let authResponse = try await client.auth.signIn(email: email, password: oldPassword)
+			userId = authResponse.user.id.uuidString.lowercased()
+		} catch {
+			print("SupabaseService: Old password verification failed: \(error)")
+			throw AuthError.invalidCredentials
+		}
+		
+		// 2) Use Edge Function to update password securely with tokens (avoids SDK version mismatches)
+		guard let session = try? await client.auth.session else {
+			throw AuthError.invalidSession
+		}
+		let accessToken = session.accessToken
+		let refreshToken = session.refreshToken
+		
+		let functionURL = supabaseBaseURL.appendingPathComponent("functions/v1/setup-password")
+		
+		var request = URLRequest(url: functionURL)
+		request.httpMethod = "POST"
+		request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+		request.addValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
+		
+		var body: [String: Any] = [
+			"password": newPassword,
+			"access_token": accessToken,
+			"refresh_token": refreshToken
+		]
+		if !userId.isEmpty {
+			body["user_id"] = userId
+		}
+		request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [])
+		
+		let (data, response) = try await URLSession.shared.data(for: request)
+		guard let http = response as? HTTPURLResponse else {
+			throw AuthError.networkError
+		}
+		if !(200...299).contains(http.statusCode) {
+			let message = String(data: data, encoding: .utf8) ?? "Unknown error"
+			print("SupabaseService: setup-password error: \(http.statusCode) \(message)")
+			throw AuthError.networkError
+		}
+		
+		print("SupabaseService: Password changed successfully via edge function")
+	}
 }
 
 // MARK: - Errors
@@ -373,6 +458,14 @@ enum AuthError: LocalizedError {
     }
 }
 
+// MARK: - Apple Sign In
+
+struct AppleProfileData {
+    let firstName: String?
+    let lastName: String?
+    let email: String?
+}
+
 // MARK: - Database Response Models
 
 struct UserResponseWithNames: Codable {
@@ -387,4 +480,5 @@ struct UserResponseWithNames: Codable {
     let bio: String?
     let department: String?
     let position: String?
+    let deactivated_at: String?
 }

@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+keystore.properties
+*.keystore
+*.jks
+play-store-credentials.json
+fezer-471501-6aa04e649c11.json

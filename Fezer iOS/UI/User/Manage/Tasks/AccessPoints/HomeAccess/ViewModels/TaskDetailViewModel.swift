@@ -18,12 +18,21 @@ class TaskDetailViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var taskUpdates: [FezerTaskUpdate] = []
     @Published var checklistItems: [TaskChecklistItem] = []
+    @Published var checklistItemAttachments: [UUID: [TaskChecklistItemAttachment]] = [:]
     @Published var taskAttachments: [TaskAttachment] = []
     @Published var isLoadingAttachments: Bool = false
+    @Published var childTasks: [TaskDetailed] = []
+    @Published var isLoadingChildTasks: Bool = false
     @Published var progressPercent: Int = 0
     @Published var collaborators: [TaskCollaborator] = []
     @Published var isDelegating: Bool = false
     @Published var delegateSuccessMessage: String? = nil
+    
+    // Work session tracking
+    @Published var activeSessionStart: Date?
+    @Published var activeSessionNumber: Int = 0
+    @Published var requirePhotoOnEnd: Bool = false
+    @Published var requireCommentOnEnd: Bool = false
     
     // MARK: - New Social Media Properties
     @Published var newCommentText = ""
@@ -40,6 +49,7 @@ class TaskDetailViewModel: ObservableObject {
 
     // MARK: - Upload UI State
     @Published var isUploadingAttachment: Bool = false
+    @Published var isUploadingChecklistItemAttachment: Bool = false
     @Published var uploadSuccessMessage: String? = nil
     private var progressSaveTask: Task<Void, Never>? = nil
     
@@ -49,11 +59,23 @@ class TaskDetailViewModel: ObservableObject {
     // Cache resolved preview URLs to avoid regenerating signed links repeatedly
     private var previewURLCache: [String: URL] = [:] // key: attachment.filePath
     private var thumbnailPrefetchTask: Task<Void, Never>? = nil
+    /// Debounced saves for per-collaborator permission rows (key = `task_collaborators.id`)
+    private var pendingCollaboratorPermissionTasks: [UUID: Task<Void, Never>] = [:]
+    private var pendingCollaboratorPermissionValues: [UUID: CollaboratorPermissionState] = [:]
+
+    private struct CollaboratorPermissionState {
+        let canEdit: Bool
+        let canComplete: Bool
+        let canLeave: Bool
+    }
 
     // MARK: - Pins (client-side persistence for now)
     private let pinnedStore = PinnedMessagesStore()
     @Published var pinnedMessageIds: Set<UUID> = []
     
+    // MARK: - Parent Task (breadcrumb)
+    @Published var parentTask: TaskDetailed?
+
     // MARK: - Task Detail Data Loading
     func loadTaskData(for task: TaskDetailed) async {
         isLoading = true
@@ -64,10 +86,26 @@ class TaskDetailViewModel: ObservableObject {
             group.addTask { await self.loadChecklistItems(for: task) }
             group.addTask { await self.loadTaskAttachments(for: task) }
             group.addTask { await self.loadCollaborators(for: task) }
+            group.addTask { await self.loadChildTasks(for: task) }
+            group.addTask { await self.loadParentTask(for: task) }
         }
         
         pinnedMessageIds = pinnedStore.loadPins(for: task.id)
+        loadSessionState(for: task.id)
+        loadEndRequirements(for: task.id)
         isLoading = false
+    }
+
+    private func loadParentTask(for task: TaskDetailed) async {
+        guard let parentId = task.parentTaskId else {
+            parentTask = nil
+            return
+        }
+        do {
+            parentTask = try await taskService.fetchTask(id: parentId)
+        } catch {
+            parentTask = nil
+        }
     }
     
     func loadTaskUpdates(for task: TaskDetailed) async {
@@ -95,21 +133,141 @@ class TaskDetailViewModel: ObservableObject {
         do {
             let items = try await taskService.fetchChecklistItems(for: task.id)
             checklistItems = items
+            await loadChecklistItemAttachments(for: items)
         } catch {
             print("❌ TaskDetailViewModel: Error loading checklist items: \(error)")
             handleError(error, context: "loading checklist items")
         }
     }
 
+    func loadChecklistItemAttachments(for items: [TaskChecklistItem]) async {
+        var result: [UUID: [TaskChecklistItemAttachment]] = [:]
+        await withTaskGroup(of: (UUID, [TaskChecklistItemAttachment]).self) { group in
+            for item in items {
+                group.addTask {
+                    do {
+                        let atts = try await self.taskService.fetchChecklistItemAttachments(for: item.id)
+                        return (item.id, atts)
+                    } catch {
+                        return (item.id, [])
+                    }
+                }
+            }
+            for await (id, atts) in group {
+                result[id] = atts
+            }
+        }
+        checklistItemAttachments = result
+    }
+
+    // MARK: - Child Tasks
+    private func loadChildTasks(for task: TaskDetailed) async {
+        isLoadingChildTasks = true
+        defer { isLoadingChildTasks = false }
+        do {
+            let children = try await taskService.fetchChildTasks(parentId: task.id)
+            childTasks = children
+            await loadChildTaskCounts()
+        } catch {
+            handleError(error, context: "loading sub-tasks")
+        }
+    }
+    
+    func reloadChildTasks(for task: TaskDetailed) async {
+        await loadChildTasks(for: task)
+    }
+    
+    var childTaskProgress: (completed: Int, total: Int) {
+        let completed = childTasks.filter { $0.status == .completed }.count
+        return (completed, childTasks.count)
+    }
+
+    // MARK: - Infinite Nesting: Create Child Task
+    @Published var childTaskCounts: [UUID: Int] = [:]
+
+    func createChildTask(title: String, for parent: TaskDetailed) async -> TaskDetailed? {
+        guard let currentUser = authManager.currentUser else { return nil }
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let newTask = FezerTask(
+            title: trimmed,
+            parentTaskId: parent.id,
+            companyId: parent.companyId,
+            priority: parent.priority,
+            status: .upcoming,
+            createdBy: currentUser.id
+        )
+        do {
+            let created = try await taskService.createTask(newTask)
+            await reloadChildTasks(for: parent)
+            let detailed = TaskDetailed(
+                id: created.id,
+                title: created.title,
+                description: created.description,
+                categoryId: created.categoryId,
+                projectId: created.projectId,
+                parentTaskId: created.parentTaskId,
+                companyId: created.companyId,
+                priority: created.priority,
+                status: created.status,
+                assignedTo: created.assignedTo,
+                createdBy: created.createdBy,
+                dueDate: created.dueDate,
+                completedAt: created.completedAt,
+                estimatedHours: created.estimatedHours,
+                actualHours: created.actualHours,
+                progress: created.progress,
+                location: created.location,
+                safetyRequirements: created.safetyRequirements,
+                materialsNeeded: created.materialsNeeded,
+                dependencies: created.dependencies,
+                createdAt: created.createdAt,
+                updatedAt: created.updatedAt,
+                isActive: created.isActive
+            )
+            return detailed
+        } catch {
+            handleError(error, context: "creating sub-task")
+            return nil
+        }
+    }
+
+    func loadChildTaskCounts() async {
+        let tasks = childTasks
+        var counts: [UUID: Int] = [:]
+        await withTaskGroup(of: (UUID, Int).self) { group in
+            for child in tasks {
+                group.addTask { [taskService] in
+                    let progress = try? await taskService.fetchChildTaskProgress(parentId: child.id)
+                    return (child.id, progress?.total ?? 0)
+                }
+            }
+            for await (id, count) in group {
+                counts[id] = count
+            }
+        }
+        childTaskCounts = counts
+    }
+
+    func renameChildTask(_ child: TaskDetailed, newTitle: String, parent: TaskDetailed) async {
+        let trimmed = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != child.title else { return }
+        var updated = child
+        updated.title = trimmed
+        _ = await TaskManagerService.shared.updateTask(updated)
+        await reloadChildTasks(for: parent)
+    }
+    
     // MARK: - Checklist Actions
     func addChecklistItem(to task: TaskDetailed) async {
         let text = newChecklistText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         do {
-            let item = TaskChecklistItem(taskId: task.id, itemText: text)
+            let item = TaskChecklistItem(taskId: task.id, itemText: text, sortOrder: checklistItems.count)
             let created = try await taskService.addChecklistItem(item)
             checklistItems.append(created)
             newChecklistText = ""
+            await syncChecklistProgress(taskId: task.id)
         } catch {
             handleError(error, context: "adding checklist item")
         }
@@ -122,8 +280,215 @@ class TaskDetailViewModel: ObservableObject {
             if let idx = checklistItems.firstIndex(where: { $0.id == updated.id }) {
                 checklistItems[idx] = updated
             }
+            await syncChecklistProgress(taskId: item.taskId)
         } catch {
             handleError(error, context: "toggling checklist item")
+        }
+    }
+    
+    func updateChecklistItem(_ item: TaskChecklistItem, itemText: String) async {
+        let text = itemText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        do {
+            let updated = try await taskService.updateChecklistItem(item, itemText: text)
+            if let idx = checklistItems.firstIndex(where: { $0.id == updated.id }) {
+                checklistItems[idx] = updated
+            }
+        } catch {
+            handleError(error, context: "updating checklist item")
+        }
+    }
+
+    func updateChecklistItemComment(_ item: TaskChecklistItem, comment: String?) async {
+        do {
+            let updated = try await taskService.updateChecklistItemComment(item, comment: comment?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true ? nil : comment)
+            if let idx = checklistItems.firstIndex(where: { $0.id == updated.id }) {
+                checklistItems[idx] = updated
+            }
+        } catch {
+            handleError(error, context: "updating checklist item comment")
+        }
+    }
+
+    func uploadChecklistItemAttachment(item: TaskChecklistItem, data: Data, fileName: String, fileType: String) async {
+        isUploadingChecklistItemAttachment = true
+        defer { isUploadingChecklistItemAttachment = false }
+        do {
+            let created = try await taskService.uploadChecklistItemAttachment(
+                checklistItemId: item.id,
+                fileData: data,
+                fileName: fileName,
+                fileType: fileType
+            )
+            checklistItemAttachments[item.id, default: []].append(created)
+            uploadSuccessMessage = "Attached \(created.fileName)"
+        } catch {
+            handleError(error, context: "attaching file to checklist item")
+        }
+    }
+
+    func deleteChecklistItemAttachment(_ attachment: TaskChecklistItemAttachment) async {
+        do {
+            try await taskService.deleteChecklistItemAttachment(attachment)
+            checklistItemAttachments[attachment.checklistItemId]?.removeAll { $0.id == attachment.id }
+        } catch {
+            handleError(error, context: "removing attachment")
+        }
+    }
+
+    func getChecklistItemAttachmentURL(_ attachment: TaskChecklistItemAttachment) -> URL? {
+        do {
+            return try SupabaseService.shared.supabaseClient.storage
+                .from("task-attachments")
+                .getPublicURL(path: attachment.filePath)
+        } catch { return nil }
+    }
+
+    func getSignedChecklistItemAttachmentURL(_ attachment: TaskChecklistItemAttachment, expiresIn: Int = 3600) async -> URL? {
+        do {
+            return try await SupabaseService.shared.supabaseClient.storage
+                .from("task-attachments")
+                .createSignedURL(path: attachment.filePath, expiresIn: expiresIn)
+        } catch { return nil }
+    }
+    
+    func deleteChecklistItem(_ item: TaskChecklistItem) async {
+        let taskId = item.taskId
+        do {
+            try await taskService.deleteChecklistItem(item)
+            checklistItems.removeAll { $0.id == item.id }
+            checklistItemAttachments.removeValue(forKey: item.id)
+            await syncChecklistProgress(taskId: taskId)
+        } catch {
+            handleError(error, context: "deleting checklist item")
+        }
+    }
+    
+    func assignChecklistItem(_ item: TaskChecklistItem, to userId: UUID?) async {
+        do {
+            let updated = try await taskService.assignChecklistItem(item, to: userId)
+            if let idx = checklistItems.firstIndex(where: { $0.id == updated.id }) {
+                checklistItems[idx] = updated
+            }
+        } catch {
+            handleError(error, context: "assigning checklist item")
+        }
+    }
+    
+    // MARK: - Bulk Checklist Operations
+
+    func bulkDeleteChecklistItems(ids: Set<UUID>, taskId: UUID) async {
+        guard !ids.isEmpty else { return }
+        do {
+            try await taskService.deleteChecklistItems(ids: Array(ids))
+            checklistItems.removeAll { ids.contains($0.id) }
+            await syncChecklistProgress(taskId: taskId)
+        } catch {
+            handleError(error, context: "deleting checklist items")
+        }
+    }
+
+    func bulkCompleteChecklistItems(ids: Set<UUID>, taskId: UUID) async {
+        guard !ids.isEmpty, let currentUser = authManager.currentUser else { return }
+        do {
+            try await taskService.setChecklistItemsCompletion(ids: Array(ids), completed: true, completedBy: currentUser.id)
+            let now = Date()
+            for i in checklistItems.indices where ids.contains(checklistItems[i].id) {
+                checklistItems[i] = TaskChecklistItem(
+                    id: checklistItems[i].id,
+                    taskId: checklistItems[i].taskId,
+                    itemText: checklistItems[i].itemText,
+                    isCompleted: true,
+                    completedBy: currentUser.id,
+                    completedAt: now,
+                    assignedTo: checklistItems[i].assignedTo,
+                    sortOrder: checklistItems[i].sortOrder,
+                    comment: checklistItems[i].comment,
+                    createdAt: checklistItems[i].createdAt
+                )
+            }
+            await syncChecklistProgress(taskId: taskId)
+        } catch {
+            handleError(error, context: "completing checklist items")
+        }
+    }
+
+    func bulkUncompleteChecklistItems(ids: Set<UUID>, taskId: UUID) async {
+        guard !ids.isEmpty, let currentUser = authManager.currentUser else { return }
+        do {
+            try await taskService.setChecklistItemsCompletion(ids: Array(ids), completed: false, completedBy: currentUser.id)
+            for i in checklistItems.indices where ids.contains(checklistItems[i].id) {
+                checklistItems[i] = TaskChecklistItem(
+                    id: checklistItems[i].id,
+                    taskId: checklistItems[i].taskId,
+                    itemText: checklistItems[i].itemText,
+                    isCompleted: false,
+                    completedBy: nil,
+                    completedAt: nil,
+                    assignedTo: checklistItems[i].assignedTo,
+                    sortOrder: checklistItems[i].sortOrder,
+                    comment: checklistItems[i].comment,
+                    createdAt: checklistItems[i].createdAt
+                )
+            }
+            await syncChecklistProgress(taskId: taskId)
+        } catch {
+            handleError(error, context: "uncompleting checklist items")
+        }
+    }
+
+    // MARK: - Bulk Import Checklist
+    func importChecklistItems(lines: [String], to task: TaskDetailed) async {
+        let startIndex = checklistItems.count
+        let items = lines.enumerated().map { offset, text in
+            TaskChecklistItem(
+                taskId: task.id,
+                itemText: text,
+                sortOrder: startIndex + offset
+            )
+        }
+        do {
+            let created = try await taskService.addChecklistItems(items)
+            checklistItems.append(contentsOf: created)
+        } catch {
+            handleError(error, context: "importing checklist items")
+        }
+        await syncChecklistProgress(taskId: task.id)
+    }
+
+    /// Imports pre-built checklist items from the location picker.
+    /// Sort orders are rebased to append after existing items.
+    func importLocationChecklistItems(_ items: [TaskChecklistItem], to task: TaskDetailed) async {
+        let startIndex = checklistItems.count
+        let rebased = items.enumerated().map { offset, item in
+            TaskChecklistItem(
+                id: item.id,
+                taskId: task.id,
+                itemText: item.itemText,
+                sortOrder: startIndex + offset
+            )
+        }
+        do {
+            let created = try await taskService.addChecklistItems(rebased)
+            checklistItems.append(contentsOf: created)
+        } catch {
+            handleError(error, context: "importing location checklist items")
+        }
+        await syncChecklistProgress(taskId: task.id)
+    }
+    
+    // MARK: - Checklist → Progress Sync
+    func syncChecklistProgress(taskId: UUID) async {
+        let total = checklistItems.count
+        guard total > 0 else { return }
+        let completed = checklistItems.filter(\.isCompleted).count
+        let percent = Int((Double(completed) / Double(total) * 100).rounded())
+        guard percent != progressPercent else { return }
+        progressPercent = percent
+        do {
+            try await taskService.setTaskProgress(taskId: taskId, percent: percent)
+        } catch {
+            // silent – progress is a convenience sync
         }
     }
     
@@ -288,20 +653,166 @@ class TaskDetailViewModel: ObservableObject {
     // MARK: - Permission Checks
     func canEditTask(_ task: TaskDetailed) -> Bool {
         guard let currentUser = authManager.currentUser else { return false }
-        // Pivot: Only creator or assignee can edit
-        return task.createdBy == currentUser.id || task.assignedTo == currentUser.id
+        if task.createdBy == currentUser.id { return true }
+        if task.assignedTo == currentUser.id { return task.assigneeCanEdit }
+        if let row = collaborators.first(where: { $0.taskId == task.id && $0.userId == currentUser.id }) {
+            return row.canEdit
+        }
+        return false
     }
     
     func canCompleteTask(_ task: TaskDetailed) -> Bool {
         guard let currentUser = authManager.currentUser else { return false }
-        // Pivot: Only assignee can complete
-        return task.assignedTo == currentUser.id
+        if task.createdBy == currentUser.id { return true }
+        if task.assignedTo == currentUser.id { return task.assigneeCanComplete }
+        if let row = collaborators.first(where: { $0.taskId == task.id && $0.userId == currentUser.id }) {
+            return row.canComplete
+        }
+        return false
     }
     
     func canManageTask(_ task: TaskDetailed) -> Bool {
         guard let currentUser = authManager.currentUser else { return false }
-        // Pivot: Only task creator can delete
         return task.createdBy == currentUser.id
+    }
+
+    /// Creator or assignee (when they have edit permission) can manage participant permissions.
+    func canManageParticipantPermissions(_ task: TaskDetailed) -> Bool {
+        guard let currentUser = authManager.currentUser else { return false }
+        if task.createdBy == currentUser.id { return true }
+        if task.assignedTo == currentUser.id { return task.assigneeCanEdit }
+        return false
+    }
+    
+    func canLeaveTask(_ task: TaskDetailed) -> Bool {
+        guard let currentUser = authManager.currentUser else { return false }
+        if task.assignedTo == currentUser.id, task.createdBy != currentUser.id {
+            return task.assigneeCanLeave
+        }
+        if let row = collaborators.first(where: { $0.taskId == task.id && $0.userId == currentUser.id }) {
+            return row.canLeave
+        }
+        return false
+    }
+    
+    func isTaskCreator(_ task: TaskDetailed) -> Bool {
+        guard let currentUser = authManager.currentUser else { return false }
+        return task.createdBy == currentUser.id
+    }
+    
+    // MARK: - Leave Task
+    func leaveTask(_ task: TaskDetailed) async {
+        guard let currentUser = authManager.currentUser else { return }
+        do {
+            if task.assignedTo == currentUser.id, task.createdBy != currentUser.id {
+                try await taskService.unassignTask(taskId: task.id)
+                let update = FezerTaskUpdate(
+                    taskId: task.id,
+                    updatedBy: currentUser.id,
+                    updateType: .assignment,
+                    content: "\(getUserName(currentUser.id)) left the task"
+                )
+                let created = try await taskService.addTaskUpdate(update)
+                taskUpdates.append(created)
+            } else if let row = collaborators.first(where: { $0.userId == currentUser.id && $0.taskId == task.id }) {
+                try await TaskShareService.shared.removeCollaborator(collaboratorId: row.id)
+                let update = FezerTaskUpdate(
+                    taskId: task.id,
+                    updatedBy: currentUser.id,
+                    updateType: .assignment,
+                    content: "\(getUserName(currentUser.id)) left the task (collaborator)"
+                )
+                let created = try await taskService.addTaskUpdate(update)
+                taskUpdates.append(created)
+                await loadCollaborators(for: task)
+            }
+        } catch {
+            handleError(error, context: "leaving task")
+        }
+    }
+    
+    // MARK: - Update Permissions
+    func updatePermissions(for task: TaskDetailed, canEdit: Bool, canComplete: Bool, canLeave: Bool) async {
+        do {
+            try await taskService.updateTaskPermissions(
+                taskId: task.id,
+                canEdit: canEdit,
+                canComplete: canComplete,
+                canLeave: canLeave
+            )
+        } catch {
+            handleError(error, context: "updating permissions")
+        }
+    }
+
+    /// Debounced persist for one `task_collaborators` row (Manage sheet collaborator toggles).
+    func scheduleCollaboratorPermissionsSave(
+        for task: TaskDetailed,
+        collaboratorId: UUID,
+        canEdit: Bool,
+        canComplete: Bool,
+        canLeave: Bool
+    ) {
+        pendingCollaboratorPermissionValues[collaboratorId] = CollaboratorPermissionState(
+            canEdit: canEdit,
+            canComplete: canComplete,
+            canLeave: canLeave
+        )
+        pendingCollaboratorPermissionTasks[collaboratorId]?.cancel()
+        pendingCollaboratorPermissionTasks[collaboratorId] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let self else { return }
+            await self.persistCollaboratorPermissions(
+                for: task,
+                collaboratorId: collaboratorId,
+                canEdit: canEdit,
+                canComplete: canComplete,
+                canLeave: canLeave
+            )
+        }
+    }
+
+    private func persistCollaboratorPermissions(
+        for task: TaskDetailed,
+        collaboratorId: UUID,
+        canEdit: Bool,
+        canComplete: Bool,
+        canLeave: Bool
+    ) async {
+        do {
+            try await TaskShareService.shared.updateCollaboratorPermissions(
+                collaboratorId: collaboratorId,
+                canEdit: canEdit,
+                canComplete: canComplete,
+                canLeave: canLeave
+            )
+            pendingCollaboratorPermissionTasks[collaboratorId] = nil
+            pendingCollaboratorPermissionValues[collaboratorId] = nil
+            await loadCollaborators(for: task)
+        } catch {
+            pendingCollaboratorPermissionTasks[collaboratorId] = nil
+            handleError(error, context: "updating collaborator permissions")
+        }
+    }
+
+    func flushPendingCollaboratorPermissionSaves(for task: TaskDetailed) async {
+        let pending = pendingCollaboratorPermissionValues
+        guard !pending.isEmpty else { return }
+
+        for task in pendingCollaboratorPermissionTasks.values {
+            task.cancel()
+        }
+        pendingCollaboratorPermissionTasks.removeAll()
+
+        for (collaboratorId, state) in pending {
+            await persistCollaboratorPermissions(
+                for: task,
+                collaboratorId: collaboratorId,
+                canEdit: state.canEdit,
+                canComplete: state.canComplete,
+                canLeave: state.canLeave
+            )
+        }
     }
     
     // MARK: - Formatting Helpers
@@ -809,6 +1320,125 @@ extension TaskDetailViewModel {
 	}
 }
 
+// MARK: - Work Sessions
+extension TaskDetailViewModel {
+
+    var isTaskSessionActive: Bool { activeSessionStart != nil }
+
+    var completedSessions: [FezerTaskUpdate] {
+        taskUpdates.filter { $0.updateType == .workSession }
+    }
+
+    var sessionCount: Int {
+        completedSessions.count + (isTaskSessionActive ? 1 : 0)
+    }
+
+    var totalTimeLogged: TimeInterval {
+        completedSessions.compactMap { $0.hoursLogged }.reduce(0) { $0 + $1 * 3600 }
+    }
+
+    func startTaskSession(for task: TaskDetailed) async {
+        let sessionNum = completedSessions.count + 1
+        activeSessionStart = Date()
+        activeSessionNumber = sessionNum
+        saveActiveSession(taskId: task.id)
+
+        if task.status == .upcoming {
+            do { try await taskService.setTaskStatus(taskId: task.id, status: .active) } catch { }
+        }
+    }
+
+    func endTaskSession(for task: TaskDetailed, comment: String?, photos: [UIImage]) async {
+        guard let start = activeSessionStart else { return }
+        guard let currentUser = authManager.currentUser else { return }
+
+        let duration = Date().timeIntervalSince(start)
+        let hours = duration / 3600
+
+        let update = FezerTaskUpdate(
+            taskId: task.id,
+            updatedBy: currentUser.id,
+            updateType: .workSession,
+            content: comment?.trimmingCharacters(in: .whitespacesAndNewlines),
+            hoursLogged: hours
+        )
+
+        do {
+            let created = try await taskService.addTaskUpdate(update)
+            taskUpdates.append(created)
+        } catch {
+            handleError(error, context: "recording work session")
+        }
+
+        for (i, photo) in photos.enumerated() {
+            if let data = photo.jpegData(compressionQuality: 0.85) {
+                let fileName = "session_\(activeSessionNumber)_\(i + 1).jpg"
+                do {
+                    _ = try await taskService.uploadTaskAttachment(
+                        taskId: task.id,
+                        fileData: data,
+                        fileName: fileName,
+                        fileType: "image/jpeg",
+                        description: "Session \(activeSessionNumber) photo"
+                    )
+                } catch {
+                    handleError(error, context: "uploading session photo")
+                }
+            }
+        }
+
+        let currentActual = task.actualHours ?? 0
+        let newActual = currentActual + hours
+        do {
+            try await taskService.setTaskProgressAndHours(
+                taskId: task.id,
+                estimatedHours: task.estimatedHours ?? 0,
+                actualHours: newActual,
+                percent: progressPercent
+            )
+        } catch { }
+
+        activeSessionStart = nil
+        activeSessionNumber = 0
+        clearActiveSession(taskId: task.id)
+    }
+
+    func loadSessionState(for taskId: UUID) {
+        guard let data = UserDefaults.standard.dictionary(forKey: "fezer.session.\(taskId.uuidString)"),
+              let startTimestamp = data["startedAt"] as? TimeInterval,
+              let sessionNum = data["sessionNumber"] as? Int else {
+            activeSessionStart = nil
+            activeSessionNumber = 0
+            return
+        }
+        activeSessionStart = Date(timeIntervalSince1970: startTimestamp)
+        activeSessionNumber = sessionNum
+    }
+
+    func loadEndRequirements(for taskId: UUID) {
+        requirePhotoOnEnd = UserDefaults.standard.bool(forKey: "fezer.endReq.photo.\(taskId.uuidString)")
+        requireCommentOnEnd = UserDefaults.standard.bool(forKey: "fezer.endReq.comment.\(taskId.uuidString)")
+    }
+
+    func saveEndRequirements(for taskId: UUID) {
+        UserDefaults.standard.set(requirePhotoOnEnd, forKey: "fezer.endReq.photo.\(taskId.uuidString)")
+        UserDefaults.standard.set(requireCommentOnEnd, forKey: "fezer.endReq.comment.\(taskId.uuidString)")
+    }
+
+    private func saveActiveSession(taskId: UUID) {
+        guard let start = activeSessionStart else { return }
+        let data: [String: Any] = [
+            "startedAt": start.timeIntervalSince1970,
+            "sessionNumber": activeSessionNumber
+        ]
+        UserDefaults.standard.set(data, forKey: "fezer.session.\(taskId.uuidString)")
+    }
+
+    private func clearActiveSession(taskId: UUID) {
+        UserDefaults.standard.removeObject(forKey: "fezer.session.\(taskId.uuidString)")
+    }
+}
+
 // MARK: - Lightweight shared context
 enum TaskDetailContext {
     static var currentTask: TaskDetailed = TaskDetailed(
@@ -817,6 +1447,7 @@ enum TaskDetailContext {
         description: nil,
         categoryId: nil,
         projectId: nil,
+        parentTaskId: nil,
         priority: .medium,
         status: .upcoming,
         assignedTo: nil,

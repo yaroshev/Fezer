@@ -159,7 +159,7 @@ class ProjectTasksViewModel: ObservableObject {
     
     func updateTaskStatus(_ task: TaskDetailed, to status: FezerTaskStatus) async {
         do {
-            var mfcTask = FezerTask(
+            let fezerTask = FezerTask(
                 id: task.id,
                 title: task.title,
                 description: task.description,
@@ -183,7 +183,7 @@ class ProjectTasksViewModel: ObservableObject {
                 isActive: task.isActive
             )
             
-            _ = try await taskService.updateTask(mfcTask)
+            _ = try await taskService.updateTask(fezerTask)
             await refreshTasks()
             
             print("✅ ProjectTasksViewModel: Updated task status to \(status)")

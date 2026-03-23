@@ -12,14 +12,19 @@ class AIConfig {
     /// Gemini API key loaded from Keychain (preferred) or DEBUG environment.
     var apiKey: String? {
         // 1) Keychain
-        if let data = try? AIKeychain.get(key: keychainApiKeyKey), let str = data.flatMap({ String(data: $0, encoding: .utf8) }) {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
+        do {
+            if let data = try AIKeychain.get(key: keychainApiKeyKey) {
+                let str = String(decoding: data, as: UTF8.self)
+                let trimmed = str.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        } catch {
+            // Ignore and fall through to other sources
         }
         // 2) DEBUG only: environment variable for local dev
         #if DEBUG
         if let env = ProcessInfo.processInfo.environment["FEZER_GEMINI_API_KEY"] {
-            let trimmed = env.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = env.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
         }
         #endif
@@ -28,7 +33,7 @@ class AIConfig {
     
     /// Configure or rotate the API key at runtime. Stored in Keychain.
     func setApiKey(_ value: String?) {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmed = value?.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
             _ = try? AIKeychain.delete(key: keychainApiKeyKey)
             return

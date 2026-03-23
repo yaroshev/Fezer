@@ -7,6 +7,7 @@ struct HomeView: View {
     @Binding var selectedTab: Int
 
     @Environment(\.openURL) var openURL
+    @Environment(\.dismiss) var dismiss
 
     @StateObject var clockInOutManager = ClockInOutManager.shared
     @StateObject var viewModel = HomeViewModel()
@@ -87,7 +88,7 @@ struct HomeView: View {
                 } label: { EmptyView() }
                     .hidden()
                 NavigationLink(isActive: $isNavigatingToTasksList) {
-                    TaskListView()
+                    TasksView()
                 } label: { EmptyView() }
                     .hidden()
                 NavigationLink(isActive: $isNavigatingToTask) {
@@ -143,7 +144,12 @@ struct HomeView: View {
             case .report:
                 CreateReportFlowSheet()
             case .tools:
-                UnifiedToolAdditionView { _ in }
+                UnifiedToolAdditionView { tools, tagIdsPerIndex in
+                    do {
+                        _ = try await ToolService.shared.addBatch(tools, tagIdsPerIndex: tagIdsPerIndex)
+                        NotificationCenter.default.post(name: NotificationNames.toolsInventoryChanged, object: nil)
+                    } catch { }
+                }
             case .user:
                 AddUserSheet(currentUser: user) { }
             default:

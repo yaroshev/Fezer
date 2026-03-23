@@ -4,17 +4,15 @@ struct SwapRequestView: View {
     let user: User
     @StateObject private var swapService = SwapRequestService.shared
     @StateObject private var notificationService = NotificationService.shared
-    @StateObject private var toolService = ToolTrackingService.shared
+    @StateObject private var toolService = ToolService.shared
     
     @State private var pendingRequests: [SwapRequest] = []
     @State private var requestTools: [UUID: [Tool]] = [:] // Cache tools for each request
     @State private var requesterNames: [UUID: String] = [:] // Cache requester names
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var selectedRequest: SwapRequest?
-    @State private var showingResponseSheet = false
+    @State private var responseContext: SwapResponseContext?
     @State private var responseMessage = ""
-    @State private var isApproving = false
     
     var body: some View {
         NavigationView {
@@ -68,17 +66,15 @@ struct SwapRequestView: View {
             .task {
                 await loadPendingRequests()
             }
-            .sheet(isPresented: $showingResponseSheet) {
-                if let request = selectedRequest {
-                    SwapResponseSheet(
-                        request: request,
-                        tools: requestTools[request.id] ?? [],
-                        requesterName: requesterNames[request.requesterId] ?? "Unknown User",
-                        responseMessage: $responseMessage,
-                        isApproving: $isApproving,
-                        onSubmit: { await submitResponse() }
-                    )
-                }
+            .sheet(item: $responseContext) { ctx in
+                SwapResponseSheet(
+                    request: ctx.request,
+                    tools: requestTools[ctx.request.id] ?? [],
+                    requesterName: requesterNames[ctx.request.requesterId] ?? "Unknown User",
+                    responseMessage: $responseMessage,
+                    isApproving: ctx.isApproving,
+                    onSubmit: { await submitResponse() }
+                )
             }
         }
     }
@@ -109,7 +105,7 @@ struct SwapRequestView: View {
         var tools: [Tool] = []
         
         for toolId in request.toolIds {
-            if let tool = try? await toolService.fetchTool(byId: toolId) {
+            if let tool = try? await toolService.fetch(byId: toolId) {
                 tools.append(tool)
             }
         }
@@ -148,24 +144,21 @@ struct SwapRequestView: View {
     }
     
     private func approveRequest(_ request: SwapRequest) {
-        selectedRequest = request
-        isApproving = true
         responseMessage = ""
-        showingResponseSheet = true
+        responseContext = SwapResponseContext(request: request, isApproving: true)
     }
     
     private func denyRequest(_ request: SwapRequest) {
-        selectedRequest = request
-        isApproving = false
         responseMessage = ""
-        showingResponseSheet = true
+        responseContext = SwapResponseContext(request: request, isApproving: false)
     }
     
     private func submitResponse() async {
-        guard let request = selectedRequest else { return }
+        guard let ctx = responseContext else { return }
+        let request = ctx.request
         
         do {
-            if isApproving {
+            if ctx.isApproving {
                 _ = try await swapService.approveSwapRequest(
                     request,
                     responseMessage: responseMessage.isEmpty ? nil : responseMessage
@@ -177,17 +170,21 @@ struct SwapRequestView: View {
                 )
             }
             
-            // Remove the request from the list
             pendingRequests.removeAll { $0.id == request.id }
-            
-            showingResponseSheet = false
-            selectedRequest = nil
+            responseContext = nil
             responseMessage = ""
             
         } catch {
             errorMessage = "Failed to respond to swap request: \(error.localizedDescription)"
         }
     }
+}
+
+// MARK: - Swap Response Context (for sheet(item:) - avoids empty sheet timing bug)
+private struct SwapResponseContext: Identifiable {
+    let request: SwapRequest
+    let isApproving: Bool
+    var id: UUID { request.id }
 }
 
 // MARK: - Swap Request Row
@@ -296,7 +293,7 @@ struct SwapResponseSheet: View {
     let tools: [Tool]
     let requesterName: String
     @Binding var responseMessage: String
-    @Binding var isApproving: Bool
+    let isApproving: Bool
     let onSubmit: () async -> Void
     
     @Environment(\.dismiss) private var dismiss

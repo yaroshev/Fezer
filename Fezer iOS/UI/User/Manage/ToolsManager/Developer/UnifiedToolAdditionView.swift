@@ -4,10 +4,14 @@ import UniformTypeIdentifiers
 // MARK: - Unified Tool Addition View
 struct UnifiedToolAdditionView: View {
     @Environment(\.dismiss) private var dismiss
-    let onSave: ([Tool]) async -> Void
-    
+    let onSave: ([Tool], [[UUID]]) async -> Void
+
     @StateObject private var projectManager = ProjectManager.shared
+    @StateObject private var categoryService = ToolCategoryService.shared
+    @StateObject private var tagService = ToolTagService.shared
     @State private var pendingTools: [PendingTool] = [PendingTool()]
+    @State private var addToCompanyId: UUID?
+    @State private var myCompanies: [Company] = []
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var showingError = false
@@ -19,7 +23,10 @@ struct UnifiedToolAdditionView: View {
             VStack(spacing: 0) {
                 // Header
                 headerSection
-                
+
+                // Add to picker
+                addToSection
+
                 // Actions Row
                 actionsRow
                 
@@ -31,9 +38,9 @@ struct UnifiedToolAdditionView: View {
                                 tool: $pendingTools[index],
                                 index: index,
                                 canDelete: pendingTools.count > 1,
-                                onDelete: {
-                                    deleteTool(at: index)
-                                }
+                                categoryService: categoryService,
+                                tagService: tagService,
+                                onDelete: { deleteTool(at: index) }
                             )
                         }
                         
@@ -60,9 +67,10 @@ struct UnifiedToolAdditionView: View {
                 }
             }
             .task {
-                if projectManager.projects.isEmpty {
-                    await projectManager.loadProjects()
-                }
+                if projectManager.projects.isEmpty { await projectManager.loadProjects() }
+                await categoryService.refresh()
+                await tagService.refresh()
+                myCompanies = (try? await CompanySupabaseService.shared.fetchMyCompanies()) ?? []
             }
             .alert("Error", isPresented: $showingError) {
                 Button("OK") {
@@ -102,7 +110,7 @@ struct UnifiedToolAdditionView: View {
                                     BulletRow("Make a simple spreadsheet in Excel or Google Sheets.")
                                     BulletRow("Put a header row at the top.")
                                     BulletRow("Required column: name")
-                                    BulletRow("Optional: category, serialNumber, purchasePrice, qrCode, status, project, projectLocation")
+                                    BulletRow("Optional: serialNumber, purchasePrice, qrCode, status, project, projectLocation")
                                     BulletRow("Export the sheet as CSV, then tap Bulk Import.")
                                     Divider().padding(.vertical, 4)
                                     Text("Allowed statuses:")
@@ -110,9 +118,9 @@ struct UnifiedToolAdditionView: View {
                                         .foregroundColor(.secondary)
                                     HStack(spacing: 8) {
                                         TagView(text: "Available")
-                                        TagView(text: "Checked Out")
+                                        TagView(text: "In Use")
                                         TagView(text: "Maintenance")
-                                        TagView(text: "Lost")
+                                        TagView(text: "Missing")
                                     }
                                     .padding(.bottom, 6)
                                     Text("We’ll try to match 'project' by name. 'projectLocation' helps if names are similar.")
@@ -121,7 +129,7 @@ struct UnifiedToolAdditionView: View {
                                     Text("Example header:")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
-                                    Text("name,category,serialNumber,purchasePrice,qrCode,status,project,projectLocation")
+                                    Text("name,serialNumber,purchasePrice,qrCode,status,project,projectLocation")
                                         .font(.system(.body, design: .monospaced))
                                         .foregroundColor(.secondary)
                                         .padding(8)
@@ -155,6 +163,57 @@ struct UnifiedToolAdditionView: View {
     
     // MARK: - View Components
     
+    private var addToSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Add to")
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.secondary)
+            Menu {
+                Button {
+                    addToCompanyId = nil
+                } label: {
+                    HStack {
+                        Image(systemName: "person.fill")
+                        Text("My tools")
+                        if addToCompanyId == nil { Image(systemName: "checkmark") }
+                    }
+                }
+                if !myCompanies.isEmpty {
+                    Divider()
+                    ForEach(myCompanies) { company in
+                        Button {
+                            addToCompanyId = company.id
+                        } label: {
+                            HStack {
+                                Image(systemName: "building.2")
+                                Text(company.name)
+                                if addToCompanyId == company.id { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                HStack {
+                    Image(systemName: addToCompanyId == nil ? "person.fill" : "building.2")
+                        .foregroundColor(.blue)
+                    Text(addToCompanyId == nil ? "My tools" : (myCompanies.first { $0.id == addToCompanyId }?.name ?? "Company"))
+                        .font(.subheadline)
+                        .foregroundColor(.primary)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(12)
+                .background(Color(.secondarySystemGroupedBackground))
+                .cornerRadius(10)
+            }
+            .buttonStyle(PlainButtonStyle())
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+    }
+
     private var headerSection: some View {
         VStack(spacing: 12) {
             HStack {
@@ -393,7 +452,6 @@ struct UnifiedToolAdditionView: View {
             }
             let headers = header.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             let nameIdx = headers.firstIndex(of: "name")
-            let categoryIdx = headers.firstIndex(of: "category")
             let serialIdx = headers.firstIndex(of: "serialnumber") ?? headers.firstIndex(of: "serial_number")
             let priceIdx = headers.firstIndex(of: "purchaseprice") ?? headers.firstIndex(of: "purchase_price")
             let qrIdx = headers.firstIndex(of: "qrcode") ?? headers.firstIndex(of: "qr_code")
@@ -411,14 +469,13 @@ struct UnifiedToolAdditionView: View {
                 if rawName.isEmpty { continue }
                 var pending = PendingTool()
                 pending.name = rawName
-                pending.category = get(categoryIdx)
                 pending.serialNumber = get(serialIdx)
                 let rawPrice = get(priceIdx)
                 pending.purchasePrice = normalizePrice(rawPrice)
                 pending.qrCode = get(qrIdx)
                 let rawStatus = get(statusIdx).lowercased()
                 if let mappedStatus = ToolStatus.allCases.first(where: { $0.rawValue.lowercased() == rawStatus || $0.displayName.lowercased() == rawStatus }) {
-                    pending.status = mappedStatus
+                    pending.status = mappedStatus == .low ? .available : mappedStatus
                 }
                 // Project matching by name (best-effort)
                 let projectName = get(projectNameIdx)
@@ -520,22 +577,24 @@ struct UnifiedToolAdditionView: View {
             return
         }
         
-        // Convert pending tools to Tool objects
         let tools = validTools.map { pendingTool in
             Tool(
                 name: pendingTool.name,
                 qrCode: pendingTool.qrCode.isEmpty ? nil : pendingTool.qrCode,
                 status: pendingTool.status,
-                category: pendingTool.category.isEmpty ? nil : pendingTool.category,
+                category: pendingTool.selectedCategory?.name, categoryId: pendingTool.selectedCategory?.id,
+                tagNames: pendingTool.selectedTags.map(\.name).sorted(),
                 purchasePrice: Double(pendingTool.purchasePrice),
                 serialNumber: pendingTool.serialNumber.isEmpty ? nil : pendingTool.serialNumber,
                 projectId: pendingTool.selectedProject?.id,
                 projectName: pendingTool.selectedProject?.name,
-                projectLocation: pendingTool.selectedProject?.location
+                projectLocation: pendingTool.selectedProject?.location,
+                companyId: addToCompanyId,
+                createdBy: nil
             )
         }
-        
-        await onSave(tools)
+        let tagIdsPerIndex = validTools.map { Array($0.selectedTags).map(\.id) }
+        await onSave(tools, tagIdsPerIndex)
         
         isSaving = false
         dismiss()
@@ -545,13 +604,14 @@ struct UnifiedToolAdditionView: View {
 // MARK: - Pending Tool Model
 struct PendingTool {
     var name: String = ""
-    var category: String = ""
+    var selectedCategory: ToolCategory?
+    var selectedTags: Set<ToolTag> = []
     var serialNumber: String = ""
     var purchasePrice: String = ""
     var qrCode: String = ""
     var status: ToolStatus = .available
     var selectedProject: Project?
-    
+
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -562,8 +622,10 @@ struct ToolFormCard: View {
     @Binding var tool: PendingTool
     let index: Int
     let canDelete: Bool
+    @ObservedObject var categoryService: ToolCategoryService
+    @ObservedObject var tagService: ToolTagService
     let onDelete: () -> Void
-    
+
     @StateObject private var projectManager = ProjectManager.shared
     @State private var isExpanded = true
     
@@ -603,11 +665,6 @@ struct ToolFormCard: View {
                     .fontWeight(.semibold)
                     .foregroundColor(.primary)
                 
-                if !tool.category.isEmpty {
-                    Text(tool.category)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
             }
             
             Spacer()
@@ -660,7 +717,8 @@ struct ToolFormCard: View {
                     
                     VStack(spacing: 12) {
                         FormField(title: "Tool Name", text: $tool.name, placeholder: "Enter tool name", isRequired: true)
-                        FormField(title: "Category", text: $tool.category, placeholder: "e.g., Power Tools, Hand Tools")
+                        CategoryPickerView(selectedCategory: $tool.selectedCategory, categoryService: categoryService)
+                        TagsPickerView(selectedTags: $tool.selectedTags, tagService: tagService)
                         FormField(title: "Serial Number", text: $tool.serialNumber, placeholder: "Optional")
                         FormField(title: "QR Code", text: $tool.qrCode, placeholder: "Auto-generated if empty")
                     }
@@ -732,7 +790,7 @@ struct ToolFormCard: View {
                                 .foregroundColor(.secondary)
                             
                             Menu {
-                                ForEach(ToolStatus.allCases, id: \.self) { status in
+                                ForEach(ToolStatus.toolRelevant, id: \.self) { status in
                                     Button {
                                         tool.status = status
                                     } label: {

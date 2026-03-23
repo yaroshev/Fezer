@@ -17,7 +17,7 @@ Deno.serve(async (req) => {
     const type = url.searchParams.get('type') || 'signup'
     
     // Get the actual frontend URL from environment variable
-    const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://mfc-inc.netlify.app'
+    const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://fezer.app'
     
     console.log('Email confirmation request:', { tokenHash: tokenHash?.substring(0, 20) + '...', type, frontendUrl })
     
@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
 
   } catch (error) {
     console.error('Error in email confirmation:', error)
-    const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://mfc-inc.netlify.app'
+    const frontendUrl = Deno.env.get('FRONTEND_URL') || 'https://fezer.app'
     return new Response(null, {
       status: 302,
       headers: {

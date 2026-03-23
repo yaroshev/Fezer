@@ -7,10 +7,10 @@ import UIKit
 /// Task creation functionality for the home access point
 /// Contains ONLY task creation code
 struct CreateTaskSheet: View {
-    // New parameters for pin-based creation
     var blueprint: Blueprint? = nil
     var pinLocation: CGPoint? = nil
     var project: Project? = nil
+    var locationId: UUID? = nil
     var onDismiss: (() -> Void)? = nil
     var onTaskCreated: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
@@ -21,12 +21,14 @@ struct CreateTaskSheet: View {
         blueprint: Blueprint? = nil,
         pinLocation: CGPoint? = nil,
         project: Project? = nil,
+        locationId: UUID? = nil,
         onDismiss: (() -> Void)? = nil,
         onTaskCreated: (() -> Void)? = nil
     ) {
         self.blueprint = blueprint
         self.pinLocation = pinLocation
         self.project = project
+        self.locationId = locationId
         self.onDismiss = onDismiss
         self.onTaskCreated = onTaskCreated
 
@@ -35,8 +37,10 @@ struct CreateTaskSheet: View {
         vm.pinLocation = pinLocation
         vm.project = project
         if let project = project {
-            // Pre-select the project in the form so the user doesn't have to pick it manually
             vm.selectedProjectId = project.id
+        }
+        if let locationId = locationId {
+            vm.selectedLocationId = locationId
         }
         _viewModel = StateObject(wrappedValue: vm)
     }
@@ -95,7 +99,20 @@ struct CreateTaskSheet: View {
                 }
             }
             .onAppear {
+                viewModel.startDate = Date()
                 Task { await viewModel.loadUsersAndTeams() }
+                if let pid = viewModel.selectedProjectId {
+                    Task { await viewModel.loadLocationsForProject(pid) }
+                }
+            }
+            .onChange(of: viewModel.selectedProjectId) { _, newValue in
+                viewModel.selectedLocationId = nil
+                if let pid = newValue {
+                    Task { await viewModel.loadLocationsForProject(pid) }
+                } else {
+                    viewModel.availableLocations = []
+                    viewModel.locationNodes = []
+                }
             }
             .onChange(of: viewModel.selectedMediaItems) { _ in
                 Task {
@@ -222,18 +239,14 @@ struct CreateTaskSheet: View {
 
     // MARK: - Helpers
     private func instantCreateTeam() async {
-        let team = Team(name: "New Team", description: nil, createdBy: UUID())
-        let ok = await TeamManager.shared.createTeam(team)
-        if ok {
-            // Refresh available teams and select the new one
-            await MainActor.run {
-                if let idx = viewModel.availableTeams.firstIndex(where: { $0.id == team.id }) {
-                    viewModel.selectedTeam = viewModel.availableTeams[idx].id
-                } else {
-                    viewModel.availableTeams.insert(team, at: 0)
-                    viewModel.selectedTeam = team.id
-                }
+        let companies = (try? await CompanySupabaseService.shared.fetchCompanies()) ?? []
+        guard companies.count == 1, let companyId = companies.first?.id else { return }
+        guard let team = await TeamManager.shared.createTeamInstant(companyId: companyId) else { return }
+        await MainActor.run {
+            if !viewModel.availableTeams.contains(where: { $0.id == team.id }) {
+                viewModel.availableTeams.insert(team, at: 0)
             }
+            viewModel.selectedTeam = team.id
         }
     }
     
@@ -262,6 +275,49 @@ struct CreateTaskSheet: View {
                         .padding(.vertical, 8)
                         .background(Color(.tertiarySystemGroupedBackground))
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+                
+                // Location Selection
+                if viewModel.selectedProjectId != nil && !viewModel.availableLocations.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Location")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Menu {
+                            Button {
+                                viewModel.selectedLocationId = nil
+                            } label: {
+                                Label("None", systemImage: "minus.circle")
+                            }
+                            Divider()
+                            ForEach(viewModel.flatLocationsWithDepth) { item in
+                                Button {
+                                    viewModel.selectedLocationId = item.location.id
+                                } label: {
+                                    Label(
+                                        String(repeating: "  ", count: item.depth) + item.location.name,
+                                        systemImage: item.location.locationTypeEnum.icon
+                                    )
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Image(systemName: "mappin.circle.fill")
+                                    .foregroundStyle(viewModel.selectedLocationId != nil ? .green : .blue)
+                                Text(viewModel.selectedLocationLabel ?? "Select Location")
+                                    .foregroundStyle(viewModel.selectedLocationId == nil ? .secondary : .primary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(.tertiarySystemGroupedBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
                     }
                 }
                 
@@ -311,7 +367,37 @@ struct CreateTaskSheet: View {
                         }
                     }
                 )
-                
+
+                if viewModel.selectedAssignee != nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Assignee Permissions")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+
+                        VStack(spacing: 0) {
+                            Toggle(isOn: $viewModel.assigneeCanEdit) {
+                                Label("Can Edit", systemImage: "pencil")
+                                    .font(.subheadline)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            Divider().padding(.leading, 40)
+                            Toggle(isOn: $viewModel.assigneeCanComplete) {
+                                Label("Can Complete", systemImage: "checkmark.circle")
+                                    .font(.subheadline)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            Divider().padding(.leading, 40)
+                            Toggle(isOn: $viewModel.assigneeCanLeave) {
+                                Label("Can Leave", systemImage: "arrow.right.circle")
+                                    .font(.subheadline)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                        }
+                        .background(Color(.tertiarySystemGroupedBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+
                 // Inventory
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Required Inventory")
@@ -367,31 +453,44 @@ struct CreateTaskSheet: View {
     private var timingCard: some View {
         CardView {
             VStack(alignment: .leading, spacing: 28) {
-                // Start Date & Time
+                // Start (left) and Due (right) on one row
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Start Date & Time")
+                    Text("Schedule")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
-                    DatePicker("Start", selection: $viewModel.startDate, displayedComponents: [.date, .hourAndMinute])
-                        .datePickerStyle(.compact)
-                        .tint(.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(.tertiarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                // Due Date & Time
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Due Date & Time")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    DatePicker("Due", selection: $viewModel.dueDate, displayedComponents: [.date, .hourAndMinute])
-                        .datePickerStyle(.compact)
-                        .tint(.blue)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(.tertiarySystemGroupedBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Start")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            DatePicker("", selection: $viewModel.startDate, displayedComponents: [.date, .hourAndMinute])
+                                .datePickerStyle(.compact)
+                                .labelsHidden()
+                                .tint(.blue)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(.tertiarySystemGroupedBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Due")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            DatePicker("", selection: $viewModel.dueDate, displayedComponents: [.date, .hourAndMinute])
+                                .datePickerStyle(.compact)
+                                .labelsHidden()
+                                .tint(.blue)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color(.tertiarySystemGroupedBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 // Estimated Duration
                 VStack(alignment: .leading, spacing: 14) {
@@ -608,9 +707,11 @@ extension FezerTaskPriority {
         case .medium: return .orange
         case .high: return .red
         case .urgent: return .purple
+        case .extreme: return .red
         }
     }
 }
+
 
 #Preview {
     CreateTaskSheet()

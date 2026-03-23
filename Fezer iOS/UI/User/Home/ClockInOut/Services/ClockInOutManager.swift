@@ -26,7 +26,7 @@ class ClockInOutManager: ObservableObject {
     @Published var pendingClockInSelfie: UIImage?
     
     private let supabaseService = ClockInOutSupabaseService.shared
-    private let userToolsService = UserToolsService.shared
+    private let userToolsService = ToolService.shared
     
     private init() {
         // Check for active session when manager is initialized
@@ -162,7 +162,7 @@ class ClockInOutManager: ObservableObject {
         }
         
         // Refresh user's assigned tools
-        await userToolsService.refreshAssignedTools()
+        await userToolsService.refreshAssigned()
         
         if userToolsService.hasAssignedTools {
             // User has tools assigned, show warning

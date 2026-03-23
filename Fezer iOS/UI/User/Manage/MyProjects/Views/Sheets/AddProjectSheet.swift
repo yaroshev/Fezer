@@ -21,9 +21,10 @@ struct AddProjectSheet: View {
     @State private var descriptionText: String = ""
     @State private var location: String = ""
 
-    // Client & Team
+    // Client, Team & Company
     @State private var selectedClient: UUID? = nil
     @State private var selectedTeam: UUID? = nil
+    @State private var selectedCompanyId: UUID? = nil
 
     // Schedule
     @State private var startDate: Date = Date()
@@ -47,6 +48,7 @@ struct AddProjectSheet: View {
     @State private var isSaving: Bool = false
     @State private var availableClients: [User] = []
     @State private var availableTeams: [Team] = []
+    @State private var availableCompanies: [Company] = []
 
     // Computed
     private var isFormValid: Bool {
@@ -59,6 +61,7 @@ struct AddProjectSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     infoCard
+                    companyCard
                     clientTeamCard
                     phaseCard
                     scheduleBudgetCard
@@ -110,6 +113,14 @@ struct AddProjectSheet: View {
                 labeledField("Project Name", text: $name, placeholder: "Enter name")
                 labeledField("Description", text: $descriptionText, placeholder: "Enter description", axis: .vertical)
                 labeledField("Location", text: $location, placeholder: "Enter location")
+            }
+        }
+    }
+
+    private var companyCard: some View {
+        CardView {
+            VStack(alignment: .leading, spacing: 16) {
+                pickerField(title: "Company", icon: "building.2.fill", selection: $selectedCompanyId, placeholder: "Select company (optional)", list: availableCompanies.map { ($0.id, $0.name) })
             }
         }
     }
@@ -178,17 +189,13 @@ struct AddProjectSheet: View {
 
     // MARK: – Helpers
     private func createTeamAndSelect() async {
-        let team = Team(name: "New Team", description: nil, createdBy: UUID())
-        let ok = await teamManager.createTeam(team)
-        if ok {
-            // Refresh available teams and select the new one
-            if let idx = availableTeams.firstIndex(where: { $0.id == team.id }) {
-                selectedTeam = availableTeams[idx].id
-            } else {
-                availableTeams.insert(team, at: 0)
-                selectedTeam = team.id
-            }
+        let companies = (try? await CompanySupabaseService.shared.fetchCompanies()) ?? []
+        guard companies.count == 1, let companyId = companies.first?.id else { return }
+        guard let team = await teamManager.createTeamInstant(companyId: companyId) else { return }
+        if !availableTeams.contains(where: { $0.id == team.id }) {
+            availableTeams.insert(team, at: 0)
         }
+        selectedTeam = team.id
     }
 
     private var scheduleBudgetCard: some View {
@@ -330,7 +337,14 @@ struct AddProjectSheet: View {
                 print("AddProjectSheet – failed to load teams: \(error)")
             }
         }()
-        _ = await (usersLoad, teamsLoad)
+        async let companiesLoad: Void = {
+            do {
+                availableCompanies = try await CompanySupabaseService.shared.fetchCompanies()
+            } catch {
+                print("AddProjectSheet – failed to load companies: \(error)")
+            }
+        }()
+        _ = await (usersLoad, teamsLoad, companiesLoad)
         isSaving = false
     }
 
@@ -346,6 +360,7 @@ struct AddProjectSheet: View {
             description: descriptionText.isEmpty ? nil : descriptionText.trimmed,
             location: location.isEmpty ? nil : location.trimmed,
             assignedManagerId: nil, // Manager assignment remains separate
+            companyId: selectedCompanyId,
             isActive: true
         )
         let success = await projectManager.createProject(project)

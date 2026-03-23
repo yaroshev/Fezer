@@ -268,17 +268,22 @@ class TaskManagerService: ObservableObject {
         errorMessage = nil
         
         do {
-            // Convert TaskDetailed to Task for update
+            // Convert TaskDetailed to FezerTask for update
             let taskToUpdate = FezerTask(
                 id: task.id,
                 title: task.title,
                 description: task.description,
                 categoryId: task.categoryId,
                 projectId: task.projectId,
+                parentTaskId: task.parentTaskId,
+                companyId: task.companyId,
+                locationId: task.locationId,
                 priority: task.priority,
                 status: task.status,
                 assignedTo: task.assignedTo,
+                assignedTeams: [],
                 createdBy: task.createdBy,
+                startDate: task.startDate,
                 dueDate: task.dueDate,
                 completedAt: task.completedAt,
                 estimatedHours: task.estimatedHours,
@@ -289,7 +294,10 @@ class TaskManagerService: ObservableObject {
                 dependencies: task.dependencies,
                 createdAt: task.createdAt,
                 updatedAt: task.updatedAt,
-                isActive: task.isActive
+                isActive: task.isActive,
+                assigneeCanEdit: task.assigneeCanEdit,
+                assigneeCanComplete: task.assigneeCanComplete,
+                assigneeCanLeave: task.assigneeCanLeave
             )
             
             let _ = try await taskService.updateTask(taskToUpdate)
@@ -409,6 +417,24 @@ class TaskManagerService: ObservableObject {
         }
         
         isUpdatingTask = false
+    }
+
+    /// Leave a task (unassign self)
+    func leaveTask(_ task: TaskDetailed) async -> Bool {
+        print("TaskManager: Leaving task: \(task.title)")
+        isUpdatingTask = true
+        errorMessage = nil
+        do {
+            try await taskService.unassignTask(taskId: task.id)
+            tasks.removeAll { $0.id == task.id }
+            myTasks.removeAll { $0.id == task.id }
+            await loadTaskStatistics()
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+            return false
+        }
     }
 
     /// Activate a task (set status to .active)
@@ -591,6 +617,8 @@ class TaskManagerService: ObservableObject {
         case .high:
             return .orange
         case .urgent:
+            return .red
+        case .extreme:
             return .red
         }
     }

@@ -10,6 +10,8 @@ struct TaskAttachmentsSection: View {
     @Binding var showGallery: Bool
     @Binding var initialGalleryIndex: Int
     let task: TaskDetailed
+    /// When true, omits the outer card; use inside a parent grouped container with matching padding.
+    var embeddedInCard: Bool = false
     @State private var showPhotosPicker: Bool = false
     @State private var pendingDelete: TaskAttachment?
     @State private var renameTarget: TaskAttachment?
@@ -20,12 +22,19 @@ struct TaskAttachmentsSection: View {
         ZStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "folder.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.orange)
-                    Text("Files")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.primary)
+                    if embeddedInCard {
+                        Text("FILES")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .kerning(0.5)
+                    } else {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.orange)
+                        Text("Files")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(.primary)
+                    }
                     Spacer()
                     Menu {
                         Button {
@@ -43,8 +52,8 @@ struct TaskAttachmentsSection: View {
                         } label: { Label("Documents", systemImage: "doc") }
                     } label: {
                         Image(systemName: "plus.circle.fill")
-                            .foregroundColor(.orange)
-                            .font(.title3)
+                            .foregroundColor(embeddedInCard ? .blue : .orange)
+                            .font(embeddedInCard ? .system(size: 22, weight: .semibold) : .title3)
                             .accessibilityLabel("Add file")
                     }
                 }
@@ -55,7 +64,6 @@ struct TaskAttachmentsSection: View {
                                 SkeletonAttachmentCard()
                             }
                         }
-                        .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                     }
                 } else if viewModel.taskAttachments.isEmpty {
@@ -65,7 +73,7 @@ struct TaskAttachmentsSection: View {
                         Spacer()
                     }
                     .padding(12)
-                    .background(Color(.systemGray6))
+                    .background(embeddedInCard ? Color(.tertiarySystemGroupedBackground) : Color(.systemGray6))
                     .cornerRadius(10)
                 } else {
                     ScrollView(.horizontal, showsIndicators: true) {
@@ -74,13 +82,19 @@ struct TaskAttachmentsSection: View {
                                 attachmentCard(attachment, index: index)
                             }
                         }
-                        .padding(.horizontal, 16)
                         .padding(.top, 4)
                         .padding(.bottom, 12)
                     }
                     .scrollIndicators(.visible)
                     .scrollClipDisabled()
                     .padding(.bottom, 6)
+                }
+            }
+            .padding(embeddedInCard ? 0 : 12)
+            .background {
+                if !embeddedInCard {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.secondarySystemGroupedBackground))
                 }
             }
 

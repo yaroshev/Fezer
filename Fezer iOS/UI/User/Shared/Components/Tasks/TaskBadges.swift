@@ -38,17 +38,16 @@ struct PriorityBadge: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: priorityIcon)
-                .font(.caption2)
+                .font(.system(size: 10, weight: .semibold))
             
             Text(priority.displayName)
-                .font(.caption2)
-                .fontWeight(.medium)
+                .font(.system(size: 11, weight: .semibold))
         }
         .foregroundColor(priorityColor)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(priorityColor.opacity(0.15))
-        .cornerRadius(4)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(priorityColor.opacity(0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
     
     private var priorityColor: Color {
@@ -60,6 +59,8 @@ struct PriorityBadge: View {
         case .high:
             return .orange
         case .urgent:
+            return .red
+        case .extreme:
             return .red
         }
     }
@@ -74,6 +75,8 @@ struct PriorityBadge: View {
             return "arrow.up.circle.fill"
         case .urgent:
             return "exclamationmark.triangle.fill"
+        case .extreme:
+            return "flame.fill"
         }
     }
 }

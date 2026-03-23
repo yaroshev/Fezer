@@ -6,7 +6,8 @@ extension HomeView {
         HomeTopOverlayView(
             user: user,
             showScoreSheet: $viewModel.showScoreSheet,
-            showingSearchView: $showingSearchView
+            showingSearchView: $showingSearchView,
+            onClose: { dismiss() }
         )
     }
 

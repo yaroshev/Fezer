@@ -4,15 +4,21 @@ import PDFKit
 
 struct ProfileView: View {
     let user: User
+    @Environment(\.colorScheme) private var colorScheme
     @StateObject private var profileService = ProfileService.shared
     @StateObject private var phoneNumberService = PhoneNumberService.shared
-    private var authManager: AuthManager { AuthManager.shared }
+    @ObservedObject private var authManager = AuthManager.shared
     
     @State private var profileUser: User
-    @State private var isEditing = false
+    
+    /// Only the profile owner can edit. Others see read-only. When own profile, all fields are always editable.
+    private var isOwnProfile: Bool {
+        authManager.currentUser?.id == user.id
+    }
+    
     @State private var isLoading = false
+    @State private var hasUnsavedChanges = false
     @State private var errorMessage: String?
-    @State private var successMessage: String?
     @State private var isRefreshing = false // Track refresh state separately
     
     // Phone Numbers
@@ -50,58 +56,45 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    // Header Section
+                VStack(spacing: 24) {
                     profileHeaderSection
-                    
-                    // Basic Information Section
                     basicInformationSection
-                    
-                    // Contact Information Section
                     contactInformationSection
-                    
-                    // Professional Information Section
                     professionalInformationSection
-                    
-                    // Credentials Section
                     credentialsSection
                 }
-                .padding(.bottom, 20)
+                .padding(.bottom, 32)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemGroupedBackground))
+            .background(ProfileDesign.pageBackground(colorScheme: colorScheme))
             .refreshable {
                 await refreshProfile()
             }
-            .navigationTitle("Profile")
+            .navigationTitle(isOwnProfile ? "Profile" : profileUser.displayName)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(isEditing ? "Save" : "Edit") {
-                        if isEditing {
-                            Task { await saveProfile() }
-                        } else {
-                            startEditing()
+                    if isOwnProfile {
+                        HStack(spacing: 12) {
+                            if hasUnsavedChanges {
+                                Button("Save") {
+                                    Task { await saveProfile() }
+                                }
+                                .fontWeight(.semibold)
+                                .disabled(isLoading)
+                            }
+                            NavigationLink(destination: SettingsView(user: profileUser)) {
+                                Image(systemName: "gearshape")
+                            }
                         }
-                    }
-                    .fontWeight(.medium)
-                    .disabled(isLoading)
-                }
-                
-                if isEditing {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button("Cancel") {
-                            cancelEditing()
-                        }
-                        .fontWeight(.medium)
                     }
                 }
             }
             .overlay {
-                if isLoading {
-                    ProgressView("Loading...")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.black.opacity(0.1))
+                if isLoading && !isRefreshing {
+                    Color.black.opacity(0.15)
+                        .ignoresSafeArea()
+                    ProgressView()
                 }
             }
         }
@@ -113,11 +106,6 @@ struct ProfileView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-        .alert("Success", isPresented: .constant(successMessage != nil)) {
-            Button("OK") { successMessage = nil }
-        } message: {
-            Text(successMessage ?? "")
-        }
         .sheet(isPresented: $showingAddPhoneSheet) {
             AddPhoneNumberSheet(userId: user.id) { phoneNumber in
                 Task { await loadPhoneNumbers() }
@@ -126,6 +114,9 @@ struct ProfileView: View {
 
         .sheet(isPresented: $showingImagePicker) {
             ProfileImagePicker(selectedImage: $selectedImage, sourceType: imagePickerSourceType)
+        }
+        .onChange(of: selectedImage) { _, new in
+            if new != nil { hasUnsavedChanges = true }
         }
         .confirmationDialog("Select Image Source", isPresented: $showingImageSource) {
             Button("Camera") {
@@ -149,134 +140,101 @@ struct ProfileView: View {
     
     // MARK: - Header Section
     
+    @ViewBuilder
+    private var profileAvatarView: some View {
+        let size: CGFloat = 72
+        Group {
+            if let selectedImage = selectedImage {
+                Image(uiImage: selectedImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                AsyncImageView(url: profileUser.fullAvatarUrl, size: size, cornerRadius: size / 2)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .overlay(alignment: .bottomTrailing) {
+            if isOwnProfile {
+                Button { showingImageSource = true } label: {
+                    Image(systemName: "camera.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(5)
+                        .background(Circle().fill(Color.accentColor))
+                }
+                .buttonStyle(.plain)
+                .offset(x: 4, y: 4)
+            }
+        }
+        .overlay {
+            if isOwnProfile && isUploadingAvatar {
+                Circle()
+                    .fill(.black.opacity(0.4))
+                    .overlay(ProgressView().tint(.white).controlSize(.small))
+            }
+        }
+    }
+    
     private var profileHeaderSection: some View {
-        HStack(spacing: 16) {
-            // Avatar on the left
-                        ZStack {
-                            if let selectedImage = selectedImage {
-                                Image(uiImage: selectedImage)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                        .frame(width: 80, height: 80)
-                                    .clipShape(Circle())
-                        .overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
-                            } else {
-                                AsyncImageView(
-                                    url: profileUser.fullAvatarUrl,
-                        size: 80,
-                        cornerRadius: 40
-                                )
-                    .overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
-                            }
-                            
-                            if isEditing {
-                                Circle()
-                        .fill(Color.black.opacity(0.4))
-                        .frame(width: 80, height: 80)
-                                    .overlay(
-                            Group {
-                                            if isUploadingAvatar {
-                                                ProgressView()
-                                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                        .scaleEffect(0.6)
-                                            } else {
-                                                Image(systemName: "camera.fill")
-                                        .font(.title3)
-                                                    .foregroundColor(.white)
-                                            }
-                                        }
-                                    )
-                                    .onTapGesture {
-                                        showingImageSource = true
-                                    }
-                            }
-                        }
-                        
-            // Details on the right
+        HStack(spacing: 20) {
+            profileAvatarView
+            
             VStack(alignment: .leading, spacing: 6) {
-                        Text(profileUser.displayName)
+                Text(profileUser.displayName)
                     .font(.title2)
                     .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                        
-                HStack {
-                        Text(profileUser.role.displayName)
-                            .font(.subheadline)
-                        .fontWeight(.medium)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                            .background(
-                                Capsule()
-                                .fill(roleColor.opacity(0.12))
-                            )
-                            .foregroundColor(roleColor)
-                    
-                    Spacer()
-                }
-                
+                Text(profileUser.role.displayName)
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .foregroundStyle(roleColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(roleColor.opacity(0.15)))
                 if let companyName = profileUser.companyName, !companyName.isEmpty {
                     Text(companyName)
                         .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
-                
                 Text(profileUser.email)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             
-            Spacer()
+            Spacer(minLength: 0)
         }
         .padding(20)
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 2)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .profileCardStyle()
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
     
     // MARK: - Basic Information Section
     
     private var basicInformationSection: some View {
         ProfileSection(title: "Personal Information", icon: "person.fill") {
-                        VStack(spacing: 0) {
-                ProfileRowView(
-                                icon: "person.fill",
-                                title: "First Name",
-                                value: profileUser.firstName ?? "",
-                                isEditing: isEditing,
-                    editingValue: $firstName
-                            )
-                            
-                ProfileRowView(
-                                icon: "person.fill",
-                                title: "Last Name",
-                                value: profileUser.lastName ?? "",
-                                isEditing: isEditing,
-                    editingValue: $lastName
-                            )
-                            
-                            if isEditing {
-                    ProfileDateRowView(
-                                    icon: "calendar",
-                                    title: "Date of Birth",
-                                    date: $dateOfBirth
-                                )
+            VStack(spacing: 0) {
+                ProfileRowView(icon: "person.fill", title: "First Name", value: profileUser.firstName ?? "", isEditing: isOwnProfile, editingValue: $firstName)
+                    .onChange(of: firstName) { _, _ in markUnsaved() }
+                Divider().padding(.leading, 54)
+                ProfileRowView(icon: "person.fill", title: "Last Name", value: profileUser.lastName ?? "", isEditing: isOwnProfile, editingValue: $lastName)
+                    .onChange(of: lastName) { _, _ in markUnsaved() }
+                Divider().padding(.leading, 54)
+                if isOwnProfile {
+                    ProfileDateRowView(icon: "calendar", title: "Date of Birth", date: $dateOfBirth)
+                        .onChange(of: dateOfBirth) { _, _ in markUnsaved() }
+                    Divider().padding(.leading, 54)
                 } else if let dob = profileUser.dateOfBirth {
-                    ProfileRowView(
-                                        icon: "calendar",
-                                        title: "Date of Birth",
-                                        value: formatDate(dob),
-                                        isEditing: false
-                                    )
-                                }
-                                
-                ProfileTextAreaRowView(
-                                        icon: "text.alignleft",
-                                        title: "Bio",
-                    text: isEditing ? $bio : .constant(profileUser.bio ?? ""),
-                    isEditing: isEditing
-                )
+                    ProfileRowView(icon: "calendar", title: "Date of Birth", value: formatDate(dob), isEditing: false)
+                    Divider().padding(.leading, 54)
+                }
+                ProfileTextAreaRowView(icon: "text.alignleft", title: "Bio", text: $bio, isEditing: isOwnProfile)
+                    .onChange(of: bio) { _, _ in markUnsaved() }
             }
         }
     }
@@ -286,38 +244,34 @@ struct ProfileView: View {
     private var contactInformationSection: some View {
         ProfileSection(title: "Contact Information", icon: "phone.fill") {
             VStack(spacing: 0) {
-                // Phone Numbers
+                ProfileRowView(icon: "envelope.fill", title: "Email", value: profileUser.email, isEditing: false)
+                Divider().padding(.leading, 54)
                 ForEach(phoneNumbers) { phoneNumber in
                     PhoneNumberRowView(
                         phoneNumber: phoneNumber,
-                        isEditing: isEditing,
-                        onDelete: {
-                            Task { await deletePhoneNumber(phoneNumber) }
-                        },
-                        onSetPrimary: {
-                            Task { await setPrimaryPhoneNumber(phoneNumber) }
-                        }
+                        isEditing: isOwnProfile,
+                        onDelete: { Task { await deletePhoneNumber(phoneNumber) } },
+                        onSetPrimary: { Task { await setPrimaryPhoneNumber(phoneNumber) } }
                     )
+                    Divider().padding(.leading, 54)
                 }
-                
-                        if isEditing {
+                if isOwnProfile {
                     Button(action: { showingAddPhoneSheet = true }) {
-                        HStack {
+                        HStack(spacing: 14) {
                             Image(systemName: "plus.circle.fill")
-                                .foregroundColor(.blue)
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22, alignment: .center)
                             Text("Add Phone Number")
-                                .foregroundColor(.blue)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundStyle(.blue)
                             Spacer()
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 18)
                         .padding(.vertical, 14)
-                        .background(Color.blue.opacity(0.05))
-                        .cornerRadius(8)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -328,43 +282,20 @@ struct ProfileView: View {
     private var professionalInformationSection: some View {
         ProfileSection(title: "Professional Information", icon: "briefcase.fill") {
             VStack(spacing: 0) {
-                ProfileRowView(
-                    icon: "building.2.fill",
-                    title: "Company",
-                    value: profileUser.companyName ?? "",
-                    isEditing: isEditing,
-                    editingValue: $companyName
-                )
-                
-                ProfileRowView(
-                    icon: "tag.fill",
-                    title: "Department",
-                    value: profileUser.department ?? "",
-                    isEditing: isEditing,
-                    editingValue: $department
-                )
-                
-                ProfileRowView(
-                    icon: "briefcase.fill",
-                    title: "Position",
-                    value: profileUser.position ?? "",
-                    isEditing: isEditing,
-                    editingValue: $position
-                )
-                
-                if isEditing {
-                    ProfileDateRowView(
-                        icon: "calendar.badge.plus",
-                        title: "Start Date",
-                        date: $startDate
-                    )
+                ProfileRowView(icon: "building.2.fill", title: "Company", value: profileUser.companyName ?? "", isEditing: isOwnProfile, editingValue: $companyName)
+                    .onChange(of: companyName) { _, _ in markUnsaved() }
+                Divider().padding(.leading, 54)
+                ProfileRowView(icon: "tag.fill", title: "Department", value: profileUser.department ?? "", isEditing: isOwnProfile, editingValue: $department)
+                    .onChange(of: department) { _, _ in markUnsaved() }
+                Divider().padding(.leading, 54)
+                ProfileRowView(icon: "briefcase.fill", title: "Position", value: profileUser.position ?? "", isEditing: isOwnProfile, editingValue: $position)
+                    .onChange(of: position) { _, _ in markUnsaved() }
+                Divider().padding(.leading, 54)
+                if isOwnProfile {
+                    ProfileDateRowView(icon: "calendar.badge.plus", title: "Start Date", date: $startDate)
+                        .onChange(of: startDate) { _, _ in markUnsaved() }
                 } else if let startDate = profileUser.startDate {
-                    ProfileRowView(
-                        icon: "calendar.badge.plus",
-                        title: "Start Date",
-                        value: formatDate(startDate),
-                        isEditing: false
-                    )
+                    ProfileRowView(icon: "calendar.badge.plus", title: "Start Date", value: formatDate(startDate), isEditing: false)
                 }
             }
         }
@@ -374,35 +305,26 @@ struct ProfileView: View {
     
     private var credentialsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Section Header (mirrors other sections but without extra card background)
-            HStack(spacing: 8) {
-                Image(systemName: "doc.text.fill")
-                    .foregroundColor(.blue)
-                    .font(.system(size: 16, weight: .medium))
+            HStack {
                 Text("Credentials")
-                    .font(.headline)
+                    .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.secondary)
                 Spacer()
-                // Plus-circle button
-                Button(action: {
-                    showingAddCredentialSheet = true
-                }) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(6)
-                        .background(Circle().fill(Color.blue))
+                if isOwnProfile {
+                    Button(action: { showingAddCredentialSheet = true }) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.blue)
+                    }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 4)
 
-            // Horizontal list of credential cards
-            CredentialsListView(userId: user.id, isReadOnly: false, showAddCard: false)
-                .id(credentialsRefreshID) // force reload after add
+            CredentialsListView(userId: user.id, isReadOnly: !isOwnProfile, showAddCard: false)
+                .id(credentialsRefreshID)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 20)
     }
     
     // MARK: - Helper Properties
@@ -492,24 +414,15 @@ struct ProfileView: View {
     }
     
     private func refreshProfile() async {
-        // Prevent overlapping refresh operations
         guard !isLoading, !isRefreshing else { return }
-        
         isRefreshing = true
         defer { isRefreshing = false }
-        
         await loadProfileData()
     }
     
-    private func startEditing() {
-        isEditing = true
-        resetEditingFields()
-    }
-    
-    private func cancelEditing() {
-        isEditing = false
-        selectedImage = nil
-        resetEditingFields()
+    private func markUnsaved() {
+        guard isOwnProfile else { return }
+        hasUnsavedChanges = true
     }
     
     private func resetEditingFields() {
@@ -521,6 +434,7 @@ struct ProfileView: View {
         companyName = profileUser.companyName ?? ""
         dateOfBirth = profileUser.dateOfBirth
         startDate = profileUser.startDate
+        hasUnsavedChanges = false
     }
     
     private func saveProfile() async {
@@ -551,12 +465,17 @@ struct ProfileView: View {
             )
             
             await MainActor.run {
-                isEditing = false
                 selectedImage = nil
-                successMessage = "Profile updated successfully"
             }
             
             await loadProfile()
+            
+            if isOwnProfile {
+                await MainActor.run {
+                    authManager.updateCurrentUser(profileUser)
+                    hasUnsavedChanges = false
+                }
+            }
             
         } catch {
             await MainActor.run {
@@ -608,28 +527,85 @@ struct ProfileSection<Content: View>: View {
     }
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-            Image(systemName: icon)
-                .foregroundColor(.blue)
-                    .font(.system(size: 16, weight: .medium))
-            
-                Text(title)
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
             
             content
-                .background(Color(.systemBackground))
-                .cornerRadius(12)
-                .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 2)
-                .padding(.horizontal, 16)
+                .profileCardStyle()
         }
-        .padding(.bottom, 20)
+        .padding(.horizontal, 20)
+    }
+}
+
+// MARK: - Horizontal Scroll View (direction-locked to prevent vertical drag on parent)
+
+struct HorizontalScrollView<Content: View>: View {
+    let content: Content
+    
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+    
+    var body: some View {
+        HorizontalScrollViewRepresentable(content: content)
+    }
+}
+
+private struct HorizontalScrollViewRepresentable<Content: View>: UIViewControllerRepresentable {
+    let content: Content
+    
+    func makeUIViewController(context: Context) -> HorizontalScrollHostController<Content> {
+        HorizontalScrollHostController(content: content)
+    }
+    
+    func updateUIViewController(_ uiViewController: HorizontalScrollHostController<Content>, context: Context) {}
+}
+
+private class HorizontalScrollHostController<Content: View>: UIViewController {
+    let content: Content
+    
+    init(content: Content) {
+        self.content = content
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let scrollView = UIScrollView()
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.isDirectionalLockEnabled = true
+        scrollView.alwaysBounceVertical = false
+        scrollView.alwaysBounceHorizontal = true
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        
+        let hosting = UIHostingController(rootView: content)
+        addChild(hosting)
+        hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(hosting.view)
+        
+        NSLayoutConstraint.activate([
+            scrollView.contentLayoutGuide.leadingAnchor.constraint(equalTo: hosting.view.leadingAnchor),
+            scrollView.contentLayoutGuide.trailingAnchor.constraint(equalTo: hosting.view.trailingAnchor),
+            scrollView.contentLayoutGuide.topAnchor.constraint(equalTo: hosting.view.topAnchor),
+            scrollView.contentLayoutGuide.bottomAnchor.constraint(equalTo: hosting.view.bottomAnchor),
+            scrollView.frameLayoutGuide.heightAnchor.constraint(equalTo: hosting.view.heightAnchor)
+        ])
+        
+        hosting.didMove(toParent: self)
+        view.addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            view.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            view.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
+            view.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor)
+        ])
     }
 }
 
@@ -644,7 +620,6 @@ struct CredentialsListView: View {
     @State private var errorMessage: String?
     @State private var showingAddCredential = false
     @State private var selectedCredential: Credential?
-    @State private var showingCredentialDetail = false
     @StateObject private var credentialsService = CredentialsService.shared
     
     init(userId: UUID, isReadOnly: Bool = false, showAddCard: Bool = true) {
@@ -684,15 +659,14 @@ struct CredentialsListView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 140)
             } else {
-                // Horizontal scroll of documents
-                ScrollView(.horizontal, showsIndicators: false) {
+                // Horizontal scroll of documents (direction-locked to prevent vertical drag on parent)
+                HorizontalScrollView {
                     LazyHStack(spacing: 16) {
                         ForEach(credentials) { credential in
                             DocumentCardView(
                                 credential: credential,
                                 onTap: {
                                     selectedCredential = credential
-                                    showingCredentialDetail = true
                                 },
                                 onDelete: isReadOnly ? nil : {
                                     Task { await deleteCredential(credential) }
@@ -707,15 +681,6 @@ struct CredentialsListView: View {
                     .padding(.horizontal)
                 }
                 .frame(height: 140)
-                .simultaneousGesture(
-                    DragGesture()
-                        .onChanged { gesture in
-                            // Only allow horizontal scrolling
-                            guard abs(gesture.translation.width) > abs(gesture.translation.height) else {
-                                return
-                            }
-                        }
-                )
             }
         }
         .sheet(isPresented: $showingAddCredential) {
@@ -723,10 +688,8 @@ struct CredentialsListView: View {
                 credentials.append(newCredential)
             }
         }
-        .sheet(isPresented: $showingCredentialDetail) {
-            if let credential = selectedCredential {
-                DocumentPreviewSheet(credential: credential, isReadOnly: isReadOnly)
-            }
+        .sheet(item: $selectedCredential) { credential in
+            DocumentPreviewSheet(credential: credential, isReadOnly: isReadOnly)
         }
         .onAppear { Task { await loadCredentials() } }
         .refreshable { await loadCredentials() }
@@ -774,6 +737,7 @@ struct DocumentCardView: View {
     let onTap: () -> Void
     let onDelete: (() -> Void)?
     
+    @Environment(\.colorScheme) private var colorScheme
     @State private var previewImage: UIImage?
     @State private var isLoadingPreview = false
     @StateObject private var credentialsService = CredentialsService.shared
@@ -786,13 +750,16 @@ struct DocumentCardView: View {
         ["jpg", "jpeg", "png", "gif", "tiff", "bmp"].contains(credential.fileType.lowercased())
     }
     
+    private var previewBackground: Color {
+        colorScheme == .dark ? Color(.tertiarySystemGroupedBackground) : Color(.systemGray6)
+    }
+    
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
-                // Preview area
                 ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(.systemGray6))
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(previewBackground)
                         .frame(height: 90)
                     
                     if let previewImage = previewImage {
@@ -800,14 +767,14 @@ struct DocumentCardView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                             .frame(height: 90)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     } else if isLoadingPreview {
                         ProgressView()
                             .scaleEffect(0.7)
                     } else {
                         Image(systemName: credential.fileTypeIcon)
                             .font(.system(size: 24))
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.blue)
                     }
                     
                     // Status indicator (if applicable)
@@ -829,13 +796,13 @@ struct DocumentCardView: View {
                 Text(credential.title)
                     .font(.subheadline)
                     .fontWeight(.medium)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 
                 if let org = credential.issuingOrganization {
                     Text(org)
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
@@ -961,6 +928,8 @@ struct DocumentPreviewSheet: View {
                             ProgressView()
                             Spacer()
                         }
+                        .frame(minHeight: 200)
+                        .listRowInsets(EdgeInsets())
                         .listRowBackground(Color(.systemGroupedBackground))
                     } else if let fileData = fileData {
                         Group {
@@ -989,6 +958,20 @@ struct DocumentPreviewSheet: View {
                                 .frame(height: 200)
                             }
                         }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color(.systemGroupedBackground))
+                    } else {
+                        VStack(spacing: 12) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.secondary)
+                            Text(errorMessage ?? "Unable to load document")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 120)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color(.systemGroupedBackground))
                     }

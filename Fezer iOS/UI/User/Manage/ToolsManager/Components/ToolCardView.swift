@@ -30,12 +30,20 @@ struct ToolCardView: View {
                 }
             } label: {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(statusColor(for: tool.status).opacity(0.1))
+                    .fill(tool.status.color.opacity(0.1))
                     .frame(width: 50, height: 50)
                     .overlay(
-                        Image(systemName: toolIcon(for: tool.category))
-                            .font(.title2)
-                            .foregroundColor(statusColor(for: tool.status))
+                        VStack(spacing: 2) {
+                            Image(systemName: tool.iconSystemName)
+                                .font(.title3)
+                                .foregroundColor(tool.status.color)
+
+                            Text(tool.status.compactName)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(tool.status.color)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
                     )
             }
             .buttonStyle(PlainButtonStyle())
@@ -100,7 +108,7 @@ struct ToolCardView: View {
                             .fontWeight(.medium)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(statusColor(for: tool.status))
+                            .background(tool.status.color)
                             .foregroundColor(.white)
                             .cornerRadius(4)
                         
@@ -108,7 +116,9 @@ struct ToolCardView: View {
                         if tool.purchasePrice != nil {
                             Text(tool.formattedPrice)
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                                .foregroundColor(.primary)
                         }
                         
                         Spacer()
@@ -142,36 +152,5 @@ struct ToolCardView: View {
                         .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
                 )
         )
-    }
-    
-    private func statusColor(for status: ToolStatus) -> Color {
-        switch status {
-        case .available:
-            return .green
-        case .checkedOut:
-            return .orange
-        case .maintenance:
-            return .red
-        case .lost:
-            return .black
-        }
-    }
-    
-    private func toolIcon(for category: String?) -> String {
-        guard let category = category?.lowercased() else {
-            return "wrench.and.screwdriver"
-        }
-        
-        if category.contains("power") {
-            return "bolt"
-        } else if category.contains("hand") {
-            return "hammer"
-        } else if category.contains("measuring") {
-            return "ruler"
-        } else if category.contains("safety") {
-            return "shield"
-        } else {
-            return "wrench.and.screwdriver"
-        }
     }
 } 

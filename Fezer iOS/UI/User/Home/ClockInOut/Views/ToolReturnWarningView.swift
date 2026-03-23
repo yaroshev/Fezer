@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ToolReturnWarningView: View {
-    @StateObject private var userToolsService = UserToolsService.shared
+    @StateObject private var userToolsService = ToolService.shared
     @StateObject private var clockInOutManager = ClockInOutManager.shared
     @Environment(\.dismiss) private var dismiss
     let onReturnToolsTap: (() -> Void)?
@@ -111,7 +111,7 @@ struct ToolReturnWarningView: View {
         }
         .onAppear {
             Task {
-                await userToolsService.refreshAssignedTools()
+                await userToolsService.refreshAssigned()
             }
         }
     }

@@ -83,6 +83,7 @@ enum TaskPriority: String, Codable, CaseIterable {
     case medium = "medium"
     case high = "high"
     case urgent = "urgent"
+    case extreme = "extreme"
     
     var displayName: String {
         switch self {
@@ -94,6 +95,8 @@ enum TaskPriority: String, Codable, CaseIterable {
             return "High"
         case .urgent:
             return "Urgent"
+        case .extreme:
+            return "Extreme"
         }
     }
     
@@ -106,6 +109,8 @@ enum TaskPriority: String, Codable, CaseIterable {
         case .high:
             return "orange"
         case .urgent:
+            return "red"
+        case .extreme:
             return "red"
         }
     }
@@ -435,12 +440,14 @@ extension ProjectTask {
             id: self.id,
             title: self.title,
             description: self.description.isEmpty ? nil : self.description,
-            categoryId: nil, // Project tasks don't have categories
+            categoryId: nil,
             projectId: self.projectId,
+            parentTaskId: nil,
             priority: FezerTaskPriority(rawValue: self.priority.rawValue) ?? .medium,
             status: FezerTaskStatus(rawValue: self.status.rawValue) ?? .upcoming,
             assignedTo: self.assignedTo,
             createdBy: self.createdBy,
+            startDate: nil,
             dueDate: self.dueDate,
             completedAt: self.completedAt,
             estimatedHours: self.estimatedHours,

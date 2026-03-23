@@ -200,24 +200,23 @@ class SwapRequestService: ObservableObject {
     }
     
     private func transferToolsForSwapRequest(_ swapRequest: SwapRequest) async throws {
-        let toolService = ToolTrackingService.shared
+        let toolService = ToolService.shared
         
         // Fetch the tools to transfer
         var toolsToTransfer: [Tool] = []
         for toolId in swapRequest.toolIds {
-            if let tool = try await toolService.fetchTool(byId: toolId) {
+            if let tool = try await toolService.fetch(byId: toolId) {
                 toolsToTransfer.append(tool)
             }
         }
         
         // Transfer each tool
         for tool in toolsToTransfer {
-            _ = try await toolService.transferTool(
+            _ = try await toolService.transfer(
                 tool,
                 from: swapRequest.currentHolderId,
                 to: swapRequest.requesterId,
-                notes: "Tool transferred via swap request",
-                location: "Job Site"
+                notes: "Tool transferred via swap request"
             )
         }
     }

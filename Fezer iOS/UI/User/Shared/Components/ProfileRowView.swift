@@ -22,32 +22,32 @@ struct ProfileRowView: View {
     }
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Icon
+        HStack(spacing: 14) {
             Image(systemName: icon)
-                .foregroundColor(.blue)
-                .frame(width: 20, height: 20)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, alignment: .center)
             
-            // Title
             Text(title)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
-                .frame(width: 80, alignment: .leading)
+                .foregroundStyle(.secondary)
+                .frame(width: 100, alignment: .leading)
             
-            // Value or TextField
             if isEditing {
                 TextField(title, text: $editingValue)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-            } else {
-                Text(value.isEmpty ? "Not specified" : value)
+                    .textFieldStyle(.plain)
                     .font(.subheadline)
-                    .foregroundColor(value.isEmpty ? .secondary : .primary)
-                Spacer()
+                    .multilineTextAlignment(.trailing)
+            } else {
+                Text(value.isEmpty ? "—" : value)
+                    .font(.subheadline)
+                    .foregroundStyle(value.isEmpty ? .tertiary : .primary)
+                Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
     }
 }
 
@@ -57,32 +57,30 @@ struct ProfileDateRowView: View {
     @Binding var date: Date?
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Icon
+        HStack(alignment: .center, spacing: 14) {
             Image(systemName: icon)
-                .foregroundColor(.blue)
-                .frame(width: 20, height: 20)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, alignment: .center)
             
-            // Title
             Text(title)
                 .font(.subheadline)
-                .foregroundColor(.secondary)
-                .frame(width: 80, alignment: .leading)
+                .foregroundStyle(.secondary)
+                .frame(width: 100, alignment: .leading)
             
-            // Date Picker
-            DatePicker(
-                "",
-                selection: Binding(
-                    get: { date ?? Date() },
-                    set: { date = $0 }
-                ),
-                displayedComponents: .date
-            )
-            .datePickerStyle(CompactDatePickerStyle())
+            Spacer(minLength: 0)
+            
+            DatePicker("", selection: Binding(
+                get: { date ?? Date() },
+                set: { date = $0 }
+            ), displayedComponents: .date)
+            .datePickerStyle(.compact)
+            .labelsHidden()
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
     }
 }
 
@@ -93,34 +91,30 @@ struct ProfileTextAreaRowView: View {
     let isEditing: Bool
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                // Icon
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .foregroundColor(.blue)
-                    .frame(width: 20, height: 20)
-                
-                // Title
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.secondary)
                 Text(title)
                     .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
+                    .foregroundStyle(.secondary)
                 Spacer()
             }
             
             if isEditing {
-                TextField("Enter \(title.lowercased())...", text: $text, axis: .vertical)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                TextField("Add \(title.lowercased())...", text: $text, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.subheadline)
                     .lineLimit(3...6)
             } else {
-                Text(text.isEmpty ? "Not specified" : text)
+                Text(text.isEmpty ? "—" : text)
                     .font(.subheadline)
-                    .foregroundColor(text.isEmpty ? .secondary : .primary)
-                    .padding(.leading, 32)
+                    .foregroundStyle(text.isEmpty ? .tertiary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(.systemBackground))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 } 

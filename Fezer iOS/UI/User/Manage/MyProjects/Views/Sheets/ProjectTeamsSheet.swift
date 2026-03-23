@@ -151,12 +151,11 @@ struct ProjectTeamsSheet: View {
 // MARK: - Helpers
 private extension ProjectTeamsSheet {
     func createTeamAndAssign() async {
-        let team = Team(name: "New Team", description: nil, createdBy: UUID())
-        let ok = await teamManager.createTeam(team)
-        if ok {
-            let _ = await teamManager.assignTeamToProject(teamId: team.id, projectId: project.id)
-            await viewModel.refreshTeamsData()
-        }
+        let companies = (try? await CompanySupabaseService.shared.fetchCompanies()) ?? []
+        guard companies.count == 1, let companyId = companies.first?.id else { return }
+        guard let team = await teamManager.createTeamInstant(companyId: companyId) else { return }
+        let _ = await teamManager.assignTeamToProject(teamId: team.id, projectId: project.id)
+        await viewModel.refreshTeamsData()
     }
 }
 

@@ -1,93 +1,152 @@
 import SwiftUI
 
-// MARK: - Home Access: Task Widget Component
-/// Widget component for displaying tasks overview on the home screen
-/// Contains ONLY widget-related code
 struct TaskWidget: View {
     @StateObject private var viewModel = TaskWidgetViewModel()
-    
     let onTaskWidgetTap: () -> Void
-    
+
     var body: some View {
-        VStack(spacing: 12) {
-            // Header
-            HStack {
-                Image(systemName: viewModel.hasActiveTasks ? "checklist.checked" : "checklist")
-                    .font(.title2)
-                    .foregroundColor(viewModel.hasActiveTasks ? .orange : .gray)
-                
-                Text("My Tasks")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                
-                Spacer()
-                
-                // Notification dot for unread tasks
-                if viewModel.hasUnreadTasks && viewModel.hasActiveTasks {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 12, height: 12)
-                        .overlay(
-                            Text("\(min(viewModel.unreadTaskCount, 9))")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundColor(.white)
-                        )
-                }
-            }
-            
-            // Content
-            VStack(spacing: 8) {
-                if viewModel.isLoading {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                        .tint(.gray)
-                    
-                    Text("Loading tasks...")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                } else if viewModel.hasActiveTasks {
-                    Text("\(viewModel.taskCount)")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.orange)
-                    
-                    Text(viewModel.taskCountText)
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                } else {
-                    Text("No Active Tasks")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundColor(.gray)
-                    
-                    Text("Tap to view tasks")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 120)
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
-        .onTapGesture {
+        Button(action: {
             onTaskWidgetTap()
-            Task {
-                await viewModel.markAllTaskNotificationsAsRead()
+            Task { await viewModel.markAllTaskNotificationsAsRead() }
+        }) {
+            VStack(alignment: .leading, spacing: 0) {
+                header.padding(.bottom, 10)
+
+                if viewModel.isLoading {
+                    loadingState
+                } else if let next = viewModel.nextTask {
+                    nextTaskCard(next)
+                } else {
+                    emptyState
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onAppear { Task { await viewModel.loadTaskData() } }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text("NOW")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .kerning(1)
+
+            Spacer()
+
+            if viewModel.hasUnreadTasks && viewModel.hasActiveTasks {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 8, height: 8)
+            }
+
+            if viewModel.hasActiveTasks {
+                Text("\(viewModel.taskCount)")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary)
             }
         }
-        .onAppear {
-            Task {
-                await viewModel.loadTaskData()
+    }
+
+    // MARK: - Next Task
+
+    private func nextTaskCard(_ task: TaskDetailed) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Circle()
+                    .fill(task.priorityDotColor)
+                    .frame(width: 8, height: 8)
+                    .padding(.top, 5)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(task.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 6) {
+                        if let spatial = task.spatialLabel {
+                            HStack(spacing: 3) {
+                                Image(systemName: "mappin")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text(spatial)
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+
+                        if task.spatialLabel != nil && task.temporalLabel != nil {
+                            Text("·")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.quaternary)
+                        }
+
+                        if let temporal = task.temporalLabel {
+                            Text(temporal)
+                                .foregroundStyle(task.temporalColor)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 12))
+                }
+            }
+
+            if task.pathProgress > 0 {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color(.quaternarySystemFill))
+                        Capsule()
+                            .fill(task.pathProgress >= 0.7 ? Color.green : (task.pathProgress >= 0.3 ? Color.orange : Color.blue))
+                            .frame(width: geo.size.width * task.pathProgress)
+                    }
+                }
+                .frame(height: 3)
+            }
+
+            if viewModel.remainingCount > 0 {
+                Text("+ \(viewModel.remainingCount) more")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    // MARK: - States
+
+    private var loadingState: some View {
+        HStack(spacing: 8) {
+            ProgressView().scaleEffect(0.8).tint(.secondary)
+            Text("Loading…")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 12)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 4) {
+            Text("All clear")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(.secondary)
+            Text("No active tasks right now")
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 12)
     }
 }
 
 #Preview {
     TaskWidget(onTaskWidgetTap: {})
         .padding()
-} 
+}

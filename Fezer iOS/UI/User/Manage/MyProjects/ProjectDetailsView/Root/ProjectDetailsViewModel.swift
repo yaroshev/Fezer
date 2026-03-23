@@ -374,6 +374,15 @@ final class ProjectDetailsViewModel: ObservableObject {
         infoMessage = nil
     }
 
+    // MARK: - Project update
+    /// Refreshes the project from the backend (e.g. after assigning company).
+    @MainActor
+    func refreshProject() async {
+        if let updated = await ProjectManager.shared.getOrFetchProject(by: project.id) {
+            project = updated
+        }
+    }
+
     // MARK: - Project switching
     /// Switches the view model to display a different project and reloads all related data.
     /// - Parameter newProject: The project the user selected to switch to.

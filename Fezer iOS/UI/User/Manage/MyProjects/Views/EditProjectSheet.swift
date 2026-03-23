@@ -12,9 +12,12 @@ struct EditProjectSheet: View {
     @State private var location: String = ""
     @State private var assignedManager: User?
     @State private var availableManagers: [User] = []
+    @State private var selectedCompany: Company?
+    @State private var availableCompanies: [Company] = []
     @State private var isActive: Bool = true
     @State private var isSaving: Bool = false
     @State private var isLoadingManagers: Bool = false
+    @State private var isLoadingCompanies: Bool = false
     
     private var isFormValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -81,6 +84,60 @@ struct EditProjectSheet: View {
                                 .textFieldStyle(CustomTextFieldStyle())
                                 .lineLimit(3...6)
                                 .autocapitalization(.sentences)
+                        }
+                        
+                        // Company
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Company", systemImage: "building.2")
+                                .font(.headline)
+                                .foregroundColor(.primary)
+                            
+                            if isLoadingCompanies {
+                                HStack {
+                                    ProgressView()
+                                        .scaleEffect(0.8)
+                                    Text("Loading companies...")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .background(Color(.systemGray6))
+                                .cornerRadius(12)
+                            } else {
+                                Menu {
+                                    Button("No Company") {
+                                        selectedCompany = nil
+                                    }
+                                    ForEach(availableCompanies) { company in
+                                        Button(company.name) {
+                                            selectedCompany = company
+                                        }
+                                    }
+                                } label: {
+                                    HStack {
+                                        if let company = selectedCompany {
+                                            Text(company.name)
+                                                .font(.subheadline)
+                                                .fontWeight(.medium)
+                                                .foregroundColor(.primary)
+                                        } else {
+                                            Text("Select company (optional)")
+                                                .font(.subheadline)
+                                                .foregroundColor(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.down")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 12)
+                                    .background(Color(.systemGray6))
+                                    .cornerRadius(12)
+                                }
+                            }
                         }
                         
                         // Assigned Manager
@@ -209,6 +266,7 @@ struct EditProjectSheet: View {
             }
             .task {
                 await loadManagers()
+                await loadCompanies()
             }
             .onAppear {
                 populateFields()
@@ -222,7 +280,7 @@ struct EditProjectSheet: View {
         description = project.description ?? ""
         location = project.location ?? ""
         isActive = project.isActive
-        // assignedManager will be resolved after managers load
+        // assignedManager and selectedCompany will be resolved after load
     }
     
     // MARK: - Load Managers
@@ -243,6 +301,21 @@ struct EditProjectSheet: View {
         isLoadingManagers = false
     }
     
+    // MARK: - Load Companies
+    private func loadCompanies() async {
+        isLoadingCompanies = true
+        do {
+            availableCompanies = try await CompanySupabaseService.shared.fetchCompanies()
+            if let companyId = project.companyId {
+                selectedCompany = availableCompanies.first(where: { $0.id == companyId })
+            }
+        } catch {
+            print("Failed to load companies: \(error)")
+            availableCompanies = []
+        }
+        isLoadingCompanies = false
+    }
+    
     // MARK: - Save Changes
     private func saveChanges() async {
         isSaving = true
@@ -255,6 +328,7 @@ struct EditProjectSheet: View {
         updatedProject.location = trimmedLocation.isEmpty ? nil : trimmedLocation
         updatedProject.description = trimmedDescription.isEmpty ? nil : trimmedDescription
         updatedProject.assignedManagerId = assignedManager?.id
+        updatedProject.companyId = selectedCompany?.id
         updatedProject.isActive = isActive
         updatedProject.updatedAt = Date()
         

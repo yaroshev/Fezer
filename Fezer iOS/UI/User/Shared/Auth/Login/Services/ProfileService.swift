@@ -68,7 +68,7 @@ class ProfileService: ObservableObject {
     
     // MARK: - Update Profile
     
-    /// Update user profile information
+    /// Update user profile information. Only the profile owner can update.
     func updateProfile(
         userId: UUID,
         firstName: String?,
@@ -81,6 +81,9 @@ class ProfileService: ObservableObject {
         companyName: String?,
         startDate: Date?
     ) async throws {
+        guard await MainActor.run(body: { AuthManager.shared.currentUser?.id == userId }) else {
+            throw ProfileError.updateFailed
+        }
         print("ProfileService: Updating profile for user: \(userId)")
         
         // Update all fields in the users table
@@ -109,8 +112,11 @@ class ProfileService: ObservableObject {
     
     // MARK: - Avatar Upload
     
-    /// Upload user avatar image
+    /// Upload user avatar image. Only the profile owner can update.
     func uploadAvatar(userId: UUID, image: UIImage) async throws -> String {
+        guard await MainActor.run(body: { AuthManager.shared.currentUser?.id == userId }) else {
+            throw ProfileError.updateFailed
+        }
         print("ProfileService: Starting avatar upload for user: \(userId)")
         
         // Convert image to JPEG data
@@ -146,8 +152,11 @@ class ProfileService: ObservableObject {
         return filePath
     }
     
-    /// Delete user avatar
+    /// Delete user avatar. Only the profile owner can delete.
     func deleteAvatar(userId: UUID) async throws {
+        guard await MainActor.run(body: { AuthManager.shared.currentUser?.id == userId }) else {
+            throw ProfileError.updateFailed
+        }
         print("ProfileService: Deleting avatar for user: \(userId)")
         
         let filePath = "\(userId.uuidString)/avatar.jpg"

@@ -2,248 +2,487 @@ import SwiftUI
 
 struct TimeManagerView: View {
     let user: User
-    @StateObject private var clockInOutManager = ClockInOutManager.shared
-    
-    private var isPremiumMember: Bool { user.isPremiumMember }
+    @EnvironmentObject private var tasksViewPresenter: TasksViewPresenter
+    @StateObject private var clockManager = ClockInOutManager.shared
+    @StateObject private var availabilityVM: MyAvailabilityViewModel
+    @State private var selectedDate: Date = Date()
+    @State private var displayedMonth: Date = Date()
+    @State private var sessionsForMonth: [ClockInSession] = []
+    @State private var isLoadingSessions = false
+    @State private var activeSheet: ActiveSheet?
+
+    enum ActiveSheet: Identifiable {
+        case history, availability, clockIn, clockOut, sessionDetail(ClockInSession)
+        var id: String {
+            switch self {
+            case .history: return "history"
+            case .availability: return "availability"
+            case .clockIn: return "clockIn"
+            case .clockOut: return "clockOut"
+            case .sessionDetail(let s): return "session-\(s.id)"
+            }
+        }
+    }
+
+    init(user: User) {
+        self.user = user
+        _availabilityVM = StateObject(wrappedValue: MyAvailabilityViewModel(user: user))
+    }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        header
-
-                        statusCard
-
-                        calendarPlaceholder
-
-                        Spacer(minLength: 80)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                }
-                .disabled(isPremiumMember)
-
-                if isPremiumMember {
-                    SimpleComingSoonOverlay()
-                        .transition(.opacity)
-                        .ignoresSafeArea()
-                }
+        ScrollView {
+            VStack(spacing: 0) {
+                calendarSection
+                clockStatusSection
+                    .padding(.top, 20)
+                todaySessionsSection
+                    .padding(.top, 20)
+                quickActions
+                    .padding(.top, 24)
+                Spacer(minLength: 120)
             }
-            .navigationTitle("Time")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    NavigationLink(destination: MyAvailabilityView(user: user)) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 14, weight: .medium))
-                            Text("Availability")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color(.tertiarySystemFill))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
-                        )
-                        .foregroundStyle(Color.accentColor)
-                    }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                bottomBar
-                    .background(Color(.systemBackground))
-                    .disabled(isPremiumMember)
-            }
-            .sheet(isPresented: $clockInOutManager.showClockInFlow) {
-                ClockInFlowView(user: user)
-            }
-            .sheet(isPresented: $clockInOutManager.showClockOutFlow) {
-                ClockOutFlowView(user: user)
-            }
-            .sheet(isPresented: $clockInOutManager.showHistory) {
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Planner")
+        .navigationBarTitleDisplayMode(.large)
+        .safeAreaInset(edge: .bottom) {
+            clockButton
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial)
+        }
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .history:
                 HistoryView(user: user)
+            case .availability:
+                NavigationStack { MyAvailabilityView(user: user) }
+            case .clockIn:
+                ClockInFlowView(user: user)
+            case .clockOut:
+                ClockOutFlowView(user: user)
+            case .sessionDetail(let session):
+                SessionDetailView(session: session, user: user)
             }
         }
-        .background(Color(.systemBackground))
-    }
-
-    private var header: some View {
-        VStack(spacing: 8) {
-            Text("Manage Your Time")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
-                .foregroundColor(.primary)
-            Text("Clock in/out, view history, and manage your schedule")
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
+        .sheet(isPresented: $clockManager.showClockInFlow) {
+            ClockInFlowView(user: user)
+        }
+        .sheet(isPresented: $clockManager.showClockOutFlow) {
+            ClockOutFlowView(user: user)
+        }
+        .task { await loadSessions() }
+        .onChange(of: displayedMonth) { _ in
+            Task { await loadSessions() }
         }
     }
 
-    private var statusCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: clockInOutManager.isClockedIn ? "clock.fill" : "clock")
-                    .foregroundColor(clockInOutManager.isClockedIn ? .green : .secondary)
-                Text(clockInOutManager.isClockedIn ? "Currently Clocked In" : "Not Clocked In")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.bottom, 4)
+    // MARK: - Calendar
 
-            if clockInOutManager.isClockedIn, let start = clockInOutManager.clockInTime {
-                HStack {
-                    Text("Elapsed: ")
-                        .foregroundColor(.secondary)
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(elapsedString(since: start, now: context.date))
-                            .font(.system(size: 16, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundColor(.primary)
+    private var calendarSection: some View {
+        VStack(spacing: 0) {
+            monthHeader
+                .padding(.bottom, 12)
+            weekdayHeader
+                .padding(.bottom, 8)
+            calendarGrid
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    private var monthHeader: some View {
+        HStack {
+            Button { shiftMonth(-1) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .frame(width: 32, height: 32)
+            }
+            Spacer()
+            Text(monthYearString(displayedMonth))
+                .font(.system(size: 17, weight: .semibold))
+            Spacer()
+            Button { shiftMonth(1) } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.secondary)
+                    .frame(width: 32, height: 32)
+            }
+        }
+    }
+
+    private var weekdayHeader: some View {
+        let symbols = Calendar.current.shortWeekdaySymbols
+        let reordered = Array(symbols[1...]) + [symbols[0]]
+        return HStack(spacing: 0) {
+            ForEach(reordered, id: \.self) { sym in
+                Text(sym.prefix(2).uppercased())
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var calendarGrid: some View {
+        let cal = Calendar.current
+        let days = daysForMonth(displayedMonth)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(days, id: \.self) { date in
+                if let date {
+                    CalendarDayCell(
+                        date: date,
+                        isToday: cal.isDateInToday(date),
+                        isSelected: cal.isDate(date, inSameDayAs: selectedDate),
+                        availability: availabilityFor(date),
+                        sessionCount: sessionsFor(date).count,
+                        hasActiveSession: sessionsFor(date).contains(where: \.isActive)
+                    )
+                    .onTapGesture { selectedDate = date }
+                } else {
+                    Color.clear.frame(height: 44)
+                }
+            }
+        }
+    }
+
+    // MARK: - Clock Status
+
+    private var clockStatusSection: some View {
+        HStack(spacing: 14) {
+            Circle()
+                .fill(clockManager.isClockedIn ? Color.green : Color(.tertiaryLabel))
+                .frame(width: 10, height: 10)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(clockManager.isClockedIn ? "Clocked In" : "Off the Clock")
+                    .font(.system(size: 15, weight: .semibold))
+
+                if clockManager.isClockedIn, let start = clockManager.clockInTime {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        Text(elapsedString(since: start, now: ctx.date))
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .foregroundColor(.secondary)
                     }
+                } else {
+                    Text(selectedDateLabel)
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Spacer()
+
+            if clockManager.isClockedIn, let project = clockManager.currentProject {
+                Text(project.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Color(.tertiarySystemFill)))
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground))
+        )
+    }
+
+    // MARK: - Day Sessions
+
+    private var todaySessionsSection: some View {
+        let daySessions = sessionsFor(selectedDate)
+        let dayAvail = availabilityFor(selectedDate)
+        let isToday = Calendar.current.isDateInToday(selectedDate)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(isToday ? "Today" : dayHeaderString(selectedDate))
+                    .font(.system(size: 15, weight: .semibold))
+                Spacer()
+                if let avail = dayAvail {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(avail.isAvailable ? Color.green : Color(.tertiaryLabel))
+                            .frame(width: 6, height: 6)
+                        Text(avail.isAvailable ? availTimeRange(avail) : "Unavailable")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+
+            if daySessions.isEmpty {
+                HStack {
+                    Spacer()
+                    VStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 20))
+                            .foregroundColor(Color(.quaternaryLabel))
+                        Text("No sessions")
+                            .font(.system(size: 13))
+                            .foregroundColor(Color(.quaternaryLabel))
+                    }
+                    .padding(.vertical, 20)
                     Spacer()
                 }
             } else {
-                HStack {
-                    Text("You can clock in when you're ready to work.")
-                        .foregroundColor(.secondary)
-                    Spacer()
+                ForEach(daySessions) { session in
+                    SessionRowCompact(session: session)
+                        .onTapGesture { activeSheet = .sessionDetail(session) }
                 }
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.systemBackground))
+                .fill(Color(.secondarySystemGroupedBackground))
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.05), radius: 3, x: 0, y: 1)
     }
 
-    private var calendarPlaceholder: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Calendar Events")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.bottom, 4)
+    // MARK: - Quick Actions
 
-            VStack(spacing: 8) {
-                HStack {
-                    Image(systemName: "calendar")
-                        .foregroundColor(.blue)
-                    Text("Your upcoming shifts and events will appear here.")
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .padding()
-                .background(Color(.secondarySystemBackground))
-                .cornerRadius(12)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var bottomBar: some View {
+    private var quickActions: some View {
         HStack(spacing: 12) {
-            Button(action: {
-                if clockInOutManager.isClockedIn {
-                    clockInOutManager.startClockOutProcess()
-                } else {
-                    clockInOutManager.startClockInProcess()
-                }
-            }) {
-                Text(clockInOutManager.isClockedIn ? "Clock Out" : "Clock In")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(clockInOutManager.isClockedIn ? .red : .green)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(Color.white)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(clockInOutManager.isClockedIn ? Color.red : Color.green, lineWidth: 3)
-                    )
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+            ActionChip(title: "Assignments", icon: "checklist") {
+                tasksViewPresenter.present()
             }
-            .buttonStyle(.plain)
-
-            Button(action: { clockInOutManager.showHistory = true }) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundColor(.blue)
-                    .frame(width: 54, height: 54)
-                    .background(Color.white)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.blue, lineWidth: 3)
-                    )
-                    .cornerRadius(16)
-                    .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+            ActionChip(title: "History", icon: "clock.arrow.circlepath") {
+                activeSheet = .history
             }
-            .buttonStyle(.plain)
+            ActionChip(title: "Availability", icon: "calendar.badge.clock") {
+                activeSheet = .availability
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+    }
+
+    // MARK: - Clock Button
+
+    private var clockButton: some View {
+        Button {
+            if clockManager.isClockedIn {
+                clockManager.startClockOutProcess()
+            } else {
+                clockManager.startClockInProcess()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: clockManager.isClockedIn ? "stop.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 20, weight: .semibold))
+                Text(clockManager.isClockedIn ? "Clock Out" : "Clock In")
+                    .font(.system(size: 17, weight: .semibold))
+            }
+            .foregroundColor(.white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(clockManager.isClockedIn ? Color.red : Color.green)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Data Helpers
+
+    private func loadSessions() async {
+        isLoadingSessions = true
+        sessionsForMonth = await clockManager.fetchUserSessions(for: user.id)
+        isLoadingSessions = false
+    }
+
+    private func sessionsFor(_ date: Date) -> [ClockInSession] {
+        let cal = Calendar.current
+        return sessionsForMonth.filter { cal.isDate($0.clockInTime, inSameDayAs: date) }
+    }
+
+    private func availabilityFor(_ date: Date) -> Availability? {
+        let cal = Calendar.current
+        return availabilityVM.days.first { cal.isDate($0.date, inSameDayAs: date) }
+    }
+
+    private func daysForMonth(_ month: Date) -> [Date?] {
+        let cal = Calendar.current
+        let comps = cal.dateComponents([.year, .month], from: month)
+        guard let firstOfMonth = cal.date(from: comps),
+              let range = cal.range(of: .day, in: .month, for: firstOfMonth) else { return [] }
+
+        let weekday = cal.component(.weekday, from: firstOfMonth)
+        let offset = (weekday - 2 + 7) % 7 // Monday = 0
+
+        var days: [Date?] = Array(repeating: nil, count: offset)
+        for day in range {
+            if let d = cal.date(byAdding: .day, value: day - 1, to: firstOfMonth) {
+                days.append(d)
+            }
+        }
+        return days
+    }
+
+    private func shiftMonth(_ delta: Int) {
+        let cal = Calendar.current
+        if let newMonth = cal.date(byAdding: .month, value: delta, to: displayedMonth) {
+            displayedMonth = newMonth
+        }
+    }
+
+    private func monthYearString(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "LLLL yyyy"
+        return f.string(from: date)
+    }
+
+    private func dayHeaderString(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "EEEE, MMM d"
+        return f.string(from: date)
+    }
+
+    private var selectedDateLabel: String {
+        let cal = Calendar.current
+        let sessions = sessionsFor(selectedDate)
+        if cal.isDateInToday(selectedDate) {
+            return sessions.isEmpty ? "Ready to work" : "\(sessions.count) session\(sessions.count == 1 ? "" : "s") today"
+        }
+        return sessions.isEmpty ? "No sessions" : "\(sessions.count) session\(sessions.count == 1 ? "" : "s")"
+    }
+
+    private func availTimeRange(_ avail: Availability) -> String {
+        guard let start = avail.startTime, let end = avail.endTime else { return "Available" }
+        let f = DateFormatter()
+        f.dateFormat = "h:mm a"
+        return "\(f.string(from: start)) – \(f.string(from: end))"
     }
 
     private func elapsedString(since start: Date, now: Date) -> String {
         let interval = max(0, Int(now.timeIntervalSince(start)))
-        let hours = interval / 3600
-        let minutes = (interval % 3600) / 60
-        let seconds = interval % 60
-        if hours > 0 {
-            return String(format: "%02d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            return String(format: "%02d:%02d", minutes, seconds)
-        }
+        let h = interval / 3600, m = (interval % 3600) / 60, s = interval % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 }
 
+// MARK: - Calendar Day Cell
 
-// MARK: - Simple Overlay
-private struct SimpleComingSoonOverlay: View {
+private struct CalendarDayCell: View {
+    let date: Date
+    let isToday: Bool
+    let isSelected: Bool
+    let availability: Availability?
+    let sessionCount: Int
+    let hasActiveSession: Bool
+
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.65)
-            VStack(spacing: 14) {
-                Image(systemName: "clock.badge.exclamationmark.fill")
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundColor(.white)
-                Text("Coming Soon")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                Button {
-                    NotificationCenter.default.post(name: NotificationNames.switchToHomeTab, object: nil)
-                } label: {
-                    Text("Return to Home")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.black)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(Color.white)
-                        .cornerRadius(12)
+        VStack(spacing: 3) {
+            Text("\(Calendar.current.component(.day, from: date))")
+                .font(.system(size: 14, weight: isToday ? .bold : .regular))
+                .foregroundColor(foreground)
+
+            HStack(spacing: 2) {
+                if let avail = availability, avail.isAvailable {
+                    Circle().fill(Color.green).frame(width: 4, height: 4)
+                }
+                if sessionCount > 0 {
+                    Circle().fill(hasActiveSession ? Color.orange : Color.blue).frame(width: 4, height: 4)
                 }
             }
-            .padding(24)
+            .frame(height: 4)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: 44)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(background)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 1.5)
+        )
+    }
+
+    private var foreground: Color {
+        if isToday { return .accentColor }
+        let weekday = Calendar.current.component(.weekday, from: date)
+        if weekday == 1 || weekday == 7 { return .secondary }
+        return .primary
+    }
+
+    private var background: Color {
+        if isSelected { return Color.accentColor.opacity(0.08) }
+        return .clear
     }
 }
 
-// MARK: - Temporary premium gate
-private extension User {
-    var isPremiumMember: Bool {
-        true
+// MARK: - Compact Session Row
+
+private struct SessionRowCompact: View {
+    let session: ClockInSession
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(session.isActive ? Color.orange : Color.blue)
+                .frame(width: 3, height: 36)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(timeRange)
+                    .font(.system(size: 14, weight: .medium))
+                Text(session.isActive ? "Active" : session.formattedDuration)
+                    .font(.system(size: 12))
+                    .foregroundColor(session.isActive ? .orange : .secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Color(.quaternaryLabel))
+        }
+        .padding(.vertical, 6)
+    }
+
+    private var timeRange: String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mm a"
+        let start = f.string(from: session.clockInTime)
+        if let end = session.clockOutTime {
+            return "\(start) – \(f.string(from: end))"
+        }
+        return "\(start) – now"
     }
 }
 
+// MARK: - Action Chip
+
+private struct ActionChip: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .medium))
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+            }
+            .foregroundColor(.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(.secondarySystemGroupedBackground))
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}

@@ -320,10 +320,12 @@ struct TaskListView: View {
             description: nil,
             categoryId: nil,
             projectId: nil,
+            parentTaskId: nil,
             priority: .medium,
             status: status,
             assignedTo: nil,
             createdBy: user.id,
+            startDate: nil,
             dueDate: nil,
             completedAt: status == .completed ? now : nil,
             estimatedHours: nil,
@@ -563,99 +565,5 @@ struct TaskFiltersView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Inline Tasks (Embeddable)
-/// Lightweight, embeddable tasks view for inline use within boards (no NavigationView)
-struct TasksInlineView: View {
-    @StateObject private var viewModel = TasksOverviewViewModel()
-    let selectedTaskType: TaskListView.TaskType
-    @State private var selectedTask: TaskDetailed?
-
-    var body: some View {
-        VStack(spacing: 12) {
-            // Content (no ScrollView to avoid nesting)
-            LazyVStack(spacing: 12) {
-                if viewModel.isLoading {
-                    VStack(spacing: 10) {
-                        ProgressView().tint(.blue)
-                        Text("Loading tasks...")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                } else {
-                    switch selectedTaskType {
-                    case .history:
-                        let completedTasks = viewModel.myCompletedTasks
-                        if completedTasks.isEmpty {
-                            emptyState(icon: "checkmark.circle", title: "No completed tasks yet", message: "Tasks you complete will appear here")
-                        } else {
-                            ForEach(completedTasks) { task in
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: { selectedTask = task },
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } }
-                                )
-                            }
-                        }
-                    case .current:
-                        let currentTasks = Array(Set(viewModel.overdueTasks + viewModel.myTasks.filter { $0.status == .active }))
-                            .sorted { first, second in
-                                if first.isOverdue && !second.isOverdue { return true }
-                                if !first.isOverdue && second.isOverdue { return false }
-                                return (first.dueDate ?? Date.distantFuture) < (second.dueDate ?? Date.distantFuture)
-                            }
-                        if currentTasks.isEmpty {
-                            emptyState(icon: "star.circle", title: "No current tasks", message: "You're all caught up!")
-                        } else {
-                            ForEach(currentTasks) { task in
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: { selectedTask = task },
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } }
-                                )
-                            }
-                        }
-                    case .upcoming:
-                        let upcomingTasks = viewModel.myTasks.filter { $0.status == .upcoming }
-                        if upcomingTasks.isEmpty {
-                            emptyState(icon: "calendar.circle", title: "No upcoming tasks", message: "New tasks will appear here when scheduled")
-                        } else {
-                            ForEach(upcomingTasks) { task in
-                                TaskRowView(
-                                    task: task,
-                                    user: AuthManager.shared.currentUser!,
-                                    onTaskTap: { selectedTask = task },
-                                    onTaskUpdate: { Task { await viewModel.refreshTasksData() } }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-        }
-        // Remove extra horizontal padding; container supplies it
-        .padding(.horizontal, 0)
-        .padding(.vertical, 0)
-        .background(Color.clear)
-        .task { await viewModel.loadTasksData() }
-        .refreshable { await viewModel.refreshTasksData() }
-        // NavigationLink used instead of sheet for task details
-    }
-
-    private func emptyState(icon: String, title: String, message: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 36)).foregroundColor(.blue.opacity(0.6))
-            Text(title).font(.subheadline).fontWeight(.semibold)
-            Text(message).font(.caption).foregroundColor(.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
     }
 }

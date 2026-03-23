@@ -8,8 +8,10 @@ import SwiftUI
 @main
 struct FezerApp: App {
     @StateObject private var authManager = AuthManager.shared
+    @StateObject private var scanCoordinator = ScanDeepLinkCoordinator()
     @State private var pendingInviteToken: String? = nil
     @State private var pendingTaskId: UUID? = nil
+    @State private var pendingCompanyJoinToken: String? = nil
     
     init() {
         // Increase HTTP cache for image-heavy views to reduce egress and speed up gallery
@@ -46,30 +48,45 @@ struct FezerApp: App {
                     TaskDeepLinkLoaderView(taskId: id) { pendingTaskId = nil }
                 }
             }
+            .sheet(isPresented: .init(
+                get: { pendingCompanyJoinToken != nil },
+                set: { if $0 == false { pendingCompanyJoinToken = nil; UserDefaults.standard.removeObject(forKey: "pendingCompanyJoinToken") } }
+            )) {
+                if let token = pendingCompanyJoinToken {
+                    CompanyJoinPromptView(token: token) { pendingCompanyJoinToken = nil }
+                }
+            }
+            .environmentObject(scanCoordinator)
             .onOpenURL { url in
                 #if DEBUG
                 print("[DeepLink] onOpenURL: \(url.absoluteString)")
                 #endif
-                if let token = extractInviteToken(from: url) {
-                    pendingInviteToken = token
-                    UserDefaults.standard.set(token, forKey: "pendingInviteToken")
-                } else if let taskId = extractTaskId(from: url) {
-                    pendingTaskId = taskId
-                    UserDefaults.standard.set(taskId.uuidString, forKey: "pendingTaskId")
-                }
+                handleDeepLink(url)
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 if let url = activity.webpageURL {
                     #if DEBUG
                     print("[DeepLink] onContinueUserActivity: \(url.absoluteString)")
                     #endif
-                    if let token = extractInviteToken(from: url) {
-                        pendingInviteToken = token
-                        UserDefaults.standard.set(token, forKey: "pendingInviteToken")
-                    } else if let taskId = extractTaskId(from: url) {
-                        pendingTaskId = taskId
-                        UserDefaults.standard.set(taskId.uuidString, forKey: "pendingTaskId")
-                    }
+                    handleDeepLink(url)
+                }
+            }
+            .alert("Account Deactivated", isPresented: .init(
+                get: { authManager.pendingReactivation != nil },
+                set: { if !$0 { Task { await authManager.cancelReactivation() } } }
+            )) {
+                Button("Reactivate Account") {
+                    Task { await authManager.reactivateAccount() }
+                }
+                Button("Cancel", role: .cancel) {
+                    Task { await authManager.cancelReactivation() }
+                }
+            } message: {
+                if let deactivatedAt = authManager.pendingReactivation?.deactivatedAt {
+                    let daysLeft = max(0, 30 - Calendar.current.dateComponents([.day], from: deactivatedAt, to: Date()).day!)
+                    Text("Your account was deactivated. You have \(daysLeft) days to reactivate before your data is permanently deleted.")
+                } else {
+                    Text("Your account has been deactivated. Reactivate to regain access.")
                 }
             }
             .task {
@@ -79,12 +96,57 @@ struct FezerApp: App {
                 if let savedTask = UserDefaults.standard.string(forKey: "pendingTaskId"), let id = UUID(uuidString: savedTask) {
                     pendingTaskId = id
                 }
+                if let savedJoin = UserDefaults.standard.string(forKey: "pendingCompanyJoinToken"), !savedJoin.isEmpty {
+                    pendingCompanyJoinToken = savedJoin
+                }
+                if let saved = UserDefaults.standard.string(forKey: "pendingToolScanCode"), !saved.isEmpty,
+                   authManager.currentUser != nil {
+                    UserDefaults.standard.removeObject(forKey: "pendingToolScanCode")
+                    scanCoordinator.presentScanner(withCode: saved)
+                }
+            }
+            .onChange(of: authManager.isAuthenticated) { _, isAuth in
+                if isAuth, let saved = UserDefaults.standard.string(forKey: "pendingToolScanCode"), !saved.isEmpty {
+                    UserDefaults.standard.removeObject(forKey: "pendingToolScanCode")
+                    scanCoordinator.presentScanner(withCode: saved)
+                }
             }
         }
     }
 }
 
 private extension FezerApp {
+    func handleDeepLink(_ url: URL) {
+        if let token = extractCompanyJoinToken(from: url) {
+            pendingCompanyJoinToken = token
+            UserDefaults.standard.set(token, forKey: "pendingCompanyJoinToken")
+        } else if let token = extractInviteToken(from: url) {
+            pendingInviteToken = token
+            UserDefaults.standard.set(token, forKey: "pendingInviteToken")
+        } else if let taskId = extractTaskId(from: url) {
+            pendingTaskId = taskId
+            UserDefaults.standard.set(taskId.uuidString, forKey: "pendingTaskId")
+        } else if let code = QRCodeService.extractCode(from: url) {
+            UserDefaults.standard.set(code, forKey: "pendingToolScanCode")
+            if authManager.currentUser != nil {
+                scanCoordinator.presentScanner(withCode: code)
+            }
+        }
+    }
+
+    func extractCompanyJoinToken(from url: URL) -> String? {
+        if url.scheme?.hasPrefix("me.fezer") == true, url.host == "join" {
+            return url.pathComponents.filter { $0 != "/" }.first
+        }
+        if let host = url.host, host.contains("fezer.app") {
+            let parts = url.pathComponents
+            if let idx = parts.firstIndex(of: "join"), parts.indices.contains(idx + 1) {
+                return parts[idx + 1]
+            }
+        }
+        return nil
+    }
+
     func extractInviteToken(from url: URL) -> String? {
         // Support custom scheme: me.fezer://invite/<token>
         if url.scheme?.hasPrefix("me.fezer") == true {

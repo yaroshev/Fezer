@@ -1,5 +1,6 @@
 import SwiftUI
 import Supabase
+import AuthenticationServices
 
 @MainActor
 class AuthManager: ObservableObject {
@@ -11,6 +12,7 @@ class AuthManager: ObservableObject {
     @Published var error: AuthError?
     @Published var isRestoringSession = true
     @Published var isOAuthPending = false
+    @Published var pendingReactivation: User?
     
     private let supabase = SupabaseService.shared
     
@@ -44,7 +46,6 @@ class AuthManager: ObservableObject {
                 do {
                     let user = try await supabase.fetchUserById(userId: userId)
                     
-                    // Check again before updating state
                     guard !Task.isCancelled else {
                         print("AuthManager: Session restoration was cancelled after user fetch")
                         await clearAuthState()
@@ -52,19 +53,33 @@ class AuthManager: ObservableObject {
                         return
                     }
                     
-                    currentUser = user
-                    isAuthenticated = true
-                    GamificationManager.shared.setAuthenticatedUser(user.id)
-                    print("AuthManager: Session restored successfully for user: \(user.email)")
+                    if user.deactivatedAt != nil {
+                        print("AuthManager: User is deactivated, prompting for reactivation")
+                        pendingReactivation = user
+                    } else {
+                        currentUser = user
+                        isAuthenticated = true
+                        GamificationManager.shared.setAuthenticatedUser(user.id)
+                        PermissionEngine.shared.load()
+                        onAuthenticated(user: user)
+                        print("AuthManager: Session restored successfully for user: \(user.email)")
+                    }
                 } catch {
                     print("AuthManager: api.users record missing, attempting ensure_user_self RPC")
                     do {
                         try await supabase.ensureUserRowExists()
                         let user = try await supabase.fetchUserById(userId: userId)
-                        currentUser = user
-                        isAuthenticated = true
-                        GamificationManager.shared.setAuthenticatedUser(user.id)
-                        print("AuthManager: Session restored after ensure_user_self for user: \(user.email)")
+                        if user.deactivatedAt != nil {
+                            print("AuthManager: User is deactivated after ensure_user_self")
+                            pendingReactivation = user
+                        } else {
+                            currentUser = user
+                            isAuthenticated = true
+                            GamificationManager.shared.setAuthenticatedUser(user.id)
+                            PermissionEngine.shared.load()
+                            onAuthenticated(user: user)
+                            print("AuthManager: Session restored after ensure_user_self for user: \(user.email)")
+                        }
                     } catch {
                         print("AuthManager: Failed to restore after ensure_user_self: \(error)")
                         await clearAuthState()
@@ -93,6 +108,12 @@ class AuthManager: ObservableObject {
         currentUser = nil
         isAuthenticated = false
         error = nil
+        PermissionEngine.shared.reset()
+        ToolAccessNotificationService.shared.stopListening()
+    }
+
+    private func onAuthenticated(user: User) {
+        ToolAccessNotificationService.shared.startListening(userId: user.id)
     }
     
     func signIn(email: String, password: String) async {
@@ -104,9 +125,16 @@ class AuthManager: ObservableObject {
             print("AuthManager: Calling SupabaseService.signIn")
             let user = try await supabase.signIn(email: email, password: password)
             print("AuthManager: Successfully signed in user with role: \(user.role)")
-            currentUser = user
-            isAuthenticated = true
-            GamificationManager.shared.setAuthenticatedUser(user.id)
+            if user.deactivatedAt != nil {
+                print("AuthManager: User account is deactivated, prompting reactivation")
+                pendingReactivation = user
+            } else {
+                currentUser = user
+                isAuthenticated = true
+                GamificationManager.shared.setAuthenticatedUser(user.id)
+                PermissionEngine.shared.load()
+                onAuthenticated(user: user)
+            }
         } catch let error as AuthError {
             print("AuthManager: Auth error during sign-in: \(error)")
             self.error = error
@@ -139,22 +167,56 @@ class AuthManager: ObservableObject {
         isLoading = false
     }
     
-    // MARK: - Account Deletion
-    /// Requests server-side account deletion for the current user.
-    /// Returns true on success. Caller is responsible for signing out and showing messages.
-    func deleteAccount() async -> Bool {
+    // MARK: - Account Deactivation (soft-delete with 30-day recovery)
+    
+    func deactivateAccount() async -> Bool {
         isLoading = true
         error = nil
         defer { isLoading = false }
         do {
-            try await SupabaseService.shared.requestAccountDeletion()
-            print("AuthManager: Account deletion request succeeded")
+            try await supabase.requestAccountDeactivation()
+            print("AuthManager: Account deactivation succeeded")
             return true
+        } catch let authErr as AuthError {
+            print("AuthManager: Account deactivation failed: \(authErr)")
+            self.error = authErr
+            return false
         } catch {
-            print("AuthManager: Account deletion failed: \(error)")
+            print("AuthManager: Account deactivation failed: \(error)")
             self.error = .networkError
             return false
         }
+    }
+    
+    func reactivateAccount() async {
+        guard let user = pendingReactivation else { return }
+        isLoading = true
+        error = nil
+        do {
+            try await supabase.requestAccountReactivation(userId: user.id.uuidString)
+            let refreshedUser = try await supabase.fetchUserById(userId: user.id.uuidString)
+            currentUser = refreshedUser
+            isAuthenticated = true
+            pendingReactivation = nil
+            GamificationManager.shared.setAuthenticatedUser(refreshedUser.id)
+            PermissionEngine.shared.load()
+            onAuthenticated(user: refreshedUser)
+            print("AuthManager: Account reactivated for \(refreshedUser.email)")
+        } catch {
+            print("AuthManager: Account reactivation failed: \(error)")
+            self.error = .networkError
+        }
+        isLoading = false
+    }
+    
+    func cancelReactivation() async {
+        pendingReactivation = nil
+        do {
+            try await supabase.signOut()
+        } catch {
+            print("AuthManager: Sign out after cancel reactivation failed: \(error)")
+        }
+        await clearAuthState()
     }
     
     // MARK: - Sign Up (email/password + optional profile)
@@ -233,6 +295,7 @@ class AuthManager: ObservableObject {
         }
     }
     
+    /// OAuth flow (web) - no native user info. Use when user declines to share profile.
     func signInWithApple() async {
         isLoading = true
         isOAuthPending = true
@@ -264,6 +327,71 @@ class AuthManager: ObservableObject {
         }
     }
 
+    /// Native Sign in with Apple. Requests name and email, then syncs to profile if user consented.
+    func signInWithAppleNative(shareProfile: Bool) async {
+        isLoading = true
+        error = nil
+        do {
+            let scopes: [ASAuthorization.Scope] = shareProfile ? [.fullName, .email] : []
+            let credential = try await AppleSignInCoordinator().performSignIn(requestedScopes: scopes)
+
+            guard let idToken = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
+                error = .networkError
+                isLoading = false
+                return
+            }
+
+            let (session, appleProfile) = try await supabase.signInWithAppleIdToken(
+                idToken: idToken,
+                fullName: shareProfile ? credential.fullName : nil,
+                email: shareProfile ? credential.email : nil
+            )
+
+            try await supabase.ensureUserRowExists()
+
+            let userId = session.user.id.uuidString
+            let user = try await supabase.fetchUserById(userId: userId)
+
+            if user.deactivatedAt != nil {
+                pendingReactivation = user
+            } else {
+                currentUser = user
+                isAuthenticated = true
+                GamificationManager.shared.setAuthenticatedUser(user.id)
+                PermissionEngine.shared.load()
+                onAuthenticated(user: user)
+
+                if let profile = appleProfile, (profile.firstName != nil || profile.lastName != nil) {
+                    do {
+                        try await ProfileService.shared.updateProfile(
+                            userId: user.id,
+                            firstName: profile.firstName,
+                            lastName: profile.lastName,
+                            phoneNumber: nil,
+                            dateOfBirth: nil,
+                            bio: nil,
+                            department: nil,
+                            position: nil,
+                            companyName: nil,
+                            startDate: nil
+                        )
+                        currentUser = try await supabase.fetchUserById(userId: userId)
+                        print("AuthManager: Apple profile synced for \(user.email)")
+                    } catch {
+                        print("AuthManager: Profile sync after Apple sign-in failed: \(error)")
+                    }
+                }
+            }
+        } catch AppleSignInError.userCanceled {
+            error = nil
+        } catch is AppleSignInError {
+            self.error = .networkError
+        } catch {
+            self.error = .networkError
+        }
+        isLoading = false
+    }
+
     func refreshSession() async {
         print("AuthManager: Manually refreshing session...")
         
@@ -274,6 +402,12 @@ class AuthManager: ObservableObject {
         }
         
         await restoreSession()
+    }
+    
+    /// Updates the current user (e.g. after profile edit). Use when profile changes are saved so the app reflects them without restart.
+    func updateCurrentUser(_ user: User) {
+        guard currentUser?.id == user.id else { return }
+        currentUser = user
     }
     
     // MARK: - OAuth completion (single, linear flow to avoid races)
@@ -296,10 +430,17 @@ class AuthManager: ObservableObject {
             if let session = try await supabase.getCurrentSession() {
                 let userId = session.user.id.uuidString
                 let user = try await supabase.fetchUserById(userId: userId)
-                currentUser = user
-                isAuthenticated = true
-                GamificationManager.shared.setAuthenticatedUser(user.id)
-                print("AuthManager: OAuth login completed for user: \(user.email)")
+                if user.deactivatedAt != nil {
+                    pendingReactivation = user
+                    print("AuthManager: OAuth user is deactivated, prompting reactivation")
+                } else {
+                    currentUser = user
+                    isAuthenticated = true
+                    GamificationManager.shared.setAuthenticatedUser(user.id)
+                    PermissionEngine.shared.load()
+                    onAuthenticated(user: user)
+                    print("AuthManager: OAuth login completed for user: \(user.email)")
+                }
             } else {
                 print("AuthManager: No session after OAuth callback")
                 await clearAuthState()
@@ -327,12 +468,21 @@ class AuthManager: ObservableObject {
                     let userId = session.user.id.uuidString
                     let user = try await supabase.fetchUserById(userId: userId)
                     await MainActor.run {
-                        self.currentUser = user
-                        self.isAuthenticated = true
-                        self.isOAuthPending = false
-                        self.isLoading = false
-                        GamificationManager.shared.setAuthenticatedUser(user.id)
-                        print("AuthManager: OAuth login completed via polling for user: \(user.email)")
+                        if user.deactivatedAt != nil {
+                            self.pendingReactivation = user
+                            self.isOAuthPending = false
+                            self.isLoading = false
+                            print("AuthManager: OAuth polling detected deactivated user")
+                        } else {
+                            self.currentUser = user
+                            self.isAuthenticated = true
+                            self.isOAuthPending = false
+                            self.isLoading = false
+                            GamificationManager.shared.setAuthenticatedUser(user.id)
+                            PermissionEngine.shared.load()
+                            self.onAuthenticated(user: user)
+                            print("AuthManager: OAuth login completed via polling for user: \(user.email)")
+                        }
                     }
                     return
                 }
@@ -352,6 +502,7 @@ class AuthManager: ObservableObject {
                 DeveloperView(user: user)
             case .user:
                 UserTabView(user: user)
+                    .environmentObject(ProfileContextStore.shared)
             }
         } else {
             Text("Error: No user found")

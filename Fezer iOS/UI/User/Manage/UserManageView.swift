@@ -29,9 +29,9 @@ struct UserManageView: View {
 						}
 						.buttonStyle(PlainButtonStyle())
 						
-						NavigationLink(destination: MyInventoryView()) {
+						NavigationLink(destination: WarehouseView()) {
 							NavigateRowButton(
-								title: "Warehouse",
+								title: "Inventory",
 								description: "Manage tools and materials",
 								systemImage: "building.2.crop.circle",
 								color: .orange
@@ -41,12 +41,12 @@ struct UserManageView: View {
 
 
 						
-						NavigationLink(destination: PeopleHubView(currentUser: user)) {
+						NavigationLink(destination: OrganizationView()) {
 							NavigateRowButton(
-								title: "People",
-								description: "Manage teams and people",
+								title: "Organization",
+								description: "Companies, teams, and people",
 								systemImage: "person.3.sequence",
-								color: .pink
+								color: .blue
 							)
 						}
 						.buttonStyle(PlainButtonStyle())

@@ -29,6 +29,17 @@ class CreateTaskViewModel: ObservableObject {
     @Published var selectedTeam: UUID? = nil
     @Published var blueprintFiles: [SelectedFile] = []
     
+    // Location
+    @Published var selectedLocationId: UUID? = nil
+    @Published var availableLocations: [LocationWithProgress] = []
+    @Published var locationNodes: [LocationTreeNode] = []
+    @Published var isLoadingLocations = false
+    
+    // Assignee permissions
+    @Published var assigneeCanEdit = false
+    @Published var assigneeCanComplete = true
+    @Published var assigneeCanLeave = false
+    
     // MARK: - UI State
     @Published var showTeamPicker = false
     @Published var showUserPicker = false
@@ -110,6 +121,74 @@ class CreateTaskViewModel: ObservableObject {
         }
     }
     
+    // MARK: - Location Loading
+    func loadLocationsForProject(_ projectId: UUID) async {
+        guard let project = ProjectManager.shared.projects.first(where: { $0.id == projectId }),
+              let companyId = project.companyId else {
+            availableLocations = []
+            locationNodes = []
+            return
+        }
+        isLoadingLocations = true
+        do {
+            let locs = try await LocationService.shared.fetchLocationsWithProgress(projectId: projectId)
+            availableLocations = locs
+            locationNodes = buildLocationTree(from: locs)
+        } catch {
+            availableLocations = []
+            locationNodes = []
+        }
+        isLoadingLocations = false
+    }
+    
+    private func buildLocationTree(from locations: [LocationWithProgress]) -> [LocationTreeNode] {
+        let byParent = Dictionary(grouping: locations) { $0.parentLocationId }
+        return buildChildren(parentId: nil, lookup: byParent, depth: 0)
+    }
+    
+    private func buildChildren(parentId: UUID?, lookup: [UUID?: [LocationWithProgress]], depth: Int) -> [LocationTreeNode] {
+        guard let children = lookup[parentId] else { return [] }
+        return children
+            .sorted { $0.sortOrder < $1.sortOrder }
+            .map { loc in
+                let childNodes = buildChildren(parentId: loc.id, lookup: lookup, depth: depth + 1)
+                return LocationTreeNode(location: loc, children: childNodes, depth: depth)
+            }
+    }
+    
+    var selectedLocationLabel: String? {
+        guard let id = selectedLocationId else { return nil }
+        return locationBreadcrumb(for: id)
+    }
+
+    struct FlatLocation: Identifiable {
+        let location: LocationWithProgress
+        let depth: Int
+        var id: UUID { location.id }
+    }
+
+    var flatLocationsWithDepth: [FlatLocation] {
+        var result: [FlatLocation] = []
+        func flatten(_ nodes: [LocationTreeNode]) {
+            for node in nodes {
+                result.append(FlatLocation(location: node.location, depth: node.depth))
+                flatten(node.children)
+            }
+        }
+        flatten(locationNodes)
+        return result
+    }
+
+    private func locationBreadcrumb(for id: UUID) -> String {
+        var chain: [String] = []
+        var currentId: UUID? = id
+        while let cid = currentId, let loc = availableLocations.first(where: { $0.id == cid }) {
+            chain.insert(loc.name, at: 0)
+            currentId = loc.parentLocationId
+        }
+        return chain.joined(separator: " › ")
+    }
+    
     // MARK: - Task Creation
     func createTask() async {
         guard !title.isEmpty else {
@@ -145,23 +224,30 @@ class CreateTaskViewModel: ObservableObject {
             } else {
                 // Regular task creation
                 let estimatedHoursValue = totalEstimatedMinutes > 0 ? Double(totalEstimatedMinutes) / 60.0 : nil
+                // Start date in future → upcoming; today or past → active
+                let status: FezerTaskStatus = startDate > Date() ? .upcoming : .active
                 let task = FezerTask(
                     title: title,
                     description: description.isEmpty ? nil : description,
-                    categoryId: nil, // Can be extended later
+                    categoryId: nil,
                     projectId: selectedProjectId,
+                    locationId: selectedLocationId,
                     priority: priority,
-                    status: .upcoming,
+                    status: status,
                     assignedTo: selectedAssignee,
                     assignedTeams: selectedTeam != nil ? [selectedTeam!] : [],
                     createdBy: currentUser.id,
+                    startDate: startDate,
                     dueDate: hasDueDate ? dueDate : nil,
                     estimatedHours: estimatedHoursValue,
                     location: nil,
                     safetyRequirements: nil,
                     materialsNeeded: nil,
                     dependencies: nil,
-                    instructions: nil
+                    instructions: nil,
+                    assigneeCanEdit: assigneeCanEdit,
+                    assigneeCanComplete: assigneeCanComplete,
+                    assigneeCanLeave: assigneeCanLeave
                 )
                 let createdTask = try await taskService.createTask(task)
                 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A compact stats bar that shows high-level project metrics (attendance, tasks, teams) and lives just above the tab bar
+/// A compact stats bar that shows high-level project metrics (attendance, tasks, teams, locations) and lives just above the tab bar
 /// when Project Manager mode is active.
 struct ProjectManagerStatsBar: View {
     // MARK: - Inputs
@@ -9,24 +9,29 @@ struct ProjectManagerStatsBar: View {
     var onShowAttendance: () -> Void = {}
     var onShowTasks: () -> Void = {}
     var onShowTeams: () -> Void = {}
+    var onShowLocations: () -> Void = {}
 
     // MARK: - Child view models
     @StateObject private var tasksOverview: ProjectTasksOverviewViewModel
     @StateObject private var teamsOverview: ProjectTeamsOverviewViewModel
     @StateObject private var attendanceOverview: ProjectAttendanceOverviewViewModel
+    @StateObject private var locationsOverview: ProjectLocationsOverviewViewModel
 
     // MARK: - Init
     init(project: Project,
          onShowAttendance: @escaping () -> Void = {},
          onShowTasks: @escaping () -> Void = {},
-         onShowTeams: @escaping () -> Void = {}) {
+         onShowTeams: @escaping () -> Void = {},
+         onShowLocations: @escaping () -> Void = {}) {
         self.project = project
         self.onShowAttendance = onShowAttendance
         self.onShowTasks = onShowTasks
         self.onShowTeams = onShowTeams
+        self.onShowLocations = onShowLocations
         _tasksOverview = StateObject(wrappedValue: ProjectTasksOverviewViewModel(projectId: project.id))
         _teamsOverview = StateObject(wrappedValue: ProjectTeamsOverviewViewModel(projectId: project.id))
         _attendanceOverview = StateObject(wrappedValue: ProjectAttendanceOverviewViewModel(projectId: project.id))
+        _locationsOverview = StateObject(wrappedValue: ProjectLocationsOverviewViewModel(projectId: project.id))
     }
 
     // MARK: - Body
@@ -35,14 +40,15 @@ struct ProjectManagerStatsBar: View {
             CompactStatCard(title: "ATTENDANCE", value: "\(attendanceOverview.presentCount)", action: onShowAttendance)
             CompactStatCard(title: "TASKS", value: "\(tasksOverview.totalTaskCount)", action: onShowTasks)
             CompactStatCard(title: "TEAMS", value: "\(teamsOverview.activeTeamsCount)", action: onShowTeams)
+            CompactStatCard(title: "LOCATIONS", value: "\(locationsOverview.locationCount)", action: onShowLocations)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        // Transparent container – rely on inner card backgrounds only
         .task {
             await tasksOverview.loadTasksData()
             await teamsOverview.loadTeamsData()
             await attendanceOverview.loadAttendanceData()
+            await locationsOverview.load()
         }
     }
 }

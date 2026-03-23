@@ -7,14 +7,13 @@ class AIChatSupabaseService {
     
     private let supabase = SupabaseService.shared.supabaseClient.schema("api")
     private let rootClient = SupabaseService.shared.supabaseClient
-    private let iso = ISO8601DateFormatter()
     
     private init() {}
     
     // MARK: - Chats
     func createChat(title: String? = nil, ownerId: UUID) async throws -> Chat {
         struct ChatInsert: Codable { let id: String; let title: String?; let created_by: String; let is_archived: Bool; let created_at: String; let updated_at: String }
-        let now = iso.string(from: Date())
+        let now = ChatDateFormatter.string(from: Date())
         let id = UUID()
         let body = ChatInsert(id: id.uuidString, title: title, created_by: ownerId.uuidString, is_archived: false, created_at: now, updated_at: now)
         // Insert chat
@@ -61,7 +60,7 @@ class AIChatSupabaseService {
     
     /// Update chat title and return refreshed chat
     func updateChatTitle(chatId: UUID, title: String) async throws -> Chat {
-        let now = iso.string(from: Date())
+        let now = ChatDateFormatter.string(from: Date())
         let _ = try await supabase
             .from("chats")
             .update(["title": title, "updated_at": now])
@@ -110,27 +109,26 @@ class AIChatSupabaseService {
     
     func sendUserMessage(chatId: UUID, content: String, senderId: UUID) async throws -> ChatMessage {
         struct Insert: Codable { let id: String; let chat_id: String; let sender_id: String?; let sender_type: String; let content: String; let created_at: String }
-        let now = iso.string(from: Date())
+        let now = ChatDateFormatter.string(from: Date())
         let id = UUID()
         let body = Insert(id: id.uuidString, chat_id: chatId.uuidString, sender_id: senderId.uuidString, sender_type: "user", content: content, created_at: now)
         let _ = try await supabase
             .from("chat_messages")
             .insert(body, returning: .minimal)
             .execute()
-        return ChatMessage(id: id, chatId: chatId, senderId: senderId, senderType: .user, content: content, createdAt: ISO8601DateFormatter().date(from: now) ?? Date(), metadata: [:])
+        return ChatMessage(id: id, chatId: chatId, senderId: senderId, senderType: .user, content: content, createdAt: ChatDateFormatter.parse(now) ?? Date(), metadata: [:])
     }
     
     func sendAssistantMessage(chatId: UUID, content: String) async throws -> ChatMessage {
-        // Assistant messages have null sender_id
         struct Insert: Codable { let id: String; let chat_id: String; let sender_id: String?; let sender_type: String; let content: String; let created_at: String }
-        let now = iso.string(from: Date())
+        let now = ChatDateFormatter.string(from: Date())
         let id = UUID()
         let body = Insert(id: id.uuidString, chat_id: chatId.uuidString, sender_id: nil, sender_type: "assistant", content: content, created_at: now)
         let _ = try await supabase
             .from("chat_messages")
             .insert(body, returning: .minimal)
             .execute()
-        return ChatMessage(id: id, chatId: chatId, senderId: nil, senderType: .assistant, content: content, createdAt: ISO8601DateFormatter().date(from: now) ?? Date(), metadata: [:])
+        return ChatMessage(id: id, chatId: chatId, senderId: nil, senderType: .assistant, content: content, createdAt: ChatDateFormatter.parse(now) ?? Date(), metadata: [:])
     }
     
     /// Send a system message (e.g., summaries) with optional metadata
@@ -153,7 +151,7 @@ class AIChatSupabaseService {
                 }
             }
         }
-        let now = iso.string(from: Date())
+        let now = ChatDateFormatter.string(from: Date())
         let id = UUID()
         let wrapped = metadata.mapValues { AnyCodableEncodable($0) }
         let body = Insert(id: id.uuidString, chat_id: chatId.uuidString, sender_id: nil, sender_type: "system", content: content, metadata: wrapped, created_at: now)
@@ -161,7 +159,7 @@ class AIChatSupabaseService {
             .from("chat_messages")
             .insert(body, returning: .minimal)
             .execute()
-        return ChatMessage(id: id, chatId: chatId, senderId: nil, senderType: .system, content: content, createdAt: ISO8601DateFormatter().date(from: now) ?? Date(), metadata: metadata)
+        return ChatMessage(id: id, chatId: chatId, senderId: nil, senderType: .system, content: content, createdAt: ChatDateFormatter.parse(now) ?? Date(), metadata: metadata)
     }
     
     /// Delete a message

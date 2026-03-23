@@ -1,0 +1,65 @@
+package me.fezer.core.service
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import me.fezer.AppSecrets
+import me.fezer.auth.SecureSessionStore
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/**
+ * Creates company join requests (e.g. when scanning a tool from another company).
+ */
+class CompanyJoinRequestRepository(
+    private val sessionStore: SecureSessionStore,
+) {
+    private val http = OkHttpClient.Builder().build()
+    private val baseUrl = "${AppSecrets.supabaseUrl.trimEnd('/')}/rest/v1/company_join_requests"
+    private val jsonMedia = "application/json".toMediaType()
+
+    private fun authHeaders(token: String) = listOf(
+        "apikey" to AppSecrets.supabaseAnonKey,
+        "Authorization" to "Bearer $token",
+        "Accept" to "application/json",
+        "Content-Type" to "application/json",
+        "Accept-Profile" to "api",
+        "Content-Profile" to "api",
+    )
+
+    suspend fun createJoinRequest(
+        companyId: String,
+        userId: String,
+        message: String,
+        source: String = "qr_scan",
+        sourceToolId: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val session = sessionStore.load() ?: return@withContext Result.failure(SecurityException("Not authenticated"))
+        val body = buildJsonObject {
+            put("company_id", companyId)
+            put("user_id", userId)
+            put("message", message)
+            put("source", source)
+            sourceToolId?.let { put("source_tool_id", it) }
+        }.toString()
+
+        val request = Request.Builder()
+            .url(baseUrl)
+            .post(body.toRequestBody(jsonMedia))
+            .apply { authHeaders(session.accessToken).forEach { addHeader(it.first, it.second) } }
+            .build()
+
+        runCatching {
+            http.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val err = resp.body?.string().orEmpty()
+                    throw IOException("Join request failed: ${resp.code} $err")
+                }
+            }
+        }
+    }
+}

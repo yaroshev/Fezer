@@ -39,6 +39,36 @@ struct TaskDetailsSection: View {
             GridItem(.flexible(), alignment: .leading),
             GridItem(.flexible(), alignment: .leading)
         ], spacing: 16) {
+            if let companyName = task.companyName {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Company", systemImage: "building.2.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.purple)
+                    Text(companyName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                }
+            }
+            if let projectName = task.projectName {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Project", systemImage: "folder.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.blue)
+                    Text(projectName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                }
+            }
+            if let startDate = task.startDate {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Start date", systemImage: "calendar.badge.plus")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.blue)
+                    Text(viewModel.formattedDate(startDate))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.primary)
+                }
+            }
             if let dueDate = task.dueDate {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Due date", systemImage: task.isOverdue ? "clock.badge.exclamationmark.fill" : "clock.fill")
@@ -59,14 +89,21 @@ struct TaskDetailsSection: View {
                         .foregroundColor(.primary)
                 }
             }
-            if let location = task.location, !location.isEmpty {
+            if let spatialLabel = task.spatialLabel, !spatialLabel.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Location", systemImage: "mappin.circle.fill")
+                    Label("Location", systemImage: task.locationId != nil ? "mappin.circle.fill" : "mappin")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.red)
-                    Text(location)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(.primary)
+                        .foregroundColor(task.locationId != nil ? .green : .red)
+                    if let path = task.locationPath, !path.isEmpty {
+                        Text(path)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.primary)
+                            .lineLimit(2)
+                    } else {
+                        Text(spatialLabel)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.primary)
+                    }
                 }
             }
         }
@@ -78,16 +115,31 @@ struct TaskDetailsSection: View {
 struct EmbeddedParticipantsSection: View {
     let task: TaskDetailed
     @StateObject private var vm = TaskParticipantsViewModel()
+    @State private var isExpanded = false
+    @State private var selectedParticipant: TaskParticipant?
+    @State private var participantToShowProfile: TaskParticipant?
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "person.2.fill").foregroundColor(.blue)
-                Text("Participants").font(.system(size: 16, weight: .semibold))
-                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { isExpanded.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "person.2.fill").foregroundColor(.blue)
+                        Text("Participants").font(.system(size: 16, weight: .semibold))
+                        Spacer()
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .buttonStyle(.plain)
                 NavigationLink(destination: TaskParticipantsSheet(task: task)) {
                     Image(systemName: "person.badge.plus").font(.title3)
                 }
             }
+            
             if vm.isLoading {
                 HStack(spacing: 8) {
                     ProgressView().scaleEffect(0.9).tint(.blue)
@@ -100,41 +152,155 @@ struct EmbeddedParticipantsSection: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                if isExpanded {
+                    VStack(spacing: 8) {
                         ForEach(vm.participants) { participant in
-                            ParticipantChip(participant: participant)
+                            ParticipantCard(participant: participant) {
+                                selectedParticipant = participant
+                            }
                         }
                     }
-                    .padding(.vertical, 2)
-                    .padding(.horizontal, 12)
+                } else {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { isExpanded = true }
+                    } label: {
+                        HStack(spacing: -8) {
+                            ForEach(vm.participants.prefix(8)) { participant in
+                                ParticipantAvatarCircle(participant: participant)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .scrollClipDisabled()
             }
         }
         .padding(.horizontal, 8)
         .onAppear { Task { await vm.load(taskId: task.id) } }
-        // Navigation pushes; no sheet presentation
+        .background(
+            Group {
+                if let p = participantToShowProfile, let uid = p.userId {
+                    NavigationLink(
+                        destination: ProfileView(user: User(id: uid, email: p.email ?? "", role: .user)),
+                        isActive: Binding(
+                            get: { participantToShowProfile != nil },
+                            set: { if !$0 { participantToShowProfile = nil } }
+                        )
+                    ) { EmptyView() }
+                }
+            }
+        )
+        .confirmationDialog("Contact \(selectedParticipant?.displayName ?? "")", isPresented: Binding(
+            get: { selectedParticipant != nil },
+            set: { if !$0 { selectedParticipant = nil } }
+        ), titleVisibility: .visible) {
+            if let p = selectedParticipant {
+                if let email = p.email, !email.isEmpty {
+                    Button("Email") {
+                        if let url = URL(string: "mailto:\(email)") {
+                            UIApplication.shared.open(url)
+                        }
+                        selectedParticipant = nil
+                    }
+                }
+                if let phone = p.phoneNumber, !phone.isEmpty {
+                    Button("Call") {
+                        let tel = phone.filter { $0.isNumber || $0 == "+" }
+                        if let url = URL(string: "tel:\(tel)") {
+                            UIApplication.shared.open(url)
+                        }
+                        selectedParticipant = nil
+                    }
+                }
+                if p.userId != nil {
+                    Button("View Profile") {
+                        participantToShowProfile = p
+                        selectedParticipant = nil
+                    }
+                }
+                Button("Cancel", role: .cancel) { selectedParticipant = nil }
+            }
+        }
     }
 }
 
-private struct ParticipantChip: View {
+private struct ParticipantAvatarCircle: View {
     let participant: TaskParticipant
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(LinearGradient(gradient: Gradient(colors: [.blue.opacity(0.8), .blue]), startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 32, height: 32)
-                .overlay(Text(String(participant.displayName.prefix(1))).foregroundColor(.white).font(.system(size: 13, weight: .semibold)))
-            Text(participant.displayName)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.primary)
+    private var initials: String {
+        let parts = participant.displayName.split(separator: " ")
+        if parts.count >= 2 {
+            return String(parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: .black.opacity(0.05), radius: 1, x: 0, y: 1)
+        return String(participant.displayName.prefix(2)).uppercased().isEmpty ? "?" : String(participant.displayName.prefix(2)).uppercased()
+    }
+    var body: some View {
+        Group {
+            if let url = participant.avatarUrl, !url.isEmpty {
+                AsyncImageView(url: url, size: 36, cornerRadius: 18)
+            } else {
+                Circle()
+                    .fill(Color.blue.opacity(0.15))
+                    .frame(width: 36, height: 36)
+                    .overlay(
+                        Text(initials)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(.blue)
+                    )
+            }
+        }
+        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
+    }
+}
+
+private struct ParticipantCard: View {
+    let participant: TaskParticipant
+    let onTap: () -> Void
+    private var initials: String {
+        let parts = participant.displayName.split(separator: " ")
+        if parts.count >= 2 {
+            return String(parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
+        }
+        return String(participant.displayName.prefix(2)).uppercased().isEmpty ? "?" : String(participant.displayName.prefix(2)).uppercased()
+    }
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                Group {
+                    if let url = participant.avatarUrl, !url.isEmpty {
+                        AsyncImageView(url: url, size: 44, cornerRadius: 22)
+                    } else {
+                        Circle()
+                            .fill(Color.blue.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                            .overlay(
+                                Text(initials)
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundColor(.blue)
+                            )
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(participant.displayName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(.primary)
+                    if let email = participant.email {
+                        Text(email).font(.caption).foregroundColor(.secondary)
+                    }
+                    if let phone = participant.phoneNumber, !phone.isEmpty {
+                        Text(phone).font(.caption).foregroundColor(.secondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding(12)
+            .background(Color(.systemBackground))
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
+        }
+        .buttonStyle(.plain)
     }
 }
 

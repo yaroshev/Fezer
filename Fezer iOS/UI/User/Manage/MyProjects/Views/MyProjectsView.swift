@@ -6,6 +6,7 @@ struct MyProjectsView: View {
     @State private var showingDeleteAlert = false
     @State private var projectToDelete: Project? = nil
     @State private var showingFilterSheet = false
+    @State private var projectToEdit: Project? = nil
     
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +40,9 @@ struct MyProjectsView: View {
         }
         .sheet(isPresented: $showingFilterSheet) {
             ProjectFilterSheet()
+        }
+        .sheet(item: $projectToEdit) { project in
+            EditProjectSheet(project: project)
         }
         .refreshable {
             await projectManager.refreshProjects()
@@ -164,6 +168,29 @@ struct MyProjectsView: View {
                             )
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .contextMenu {
+                            Button {
+                                projectToEdit = project
+                            } label: {
+                                Label("Edit", systemImage: "pencil")
+                            }
+                            Button {
+                                Task {
+                                    await projectManager.toggleProjectStatus(id: project.id)
+                                }
+                            } label: {
+                                Label(
+                                    project.isActive ? "Deactivate" : "Activate",
+                                    systemImage: project.isActive ? "pause.circle" : "play.circle"
+                                )
+                            }
+                            Button(role: .destructive) {
+                                projectToDelete = project
+                                showingDeleteAlert = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .listStyle(PlainListStyle())

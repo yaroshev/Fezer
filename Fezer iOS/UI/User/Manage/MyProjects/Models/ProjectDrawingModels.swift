@@ -579,6 +579,7 @@ struct PinCluster: Identifiable, Hashable {
     /// Priority for cluster display (high priority = urgent/overdue tasks)
     var priority: TaskPriority {
         let priorities = pins.map { $0.task.priority }
+        if priorities.contains(.extreme) { return .extreme }
         if priorities.contains(.urgent) { return .urgent }
         if priorities.contains(.high) { return .high }
         if priorities.contains(.medium) { return .medium }

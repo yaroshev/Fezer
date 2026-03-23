@@ -15,4 +15,8 @@ struct NotificationNames {
     static let pinRemoved = NSNotification.Name("pinRemoved")
     static let startWelcomeTour = NSNotification.Name("startWelcomeTour")
     static let switchToHomeTab = NSNotification.Name("switchToHomeTab")
+    static let switchToAITab = NSNotification.Name("switchToAITab")
+    static let toolsInventoryChanged = NSNotification.Name("toolsInventoryChanged")
+    static let suppliesInventoryChanged = NSNotification.Name("suppliesInventoryChanged")
+    static let teamDidUpdate = NSNotification.Name("teamDidUpdate")
 } 

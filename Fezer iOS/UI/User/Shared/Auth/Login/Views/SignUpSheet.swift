@@ -9,6 +9,7 @@ struct MinimalSignUpSheet: View {
     @State private var firstName = ""
     @State private var lastName = ""
     @State private var phoneNumber = ""
+    @State private var showAppleConsentDialog = false
     
     var body: some View {
         NavigationView {
@@ -47,7 +48,7 @@ struct MinimalSignUpSheet: View {
                     
                     // Apple
                     Button {
-                        Task { await authManager.signInWithApple() }
+                        showAppleConsentDialog = true
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "apple.logo")
@@ -164,6 +165,17 @@ struct MinimalSignUpSheet: View {
                 print("MinimalSignUpSheet: Dismissing sign-up sheet after auth success")
                 dismiss() 
             }
+        }
+        .confirmationDialog("Share your info with Fezer?", isPresented: $showAppleConsentDialog) {
+            Button("Share name and email") {
+                Task { await authManager.signInWithAppleNative(shareProfile: true) }
+            }
+            Button("Not now") {
+                Task { await authManager.signInWithApple() }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Share your name and email to personalize your profile.")
         }
     }
     

@@ -39,7 +39,7 @@ struct ToolRowView: View {
                         .font(.caption)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(statusColor(for: tool.status))
+                        .background(tool.status.color)
                         .foregroundColor(.white)
                         .cornerRadius(4)
                     
@@ -75,20 +75,7 @@ struct ToolRowView: View {
         }
         .padding(.vertical, 4)
         .sheet(isPresented: $showingQRCode) {
-            ToolDetailView(tool: tool, onUpdate: onUpdate)
-        }
-    }
-    
-    private func statusColor(for status: ToolStatus) -> Color {
-        switch status {
-        case .available:
-            return .green
-        case .checkedOut:
-            return .orange
-        case .maintenance:
-            return .red
-        case .lost:
-            return .black
+            ToolDetailView(toolId: tool.id, onUpdate: { Task { await onUpdate() } })
         }
     }
 } 

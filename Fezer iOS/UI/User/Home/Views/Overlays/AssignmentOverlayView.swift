@@ -148,6 +148,7 @@ struct AssignmentOverlayView: View {
 
     private func colorForPriority(_ p: FezerTaskPriority) -> Color {
         switch p {
+        case .extreme: return .red
         case .urgent: return .red
         case .high: return .orange
         case .medium: return .blue

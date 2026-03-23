@@ -1,5 +1,26 @@
 import Foundation
 
+enum ChatDateFormatter {
+    private static let withFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let withoutFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+    
+    static func parse(_ string: String) -> Date? {
+        withFractional.date(from: string) ?? withoutFractional.date(from: string)
+    }
+    
+    static func string(from date: Date) -> String {
+        withoutFractional.string(from: date)
+    }
+}
+
 struct Chat: Identifiable, Equatable, Hashable {
     let id: UUID
     let title: String?
@@ -87,9 +108,9 @@ extension Chat {
     static func fromResponse(_ r: ChatResponse) -> Chat? {
         guard let id = UUID(uuidString: r.id),
               let createdBy = UUID(uuidString: r.created_by),
-              let createdAt = ISO8601DateFormatter().date(from: r.created_at),
-              let updatedAt = ISO8601DateFormatter().date(from: r.updated_at) else { return nil }
-        let lastAt = r.last_message_at.flatMap { ISO8601DateFormatter().date(from: $0) }
+              let createdAt = ChatDateFormatter.parse(r.created_at),
+              let updatedAt = ChatDateFormatter.parse(r.updated_at) else { return nil }
+        let lastAt = r.last_message_at.flatMap { ChatDateFormatter.parse($0) }
         return Chat(
             id: id,
             title: r.title,
@@ -110,7 +131,7 @@ extension ChatMessage {
     static func fromResponse(_ r: ChatMessageResponse) -> ChatMessage? {
         guard let id = UUID(uuidString: r.id),
               let chatId = UUID(uuidString: r.chat_id),
-              let createdAt = ISO8601DateFormatter().date(from: r.created_at),
+              let createdAt = ChatDateFormatter.parse(r.created_at),
               let senderType = SenderType(rawValue: r.sender_type) else { return nil }
         let senderId = r.sender_id.flatMap { UUID(uuidString: $0) }
         let metadata: [String: Any] = r.metadata?.mapValues { $0.value } ?? [:]

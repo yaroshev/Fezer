@@ -3,11 +3,11 @@ import SwiftUI
 struct SettingsView: View {
     let user: User
     @StateObject private var authManager = AuthManager.shared
-    @State private var showDeleteConfirm = false
-    @State private var showDeleteFinalConfirm = false
-    @State private var showDeleteSuccess = false
-	@State private var showPasswordResetSuccess = false
-	@State private var passwordResetError: String?
+    @State private var showDeactivateConfirm = false
+    @State private var showDeactivateFinalConfirm = false
+    @State private var showDeactivateSuccess = false
+    @State private var showDeactivateError = false
+    @State private var deactivateErrorMessage: String?
     
     var body: some View {
         NavigationStack {
@@ -32,47 +32,17 @@ struct SettingsView: View {
                     }
                 }
                 
-                // No preferences for now (unused toggles removed)
-                
                 Section(header:
                             Text("Security")
                                 .font(.headline)
                                 .foregroundStyle(.secondary)
                 ) {
-                    Button("Change Password") {
-						Task {
-							do {
-								try await EmailService.shared.sendPasswordResetEmail(to: user.email)
-								showPasswordResetSuccess = true
-							} catch {
-								passwordResetError = error.localizedDescription
-							}
-						}
-                    }
+                    NavigationLink("Change Password") { ChangePasswordView(userEmail: user.email) }
                     
                     Button("Sign Out") {
                         Task { await authManager.signOut() }
                     }
                     .foregroundColor(.red)
-                    
-                    Button("Delete Account", role: .destructive) {
-                        showDeleteConfirm = true
-                    }
-                    .foregroundColor(.red)
-                    .alert("Delete your account?", isPresented: $showDeleteConfirm) {
-                        Button("Cancel", role: .cancel) { }
-                        Button("Continue", role: .destructive) { showDeleteFinalConfirm = true }
-                    } message: {
-                        Text("This will permanently delete your account and associated data. This action cannot be undone.")
-                    }
-                    .alert("Confirm permanent deletion", isPresented: $showDeleteFinalConfirm) {
-                        Button("Cancel", role: .cancel) { }
-                        Button("Delete Account", role: .destructive) {
-                            Task { await authManager.deleteAccount() }
-                        }
-                    } message: {
-                        Text("Type of data deleted may include profile, tasks, chat, and related activity. Deletion will sign you out immediately.")
-                    }
                 }
                 
                 Section(header:
@@ -94,43 +64,58 @@ struct SettingsView: View {
                     }
                     Link("Privacy Policy", destination: URL(string: "https://fezer.app/privacypolicy")!)
                 }
+                
+                Section {
+                    Button {
+                        showDeactivateConfirm = true
+                    } label: {
+                        Text("Delete Account")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                    }
+                    .listRowBackground(Color.red)
+                    .foregroundColor(.white)
+                }
             }
             .listStyle(InsetGroupedListStyle())
             .navigationTitle("Settings")
-            // Alerts anchored at the List level so titles remain outside button containers
-			.alert("Password reset email sent", isPresented: $showPasswordResetSuccess) {
-				Button("OK", role: .cancel) { }
-			} message: {
-				Text("We've sent a password reset link to \(user.email). Check your inbox.")
-			}
-			.alert("Password reset failed", isPresented: .constant(passwordResetError != nil)) {
-				Button("OK", role: .cancel) { passwordResetError = nil }
-			} message: {
-				Text(passwordResetError ?? "Unknown error")
-			}
-            .alert("Delete your account?", isPresented: $showDeleteConfirm) {
+            .alert("Delete your account?", isPresented: $showDeactivateConfirm) {
                 Button("Cancel", role: .cancel) { }
-                Button("Continue", role: .destructive) { showDeleteFinalConfirm = true }
+                Button("Continue", role: .destructive) { showDeactivateFinalConfirm = true }
             } message: {
-                Text("This will permanently delete your account and associated data. This action cannot be undone.")
+                Text("Your account will be deactivated. You have 30 days to sign back in and recover it. After that, your data will be permanently deleted.")
             }
-            .alert("Confirm permanent deletion", isPresented: $showDeleteFinalConfirm) {
+            .alert("Are you sure?", isPresented: $showDeactivateFinalConfirm) {
                 Button("Cancel", role: .cancel) { }
                 Button("Delete Account", role: .destructive) {
                     Task {
-                        let success = await authManager.deleteAccount()
-                        if success { showDeleteSuccess = true }
+                        let success = await authManager.deactivateAccount()
+                        if success {
+                            showDeactivateSuccess = true
+                        } else {
+                            deactivateErrorMessage = authManager.error?.errorDescription ?? "Failed to deactivate your account. Please try again."
+                            showDeactivateError = true
+                        }
                     }
                 }
             } message: {
-                Text("Type of data deleted may include profile, tasks, chat, and related activity.")
+                Text("You can recover your account by signing back in within 30 days.")
             }
-            .alert("Account deleted", isPresented: $showDeleteSuccess) {
+            .alert("Account deleted", isPresented: $showDeactivateSuccess) {
                 Button("OK") {
                     Task { await authManager.signOut() }
                 }
             } message: {
-                Text("Your account has been deleted. You will be signed out.")
+                Text("Your account has been deactivated. Sign back in within 30 days to recover it.")
+            }
+            .alert("Something went wrong", isPresented: $showDeactivateError) {
+                Button("OK") {
+                    showDeactivateError = false
+                    deactivateErrorMessage = nil
+                }
+            } message: {
+                Text(deactivateErrorMessage ?? "Failed to deactivate your account. Please try again.")
             }
         }
     }
@@ -146,4 +131,4 @@ struct SettingsView_Previews: PreviewProvider {
             role: .user
         ))
     }
-} 
+}

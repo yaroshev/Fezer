@@ -6,6 +6,10 @@ struct LoginSheet: View {
     @StateObject private var authManager = AuthManager.shared
     @State private var email = ""
     @State private var password = ""
+    @State private var isSendingReset = false
+    @State private var showResetSent = false
+    @State private var resetError: String?
+    @State private var showAppleConsentDialog = false
     
     var body: some View {
         NavigationView {
@@ -60,11 +64,26 @@ struct LoginSheet: View {
                     .disabled(authManager.isLoading)
 
                     SocialIconButton(assetName: nil, fallbackSystemName: "apple.logo") {
-                        Task { await authManager.signInWithApple() }
+                        showAppleConsentDialog = true
                     }
                     .disabled(authManager.isLoading)
                 }
                 .padding(.horizontal)
+                
+                // Trouble signing in → send password reset
+                Button {
+                    Task { await sendPasswordReset() }
+                } label: {
+                    if isSendingReset {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle())
+                    } else {
+                        Text("Trouble signing in?")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                .disabled(!isValidEmail || isSendingReset || authManager.isLoading)
+                .foregroundColor(isValidEmail ? .blue : .gray)
                 
                 if let error = authManager.error {
                     Text(error.localizedDescription)
@@ -94,10 +113,48 @@ struct LoginSheet: View {
                 dismiss()
             }
         }
+        .alert("Reset link sent", isPresented: $showResetSent) {
+            Button("OK") { }
+        } message: {
+            Text("We've emailed a password reset link to \(email). Check your inbox.")
+        }
+        .alert("Couldn't send reset link", isPresented: .constant(resetError != nil)) {
+            Button("OK") { resetError = nil }
+        } message: {
+            Text(resetError ?? "Unknown error")
+        }
+        .confirmationDialog("Share your info with Fezer?", isPresented: $showAppleConsentDialog) {
+            Button("Share name and email") {
+                Task { await authManager.signInWithAppleNative(shareProfile: true) }
+            }
+            Button("Not now") {
+                Task { await authManager.signInWithApple() }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Share your name and email to personalize your profile.")
+        }
     }
     
     private var isValidInput: Bool {
         return !email.isEmpty && !password.isEmpty && email.contains("@")
+    }
+    
+    private var isValidEmail: Bool {
+        return !email.isEmpty && email.contains("@")
+    }
+    
+    private func sendPasswordReset() async {
+        guard isValidEmail else { return }
+        isSendingReset = true
+        resetError = nil
+        defer { isSendingReset = false }
+        do {
+            try await EmailService.shared.sendPasswordResetEmail(to: email)
+            showResetSent = true
+        } catch {
+            resetError = error.localizedDescription
+        }
     }
 }
 
