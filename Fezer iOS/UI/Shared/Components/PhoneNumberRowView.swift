@@ -1,0 +1,163 @@
+import SwiftUI
+
+struct PhoneNumberRowView: View {
+    let phoneNumber: PhoneNumber
+    let isEditing: Bool
+    let onDelete: () -> Void
+    let onSetPrimary: () -> Void
+    
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: phoneNumber.phoneType.iconName)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, alignment: .center)
+            
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(phoneNumber.formattedNumber)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    if phoneNumber.isPrimary {
+                        Text("Primary")
+                            .font(.caption2)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Color.blue))
+                    }
+                    Spacer()
+                }
+                Text(phoneNumber.phoneType.displayName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            
+            if isEditing {
+                HStack(spacing: 12) {
+                    if !phoneNumber.isPrimary {
+                        Button("Primary") { onSetPrimary() }
+                            .font(.caption)
+                            .fontWeight(.medium)
+                            .foregroundStyle(.blue)
+                    }
+                    Button(action: onDelete) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(minHeight: 44)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if isEditing {
+                Button("Delete", role: .destructive) { onDelete() }
+                if !phoneNumber.isPrimary {
+                    Button("Primary") { onSetPrimary() }
+                        .tint(.blue)
+                }
+            }
+        }
+    }
+}
+
+struct AddPhoneNumberSheet: View {
+    let userId: UUID
+    let onComplete: (PhoneNumber) -> Void
+    
+    private let phoneNumberService = PhoneNumberService.shared
+    @Environment(\.dismiss) private var dismiss
+    
+    @State private var phoneNumber = ""
+    @State private var phoneType: PhoneType = .mobile
+    @State private var isPrimary = false
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    
+    var body: some View {
+        NavigationView {
+            Form {
+                Section("Phone Number Details") {
+                    TextField("Phone Number", text: $phoneNumber)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                    
+                    Picker("Type", selection: $phoneType) {
+                        ForEach(PhoneType.allCases, id: \.self) { type in
+                            HStack {
+                                Image(systemName: type.iconName)
+                                Text(type.displayName)
+                            }
+                            .tag(type)
+                        }
+                    }
+                    
+                    Toggle("Set as Primary", isOn: $isPrimary)
+                }
+                
+                if let errorMessage = errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .foregroundColor(.red)
+                            .font(.caption)
+                    }
+                }
+            }
+            .navigationTitle("Add Phone Number")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                }
+                
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save") {
+                        Task { await savePhoneNumber() }
+                    }
+                    .disabled(phoneNumber.isEmpty || isLoading)
+                }
+            }
+            .overlay {
+                if isLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.1))
+                }
+            }
+        }
+    }
+    
+    private func savePhoneNumber() async {
+        guard phoneNumberService.validatePhoneNumber(phoneNumber) else {
+            errorMessage = "Please enter a valid phone number"
+            return
+        }
+        
+        isLoading = true
+        defer { isLoading = false }
+        
+        do {
+            let newPhoneNumber = try await phoneNumberService.set(
+                userId: userId,
+                phoneNumber: phoneNumber,
+                phoneType: phoneType,
+                isPrimary: isPrimary
+            )
+            
+            await MainActor.run {
+                onComplete(newPhoneNumber)
+                dismiss()
+            }
+        } catch {
+            await MainActor.run {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+} 

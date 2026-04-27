@@ -2,7 +2,7 @@ import Foundation
 import Supabase
 
 @MainActor
-final class SystemCortexService: ObservableObject {
+final class SystemCortexService {
     static let shared = SystemCortexService()
     
     private let supabase = SupabaseService.shared.supabaseClient
@@ -47,11 +47,15 @@ final class SystemCortexService: ObservableObject {
             for (table, icon, color) in tableConfig {
                 group.addTask {
                     do {
-                        let response = try await self.supabase
-                            .schema("api")
-                            .from(table)
-                            .select("id")
-                            .execute()
+                        let response = try await {
+                            if table == "projects" {
+                                return try await self.supabase.schema("api").from("object")
+                                    .select("id")
+                                    .eq("type", value: V2ObjectType.project.rawValue)
+                                    .execute()
+                            }
+                            return try await self.supabase.schema("api").from(table).select("id").execute()
+                        }()
                         if let arr = try? JSONSerialization.jsonObject(with: response.data) as? [[String: Any]] {
                             return EntityStat(table: table, count: arr.count, icon: icon, color: color)
                         }
@@ -89,7 +93,7 @@ final class SystemCortexService: ObservableObject {
         
         async let toolStats = fetchStatusCounts(table: "tools")
         async let supplyStats = fetchStatusCounts(table: "supplies")
-        async let projectCount = fetchCount(table: "projects")
+        async let projectCount = fetchActiveProjectObjectCount()
         async let userCount = fetchCount(table: "users")
         async let sessionInfo = checkSession()
         
@@ -135,7 +139,26 @@ final class SystemCortexService: ObservableObject {
             return [:]
         }
     }
-    
+
+    /// Active projects in v2 (`api.object` rows with `type = project`, not archived).
+    private func fetchActiveProjectObjectCount() async -> Int {
+        do {
+            let response = try await supabase
+                .schema("api")
+                .from("object")
+                .select("id")
+                .eq("type", value: V2ObjectType.project.rawValue)
+                .neq("status", value: V2ObjectStatus.archived.rawValue)
+                .execute()
+            if let arr = try? JSONSerialization.jsonObject(with: response.data) as? [[String: Any]] {
+                return arr.count
+            }
+            return 0
+        } catch {
+            return 0
+        }
+    }
+
     private func fetchCount(table: String) async -> Int {
         do {
             let response = try await supabase
@@ -463,7 +486,12 @@ final class SystemCortexService: ObservableObject {
         let criticalTables = ["users", "projects", "tools", "supplies"]
         var results: [Anomaly?] = []
         for table in criticalTables {
-            let count = await fetchCount(table: table)
+            let count: Int
+            if table == "projects" {
+                count = await fetchActiveProjectObjectCount()
+            } else {
+                count = await fetchCount(table: table)
+            }
             if count == 0 {
                 results.append(Anomaly(
                     severity: .info,

@@ -6,26 +6,32 @@ struct DeveloperView: View {
     @State private var selectedTab = 0
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            DeveloperHomeTab(user: user)
-                .tabItem { Label("Home", systemImage: "hammer.fill") }
-                .tag(0)
-            DeveloperToolsTab(user: user)
-                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
-                .tag(1)
-            DeveloperDiagnosticsTab()
-                .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
-                .tag(2)
-            ProfileView(user: user)
-                .tabItem { Label("Profile", systemImage: "person.fill") }
-                .tag(3)
-        }
-        .fullScreenCover(item: Binding(
-            get: { scanCoordinator.scannerDestination },
-            set: { scanCoordinator.scannerDestination = $0 }
-        )) { dest in
-            ScannerView(user: user, initialScanCode: dest.code)
-                .onDisappear { scanCoordinator.clear() }
+        ZStack {
+            TabView(selection: $selectedTab) {
+                DeveloperHomeTab(user: user)
+                    .tabItem { Label("Home", systemImage: "hammer.fill") }
+                    .tag(0)
+                DeveloperToolsTab(user: user)
+                    .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
+                    .tag(1)
+                DeveloperDiagnosticsTab()
+                    .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
+                    .tag(2)
+                ProfileView(user: user)
+                    .tabItem { Label("Profile", systemImage: "person.fill") }
+                    .tag(3)
+            }
+
+            if let dest = scanCoordinator.scannerDestination {
+                ScannerSlideOverlay(user: user, destination: dest, onDismiss: { scanCoordinator.clear() })
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal: .move(edge: .trailing).combined(with: .opacity)
+                        )
+                    )
+                    .zIndex(10_000)
+            }
         }
     }
 }
@@ -52,12 +58,6 @@ struct DeveloperHomeTab: View {
                     
                     // Quick Links
                     VStack(spacing: 12) {
-                        DeveloperFeatureRow(
-                            title: "API Explorer",
-                            description: "Query any table live against Supabase",
-                            icon: "network",
-                            destination: AnyView(APIExplorerView())
-                        )
                         DeveloperFeatureRow(
                             title: "System Cortex",
                             description: "Live pulse, data explorer, query engine, anomaly scanner",
@@ -114,9 +114,6 @@ struct DeveloperToolsTab: View {
                     }
                 }
                 Section("Data") {
-                    NavigationLink(destination: APIExplorerView()) {
-                        Label("API Explorer", systemImage: "network")
-                    }
                     NavigationLink(destination: DatabaseDiagnosticsView()) {
                         Label("DB Diagnostics", systemImage: "stethoscope")
                     }

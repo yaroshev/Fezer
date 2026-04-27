@@ -2,6 +2,8 @@ import SwiftUI
 
 struct EnvironmentConfigView: View {
     @State private var sessionState: SessionState = .loading
+    @State private var geminiKeyInput: String = ""
+    @State private var geminiKeyMessage: String?
 
     private enum SessionState {
         case loading
@@ -22,6 +24,7 @@ struct EnvironmentConfigView: View {
             VStack(spacing: 14) {
                 appSection
                 backendSection
+                aiSection
                 deviceSection
                 sessionSection
                 Spacer(minLength: 40)
@@ -35,6 +38,55 @@ struct EnvironmentConfigView: View {
     }
 
     // MARK: - Sections
+
+    private var aiSection: some View {
+        configCard(title: "AI (Gemini)", icon: "sparkles", color: .purple) {
+            rowBadge(
+                label: "Key status",
+                value: AIConfig.shared.isConfigured ? AIConfig.shared.apiKeySourceLabel : "Not set",
+                color: AIConfig.shared.isConfigured ? .green : .orange
+            )
+            divider
+            Text("Paste a Google AI Studio API key below (Keychain), or set GEMINI_API_KEY in Misc/Fezer-Info.plist / project.yml. For DEBUG you can use FEZER_GEMINI_API_KEY in the Xcode scheme, or Misc/LocalSecrets.plist from LocalSecrets.plist.example (gitignored). Keychain overrides Info.plist.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            divider
+            SecureField("API key", text: $geminiKeyInput)
+                .textContentType(.password)
+                .autocorrectionDisabled()
+                .font(.system(.body, design: .monospaced))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            HStack(spacing: 12) {
+                Button("Save key") {
+                    AIConfig.shared.setApiKey(geminiKeyInput)
+                    geminiKeyInput = ""
+                    geminiKeyMessage = AIConfig.shared.isConfigured ? "Saved." : "Cleared."
+                    NotificationCenter.default.post(name: NotificationNames.aiGeminiConfigChanged, object: nil)
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Remove key") {
+                    AIConfig.shared.setApiKey(nil)
+                    geminiKeyMessage = "Removed."
+                    NotificationCenter.default.post(name: NotificationNames.aiGeminiConfigChanged, object: nil)
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            if let geminiKeyMessage {
+                Text(geminiKeyMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+            }
+        }
+    }
 
     private var appSection: some View {
         configCard(title: "App", icon: "app.fill", color: .blue) {

@@ -72,6 +72,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UILaunchScreen: {}
+        UIBackgroundModes:
+          - remote-notification
         LSSupportsOpeningDocumentsInPlace: YES
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
@@ -80,6 +82,7 @@ targets:
               - me.fezer
         FEZER_PUBLIC_BASE_URL: https://fezer.app
         FEZER_PUBLIC_TASK_BASE_URL: https://fezer.app/tasks
+        GEMINI_API_KEY: ""
     dependencies:
       - package: supabase-swift
         product: Auth

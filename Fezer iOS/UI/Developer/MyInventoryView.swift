@@ -51,7 +51,7 @@ struct WarehouseView: View {
     @State private var newBundleName = ""
     @State private var navigateToBundleId: UUID?
     @State private var toolsToArchive: [Tool]?
-    @StateObject private var projectManager = ProjectManager.shared
+    @State private var projects: [Obj] = []
     @StateObject private var inventoryManager = InventoryManager.shared
     @StateObject private var inventoryVM = InventoryScreenViewModel()
 
@@ -253,8 +253,8 @@ struct WarehouseView: View {
         }
         .task(id: selectedTab) {
             // Load data when entering Inventory or when switching tabs.
-            if projectManager.projects.isEmpty {
-                await projectManager.loadProjects()
+            if projects.isEmpty {
+                projects = (try? await Store.shared.projects()) ?? []
             }
             if ToolCategoryService.shared.categories.isEmpty {
                 await ToolCategoryService.shared.refresh()
@@ -382,9 +382,9 @@ struct WarehouseView: View {
             } label: {
                 Label("No Project", systemImage: "xmark.circle")
             }
-            if !projectManager.projects.filter(\.isActive).isEmpty {
+            if !projects.filter(\.isProjectActive).isEmpty {
                 Divider()
-                ForEach(projectManager.projects.filter(\.isActive)) { project in
+                ForEach(projects.filter(\.isProjectActive)) { project in
                     Button {
                         Task { await assignSelectedSuppliesToProject(project) }
                     } label: {
@@ -398,7 +398,7 @@ struct WarehouseView: View {
         .frame(minWidth: 72)
     }
 
-    private func assignSelectedSuppliesToProject(_ project: Project?) async {
+    private func assignSelectedSuppliesToProject(_ project: Obj?) async {
         guard let ctx = supplySelection else { return }
         var suppliesCopy = ctx.supplies
         do {
@@ -475,9 +475,9 @@ struct WarehouseView: View {
             } label: {
                 Label("No Project", systemImage: "xmark.circle")
             }
-            if !projectManager.projects.filter(\.isActive).isEmpty {
+            if !projects.filter(\.isProjectActive).isEmpty {
                 Divider()
-                ForEach(projectManager.projects.filter(\.isActive)) { project in
+                ForEach(projects.filter(\.isProjectActive)) { project in
                     Button {
                         Task { await assignSelectedToProject(project) }
                     } label: {
@@ -490,13 +490,13 @@ struct WarehouseView: View {
         }
         .frame(minWidth: 72)
         .onAppear {
-            if projectManager.projects.isEmpty {
-                Task { await projectManager.loadProjects() }
+            if projects.isEmpty {
+                Task { projects = (try? await Store.shared.projects()) ?? [] }
             }
         }
     }
 
-    private func assignSelectedToProject(_ project: Project?) async {
+    private func assignSelectedToProject(_ project: Obj?) async {
         guard let ctx = toolSelection else { return }
         var toolsCopy = ctx.tools
         do {

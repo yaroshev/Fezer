@@ -35,6 +35,8 @@
 	<string>https://fezer.app</string>
 	<key>FEZER_PUBLIC_TASK_BASE_URL</key>
 	<string>https://fezer.app/tasks</string>
+	<key>GEMINI_API_KEY</key>
+	<string>AIzaSyA3zpAP6lP8w0TW-FLixBXcJ3wOmsO24hg</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
@@ -43,14 +45,22 @@
 	<string>Fezer may access contacts to help you connect with team members and manage work relationships.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Used to show your current location on the Home map and to recenter the map to you.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow Fezer to capture your voice when speaking to the home orb.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Allow Fezer to save photos captured in the app to your library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Allow Fezer to access your photos to attach to tasks.</string>
 	<key>NSPrivacyPolicyURL</key>
 	<string>https://fezer.app/privacypolicy</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Allow Fezer to transcribe what you say to the home orb into text.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

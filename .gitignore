@@ -5,6 +5,9 @@
 ## User settings
 xcuserdata/
 
+# Local-only Gemini API key for DEBUG (copy from Misc/LocalSecrets.plist.example)
+Fezer iOS/Misc/LocalSecrets.plist
+
 ## compatibility with Xcode 8 and earlier (ignoring not required starting Xcode 9)
 *.xcscmblueprint
 *.xccheckout

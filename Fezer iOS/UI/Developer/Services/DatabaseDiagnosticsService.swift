@@ -2,55 +2,42 @@ import Foundation
 import Supabase
 
 @MainActor
-final class DatabaseDiagnosticsService: ObservableObject {
+final class DatabaseDiagnosticsService {
     static let shared = DatabaseDiagnosticsService()
     
     private let supabase = SupabaseService.shared.supabaseClient
     private init() {}
     
     static let knownTables: [String] = [
-        "users", "tools", "tool_logs",
-        "supplies",
-        "projects", "project_teams",
-        "tasks", "task_updates", "task_attachments", "task_checklist_items",
-        "task_share_invites", "task_collaborators", "task_categories",
-        "teams", "team_members",
-        "companies", "company_members",
+        "users", "user_credentials",
+        "object", "event", "location", "relationship",
+        "org", "org_member",
         "chats", "chat_participants", "chat_messages",
-        "attendance", "photos", "project_task_photos",
-        "availability", "pins",
-        "notifications", "access_requests",
-        "user_credentials", "credentials",
-        "swap_requests", "avatars",
-        "points_events"
+        "notifications"
     ]
-    
+
     static let knownViews: [String] = [
-        "tasks_detailed", "shared_tasks_detailed",
         "chats_with_last_message",
-        "company_with_counts", "teams_with_counts",
-        "task_statistics",
-        "user_points_totals"
+        "v_current_location",
+        "v_object_snapshot"
     ]
-    
+
     static let knownRPCs: [String] = [
         "ensure_user_self",
         "delete_user_cascade",
-        "accept_task_invite",
-        "award_points",
         "is_developer"
     ]
-    
-    /// Maps known RLS policy names to their tables (from migrations)
+
     static let knownPolicies: [String: [String]] = [
         "chats": ["chats_select", "chats_insert", "chats_update", "chats_delete"],
         "chat_participants": ["chat_participants_select", "chat_participants_insert", "chat_participants_delete"],
         "chat_messages": ["chat_messages_select", "chat_messages_insert"],
-        "companies": ["companies_select", "companies_insert", "companies_update", "companies_delete"],
-        "company_members": ["company_members_select", "company_members_insert", "company_members_update", "company_members_delete"],
-        "teams": ["teams_select", "teams_insert", "teams_update", "teams_delete"],
-        "team_members": ["team_members_select", "team_members_insert", "team_members_update", "team_members_delete"],
-        "points_events": ["read_points_events_authenticated", "self_insert_points_events"],
+        "object": ["object_select", "object_insert", "object_update", "object_delete"],
+        "event": ["event_select", "event_insert"],
+        "location": ["location_select", "location_insert"],
+        "relationship": ["relationship_select", "relationship_insert", "relationship_update"],
+        "org": ["org_select", "org_insert", "org_update"],
+        "org_member": ["org_member_select", "org_member_insert", "org_member_update", "org_member_delete"],
     ]
     
     // MARK: - Connection Check
@@ -325,13 +312,9 @@ final class DatabaseDiagnosticsService: ObservableObject {
         results.append(await countWhere(table: "users", label: "Users missing role",
                                          column: "role", op: .isNull))
         results.append(await orphanCheck(
-            childTable: "team_members", childFK: "team_id",
-            parentTable: "teams", parentPK: "id",
-            label: "Orphaned team_members"))
-        results.append(await orphanCheck(
-            childTable: "company_members", childFK: "company_id",
-            parentTable: "companies", parentPK: "id",
-            label: "Orphaned company_members"))
+            childTable: "org_member", childFK: "org_id",
+            parentTable: "org", parentPK: "id",
+            label: "Orphaned org_member"))
         results.append(await orphanCheck(
             childTable: "chat_messages", childFK: "chat_id",
             parentTable: "chats", parentPK: "id",
